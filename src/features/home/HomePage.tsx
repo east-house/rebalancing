@@ -6,7 +6,7 @@ import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
-import { GUIDES } from "../../content/guides";
+import { FEATURED_GUIDES } from "../../content/featuredGuides";
 import { fixed, plainPct, signedPct, toneClass } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import { eventTimeText, rowNumber, rowText } from "../market-report/rowValues";
@@ -86,7 +86,8 @@ export default function HomePage({ now }: { now?: Date }) {
               <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", risk === "높음" ? "bg-white text-destructive" : "bg-white/20")}>위험 {risk}</span>
             </div>
             <p className="m-0 text-sm leading-6 opacity-90">{rowText(state, "interpretation", "")}</p>
-            <dl className="m-0 grid grid-cols-3 gap-3 border-t border-white/25 pt-3 text-sm">
+            <dl className="m-0 grid grid-cols-2 gap-3 border-t border-white/25 pt-3 text-sm sm:grid-cols-4">
+              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">S&amp;P 500 고점 대비</dt><dd className="m-0 font-bold tabular-nums">{signedPct(rowNumber(state, "sp500_drawdown_52w"))}</dd></div>
               <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">S&amp;P 500 하루</dt><dd className="m-0 font-bold tabular-nums">{signedPct(rowNumber(state, "sp500_return_1d"))}</dd></div>
               <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">VIX</dt><dd className="m-0 font-bold tabular-nums">{fixed(rowNumber(state, "vix"), 1)}</dd></div>
               <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">50일선 위 종목</dt><dd className="m-0 font-bold tabular-nums">{plainPct(rowNumber(state, "breadth_above_ma50"))}</dd></div>
@@ -181,7 +182,7 @@ export default function HomePage({ now }: { now?: Date }) {
       <section aria-labelledby="home-guides" className="flex flex-col gap-3">
         <h2 id="home-guides" className="m-0 flex items-center gap-2 text-md font-bold"><BookOpen className="size-4 text-primary" />투자 가이드</h2>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {GUIDES.slice(0, 3).map((guide) => <Link key={guide.slug} href={`/guide/${guide.slug}`} className="flex flex-col gap-1 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary">
+          {FEATURED_GUIDES.map((guide) => <Link key={guide.slug} href={`/guide/${guide.slug}`} className="flex flex-col gap-1 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary">
             <span className="text-xs font-semibold text-primary">{guide.category}</span><strong className="text-sm">{guide.title}</strong><small className="text-xs text-muted-foreground">{guide.description}</small>
           </Link>)}
         </div>

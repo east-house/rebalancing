@@ -106,7 +106,7 @@ R2 환경변수가 설정된 운영 환경에서는 `npm run report:publish-r2`�
 | 투자 도구 | `/tools`, `/vr`, `/portfolio-report`, `/tools/dca`, `/tools/dividend`, `/tools/fx-return` | VR 적립식, 매매법 모의투자(기존 포트폴리오 보고서), 적립식·배당·환율 반영 수익률 계산기 |
 | 투자 가이드 | `/guide`, `/guide/{slug}`, `/guide/glossary` | 리포트 읽는 법, 이동평균선·차트 단계, 섹터·테마 강도, 매크로 지표, 적립식·VR·모의투자, 세금·환율 글과 용어사전 |
 
-- 가이드 글은 [src/content/guides.ts](./src/content/guides.ts)와 [src/content/guidesMore.ts](./src/content/guidesMore.ts)(두 번째 묶음), 용어사전은 [src/content/glossary.ts](./src/content/glossary.ts)에 있습니다. `GUIDES`는 두 파일을 합쳐 분류(시장 읽기 → 지표와 차트 → 투자 방법 → 세금과 환율) 순으로 정렬하며, 이전·다음 글 순서도 이를 따릅니다. 관련 링크가 실제 있는 페이지인지는 `src/content/guides.test.ts`가 검사합니다.
+- 가이드 글은 [src/content/guides.ts](./src/content/guides.ts)와 [src/content/guidesMore.ts](./src/content/guidesMore.ts)(두 번째 묶음), 용어사전은 [src/content/glossary.ts](./src/content/glossary.ts)에 있습니다. `GUIDES`는 두 파일을 합쳐 분류(시장 읽기 → 지표와 차트 → 투자 방법 → 세금과 환율) 순으로 정렬하며, 이전·다음 글 순서도 이를 따릅니다. 관련 링크가 실제 있는 페이지인지는 `src/content/guides.test.ts`가 검사합니다. 홈 화면의 가이드 카드 3개는 본문 전체를 받지 않도록 [src/content/featuredGuides.ts](./src/content/featuredGuides.ts)에 제목·설명만 따로 두며, `GUIDES` 앞 3편과 같은지 같은 테스트가 검사합니다(가이드 순서를 바꾸면 이 파일도 함께 고쳐야 합니다).
 - 휴대폰(768px 미만)에서 목록형 표는 `<Table stack>`으로 행마다 카드로 바뀝니다. 첫 칸이 카드 제목이 되고 나머지 칸은 열 제목을 라벨로 붙입니다. 날짜별 수치를 비교하는 표(종목 일별 기록, 계산기 연차표 등)는 가로 스크롤을 유지합니다.
 - 종목·섹터·테마 페이지의 자료는 배포할 때 만든 정적 파일 `/data/site/snapshot.json`에서 읽습니다. 새 리포트는 다음 배포 때 반영되며, 화면에 기준 보고일을 표시합니다.
 - 없어진 주소(`/rebalancing`, `/etf-research` 등)와 잘못된 주소는 홈으로 연결됩니다.

@@ -67,6 +67,13 @@ function transmissionConfirmation(row: MarketReportRow): string {
   return text(row, "driver") === "위험선호 확산" ? "확산 없음" : "가격 반응 미약";
 }
 
+/** Pipeline writes this when a group's top-scoring stock is not itself rising. */
+const NO_LEADER = "강세 종목 없음";
+
+function leaderSentence(leader: string): string {
+  return leader === NO_LEADER ? "대장주 조건(20일 수익률 플러스, 하락 추세 아님)을 넘는 종목은 없습니다." : `대장주는 ${leader}입니다.`;
+}
+
 function pct(value: number | null, digits = 1): string {
   if (value === null) return "—";
   return `${value > 0 ? "+" : ""}${(value * 100).toFixed(digits)}%`;
@@ -325,8 +332,8 @@ export default function MarketReportPage({
                   <ul>
                     <li><CircleCheck size={16} /><span>전체 시장은 <strong>{text(state, "state")}</strong>, 위험 수준은 <strong>{text(state, "risk_level")}</strong>입니다. {text(state, "interpretation")}</span></li>
                     <li><CircleCheck size={16} /><span>상승 종목 {plainPct(number(state, "breadth_positive_1d"))}, 50일선 상회 {plainPct(number(state, "breadth_above_ma50"))}, 200일선 상회 {plainPct(number(state, "breadth_above_ma200"))}입니다.</span></li>
-                    <li><CircleCheck size={16} /><span>가장 강한 섹터는 <strong>{text(topSector, "sector_display", text(topSector, "sector"))}</strong>, 20일 상대수익률 {pct(number(topSector, "relative_20d"))}, 대장주는 {text(topSector, "leader")}입니다.</span></li>
-                    <li><CircleCheck size={16} /><span>가장 강한 테마는 <strong>{text(topTheme, "theme")}</strong>, 20일 상대수익률 {pct(number(topTheme, "relative_20d"))}, 대장주는 {text(topTheme, "leader")}입니다.</span></li>
+                    <li><CircleCheck size={16} /><span>가장 강한 섹터는 <strong>{text(topSector, "sector_display", text(topSector, "sector"))}</strong>, 20일 상대수익률 {pct(number(topSector, "relative_20d"))}, {leaderSentence(text(topSector, "leader"))}</span></li>
+                    <li><CircleCheck size={16} /><span>가장 강한 테마는 <strong>{text(topTheme, "theme")}</strong>, 20일 상대수익률 {pct(number(topTheme, "relative_20d"))}, {leaderSentence(text(topTheme, "leader"))}</span></li>
                     <li><CircleCheck size={16} /><span>가장 약한 섹터는 <strong>{text(weakestSector, "sector_display", text(weakestSector, "sector"))}</strong>, 20일 상대수익률은 {pct(number(weakestSector, "relative_20d"))}입니다.</span></li>
                     <li><CircleCheck size={16} /><span>당일 공식 경제일정은 <strong>{eventSummary}</strong>입니다. 뉴스 해석은 원문과 실제 가격 반응을 함께 확인해야 합니다.</span></li>
                   </ul>
@@ -436,7 +443,7 @@ export default function MarketReportPage({
               </div>
 
               <section className="report-kpis" aria-label="시장 핵심 지표">
-                <article><span>S&amp;P 500 · 20일</span><strong>{pct(number(state, "sp500_return_20d"))}</strong><small>1일 {pct(number(state, "sp500_return_1d"))}</small></article>
+                <article><span>S&amp;P 500 · 20일</span><strong>{pct(number(state, "sp500_return_20d"))}</strong><small>1일 {pct(number(state, "sp500_return_1d"))} · 52주 고점 대비 {pct(number(state, "sp500_drawdown_52w"))}</small></article>
                 <article><span>50일선 상회 종목</span><strong>{plainPct(number(state, "breadth_above_ma50"))}</strong><small>200일선 {plainPct(number(state, "breadth_above_ma200"))}</small></article>
                 <article><span>강한 섹터</span><strong>{text(topSector, "sector_display", text(topSector, "sector"))}</strong><small>{text(topSector, "leader")}</small></article>
                 <article><span>강한 테마</span><strong>{text(topTheme, "theme")}</strong><small>{text(topTheme, "leader")}</small></article>

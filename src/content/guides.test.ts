@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseRoute } from "../app/routes";
+import { FEATURED_GUIDES } from "./featuredGuides";
 import { findGuide, GUIDES } from "./guides";
 
 describe("guide content", () => {
@@ -30,5 +31,10 @@ describe("guide content", () => {
   it("never states a schedule as a guarantee", () => {
     const text = JSON.stringify(GUIDES);
     expect(text).not.toMatch(/반드시 (게시|생성)|정확히 \d+시에 (게시|생성)/);
+  });
+
+  it("home page cards match the first guides in list order", () => {
+    const expected = GUIDES.slice(0, FEATURED_GUIDES.length).map(({ slug, category, title, description }) => ({ slug, category, title, description }));
+    expect(FEATURED_GUIDES).toEqual(expected);
   });
 });

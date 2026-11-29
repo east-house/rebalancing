@@ -48,6 +48,16 @@ from .us_market_html_report import (
     render_market_html,
 )
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
+from .market_state import (
+    CLASSIFICATION_VERSION,
+    NO_LEADER,
+    NO_LEADER_PHASE,
+    MarketFeatures,
+    classify_risk,
+    classify_state,
+    interpretation,
+    leader_qualifies,
+)
 
 
 LOGGER = logging.getLogger(__name__)
@@ -184,6 +194,21 @@ def _merge_cache(existing: pd.DataFrame, update: pd.DataFrame) -> pd.DataFrame:
     return result.sort_values("date").drop_duplicates("date", keep="last").reset_index(drop=True)
 
 
+# Overlapping closes that differ by more than this mean the provider rebased the series
+# (a split or a data correction), so cached history can no longer be merged with new rows.
+REBASE_TOLERANCE = 0.02
+
+
+def _history_rebased(cached: pd.DataFrame, update: pd.DataFrame) -> bool:
+    if cached.empty or update.empty:
+        return False
+    shared = cached[["date", "close"]].merge(update[["date", "close"]], on="date", suffixes=("_cached", "_new"))
+    shared = shared.loc[shared["close_cached"].gt(0) & shared["close_new"].gt(0)]
+    if shared.empty:
+        return False
+    return bool((shared["close_new"] / shared["close_cached"] - 1).abs().gt(REBASE_TOLERANCE).any())
+
+
 def collect_context_prices(
     symbols: list[str], settings: MarketRunSettings, config: dict[str, Any]
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
@@ -225,16 +250,24 @@ def collect_context_prices(
                 eligible_cache["date"].max()
                 - pd.offsets.Day(int(data_cfg["cache_overlap_days"])),
             )
-        try:
-            update = _completed_price_rows(_download_yahoo_frame(
+        def download(start: pd.Timestamp) -> pd.DataFrame:
+            return _completed_price_rows(_download_yahoo_frame(
                 symbol,
-                request_start,
+                start,
                 expected_latest + pd.offsets.Day(1),
                 timeout=int(data_cfg["request_timeout_seconds"]),
                 max_retries=max_attempts,
                 expected_latest=expected_latest,
                 single_attempt=attempt,
             ))
+
+        rebased = False
+        try:
+            update = download(request_start)
+            if _history_rebased(cached, update):
+                LOGGER.warning("%s price history was rebased by the provider; downloading full history", symbol)
+                update = download(settings.history_start)
+                rebased = True
         except Exception as error:  # noqa: BLE001
             if cached.empty:
                 raise
@@ -244,7 +277,7 @@ def collect_context_prices(
                 True,
                 str(error),
             )
-        result = _merge_cache(cached, update) if not cached.empty else update
+        result = _merge_cache(cached, update) if not cached.empty and not rebased else update
         result = _completed_price_rows(result)
         # Preserve the full download cache, but return only this report's completed sessions.
         atomic_write_parquet(result, target)
@@ -487,6 +520,7 @@ def instrument_snapshot(frame: pd.DataFrame, symbol: str, name: str) -> dict[str
             else np.nan
         ),
         "average_dollar_volume_20": (close * volume).rolling(20).mean().iloc[-1],
+        "drawdown_52w": close.iloc[-1] / close.tail(252).max() - 1,
         "range_52w_position": (close.iloc[-1] - close.rolling(252).min().iloc[-1])
         / (close.rolling(252).max().iloc[-1] - close.rolling(252).min().iloc[-1]),
         "chart_phase": _chart_phase(group),
@@ -655,6 +689,17 @@ def build_index_overview(
     return index_rows, risk_rows
 
 
+LEADER_COLUMNS = [
+    "scope", "group", "group_display", "name", "ticker", "company_ticker", "leader_score",
+    "return_20d", "return_60d", "volume_ratio_20", "chart_phase", "rsi14", "ma20_gap", "risk_note",
+]
+
+
+def _leader_frame(leaders: list[dict[str, Any]]) -> pd.DataFrame:
+    """Leaders that met the minimum condition; an empty frame keeps the CSV columns."""
+    return pd.DataFrame(leaders, columns=LEADER_COLUMNS).sort_values("leader_score", ascending=False)
+
+
 def build_sector_leadership(
     stocks: pd.DataFrame,
     benchmark: pd.Series,
@@ -677,6 +722,7 @@ def build_sector_leadership(
             + 0.20 * eligible["_range_52w_position_rank"]
         )
         leader = eligible.sort_values("leader_score", ascending=False).iloc[0]
+        qualified = leader_qualifies(leader["return_20d"], str(leader["chart_phase"]))
         leader_row = {
             "scope": "sector",
             "group": sector,
@@ -693,7 +739,8 @@ def build_sector_leadership(
             "ma20_gap": leader["ma20_gap"],
             "risk_note": _phase_risk_note(str(leader["chart_phase"])),
         }
-        leaders.append(leader_row)
+        if qualified:
+            leaders.append(leader_row)
         row = {
             "sector": sector,
             "sector_display": SECTOR_DISPLAY_NAMES.get(str(sector), str(sector)),
@@ -712,8 +759,8 @@ def build_sector_leadership(
             "above_ma50_breadth": group["above_ma50"].mean(),
             "above_ma200_breadth": group["above_ma200"].mean(),
             "average_volatility_20d": group["volatility_20d"].mean(),
-            "leader": leader_row["company_ticker"],
-            "leader_phase": leader_row["chart_phase"],
+            "leader": leader_row["company_ticker"] if qualified else NO_LEADER,
+            "leader_phase": leader_row["chart_phase"] if qualified else NO_LEADER_PHASE,
         }
         rows.append(row)
     result = pd.DataFrame(rows)
@@ -736,7 +783,7 @@ def build_sector_leadership(
     )
     result = result.sort_values("sector_score", ascending=False).reset_index(drop=True)
     result["rank"] = np.arange(1, len(result) + 1)
-    return result, pd.DataFrame(leaders).sort_values("leader_score", ascending=False)
+    return result, _leader_frame(leaders)
 
 
 def _phase_risk_note(phase: str) -> str:
@@ -795,6 +842,7 @@ def build_theme_leadership(
             + 0.20 * member_frame["_range_52w_position_rank"]
         )
         leader = member_frame.sort_values("leader_score", ascending=False).iloc[0]
+        qualified = leader_qualifies(leader["return_20d"], str(leader["chart_phase"]))
         leader_row = {
             "scope": "theme",
             "group": theme,
@@ -811,7 +859,8 @@ def build_theme_leadership(
             "ma20_gap": leader["ma20_gap"],
             "risk_note": _phase_risk_note(str(leader["chart_phase"])),
         }
-        leaders.append(leader_row)
+        if qualified:
+            leaders.append(leader_row)
         rows.append(
             {
                 "theme": theme,
@@ -828,8 +877,8 @@ def build_theme_leadership(
                 "above_ma200_breadth": member_frame["above_ma200"].mean(),
                 "positive_1d_breadth": member_frame["return_1d"].gt(0).mean(),
                 "proxy_phase": proxy_row["chart_phase"],
-                "leader": leader_row["company_ticker"],
-                "leader_phase": leader_row["chart_phase"],
+                "leader": leader_row["company_ticker"] if qualified else NO_LEADER,
+                "leader_phase": leader_row["chart_phase"] if qualified else NO_LEADER_PHASE,
             }
         )
     result = pd.DataFrame(rows)
@@ -852,7 +901,7 @@ def build_theme_leadership(
     )
     result = result.sort_values("theme_score", ascending=False).reset_index(drop=True)
     result["rank"] = np.arange(1, len(result) + 1)
-    return result, pd.DataFrame(leaders).sort_values("leader_score", ascending=False)
+    return result, _leader_frame(leaders)
 
 
 def enrich_rotation_history(
@@ -945,6 +994,11 @@ def classify_market_state(
     index_map = index_overview.set_index("name")
     spx = index_map.loc["S&P 500"]
     equal_weight = index_map.loc["S&P 500 Equal Weight"] if "S&P 500 Equal Weight" in index_map.index else spx
+    ndx_drawdown = (
+        float(index_map.loc["Nasdaq 100"].get("drawdown_52w", np.nan))
+        if "Nasdaq 100" in index_map.index
+        else np.nan
+    )
     breadth20 = float(stock_snapshots["above_ma20"].mean())
     breadth50 = float(stock_snapshots["above_ma50"].mean())
     breadth200 = float(stock_snapshots["above_ma200"].mean())
@@ -952,45 +1006,36 @@ def classify_market_state(
     concentration_gap = float(spx["return_20d"] - equal_weight["return_20d"])
     vix_rows = risk_overview.loc[risk_overview["name"].eq("VIX")]
     vix = float(vix_rows.iloc[0]["close"]) if not vix_rows.empty else np.nan
-    if bool(spx["above_ma200"]) and breadth50 >= 0.55:
-        state = "상승 확산" if concentration_gap < 0.03 else "상승 집중"
-    elif bool(spx["above_ma200"]) and breadth50 >= 0.40:
-        state = "상승 중 조정"
-    elif not bool(spx["above_ma200"]) and breadth50 < 0.40:
-        state = "하락 추세"
-    else:
-        state = "반등·전환 시도"
-    risk_level = "높음" if (vix >= 25 or breadth50 < 0.35) else ("보통" if vix >= 18 else "낮음")
+    features = MarketFeatures(
+        sp500_drawdown_52w=float(spx.get("drawdown_52w", np.nan)),
+        ndx_drawdown_52w=ndx_drawdown,
+        sp500_ma50_gap=float(spx.get("ma50_gap", np.nan)),
+        sp500_ma200_gap=float(spx.get("ma200_gap", np.nan)),
+        sp500_return_20d=float(spx["return_20d"]),
+        breadth_above_ma50=breadth50,
+        cap_vs_equal_weight_20d_gap=concentration_gap,
+        vix=vix,
+    )
+    state = classify_state(features)
     return {
         "market_date": spx["date"],
         "state": state,
-        "risk_level": risk_level,
+        "risk_level": classify_risk(features),
+        "classification_version": CLASSIFICATION_VERSION,
         "sp500_return_1d": spx["return_1d"],
         "sp500_return_20d": spx["return_20d"],
+        "sp500_ma50_gap": features.sp500_ma50_gap,
         "sp500_ma200_gap": spx["ma200_gap"],
+        "sp500_drawdown_52w": features.sp500_drawdown_52w,
+        "ndx_drawdown_52w": ndx_drawdown,
         "breadth_positive_1d": positive,
         "breadth_above_ma20": breadth20,
         "breadth_above_ma50": breadth50,
         "breadth_above_ma200": breadth200,
         "cap_vs_equal_weight_20d_gap": concentration_gap,
         "vix": vix,
-        "interpretation": _market_state_interpretation(state, concentration_gap, vix),
+        "interpretation": interpretation(state, features),
     }
-
-
-def _market_state_interpretation(state: str, concentration_gap: float, vix: float) -> str:
-    notes = {
-        "상승 확산": "지수 상승이 다수 종목으로 확산되어 추세의 질이 양호합니다.",
-        "상승 집중": "지수는 강하지만 대형주 의존도가 높아 섹터·중소형주 확인이 필요합니다.",
-        "상승 중 조정": "장기 상승 구조는 유지되지만 단기 시장 폭이 약해졌습니다.",
-        "하락 추세": "지수와 시장 폭이 함께 약해 방어적 해석이 필요합니다.",
-        "반등·전환 시도": "반등은 진행 중이지만 장기 추세 확인이 아직 부족합니다.",
-    }[state]
-    if concentration_gap >= 0.05:
-        notes += " 시가총액 지수가 동일가중지수보다 크게 앞서 상승 집중도가 높습니다."
-    if pd.notna(vix) and vix >= 25:
-        notes += " VIX가 25 이상으로 기대 변동성도 높습니다."
-    return notes
 
 
 def _latest_pair(frame: pd.DataFrame, column: str, as_of: pd.Timestamp) -> tuple[float, float, pd.Timestamp]:
