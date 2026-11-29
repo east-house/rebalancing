@@ -1,8 +1,8 @@
 import { Suspense, useEffect, type ReactNode } from "react";
 
 import { lazyPage } from "./app/lazyPage";
-import { useLocationPath } from "./app/navigation";
-import { canonicalUrl, parseRoute, robotsContent, routeMeta, type Route } from "./app/routes";
+import { navigate, useLocationPath } from "./app/navigation";
+import { canonicalUrl, parseRoute, pathOf, robotsContent, routeMeta, type Route } from "./app/routes";
 import SiteInfoPage from "./features/site-info/SiteInfoPage";
 
 // Every page except the small site-info pages loads its own chunk; main.tsx preloads the chunk
@@ -101,5 +101,9 @@ export default function RootApp() {
   const path = useLocationPath();
   const route = parseRoute(path);
   useEffect(() => { applyMeta(route); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Old ticker addresses (/stocks/%5EGSPC) move to the common symbol (/stocks/SPX) in place.
+  useEffect(() => {
+    if (route.page === "stock" && pathOf(route) !== path) navigate(pathOf(route) + window.location.search, { replace: true });
+  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   return <Suspense fallback={<main aria-busy="true" className="p-6 text-sm text-muted-foreground">화면을 불러오는 중…</main>}>{page(route)}</Suspense>;
 }

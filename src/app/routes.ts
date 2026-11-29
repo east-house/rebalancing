@@ -4,6 +4,7 @@
  * The prerender script (scripts/site/buildSite.ts) uses the same functions, so the static
  * HTML and the client app can never disagree about a page's metadata.
  */
+import { standardTicker } from "../lib/ticker";
 export const SITE_ORIGIN = "https://tm-reports.com";
 
 export type SiteInfoKind = "about" | "privacy" | "terms" | "contact";
@@ -55,7 +56,7 @@ export function parseRoute(pathname: string): Route {
   }
   if (parts.length === 2) {
     if (first === "market" && DATE.test(second)) return { page: "market", date: second };
-    if (first === "stocks" && /^[A-Za-z0-9.^=-]{1,12}$/.test(second)) return { page: "stock", ticker: second.toUpperCase() };
+    if (first === "stocks" && /^[A-Za-z0-9.^=-]{1,12}$/.test(second)) return { page: "stock", ticker: standardTicker(second) };
     if (first === "sectors") return { page: "sector", slug: second };
     if (first === "themes") return { page: "theme", slug: second };
     if (first === "tools" && second === "vr") return { page: "vr" };

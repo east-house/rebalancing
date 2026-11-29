@@ -31,6 +31,7 @@ import {
 import { navigate } from "../../app/navigation";
 import AppShell from "../../components/AppShell";
 import "./marketReportPage.css";
+import { standardTicker } from "../../lib/ticker";
 
 interface MarketReportPageProps {
   onOpenReport?: () => void;
@@ -499,7 +500,7 @@ export default function MarketReportPage({
                 <div className="report-table-wrap">
                   <table>
                     <thead><tr><th>지수·자산</th><th>티커</th><th>1일</th><th>20일</th><th>200일선 괴리</th><th>차트 단계</th></tr></thead>
-                    <tbody>{[...(report.indices ?? []), ...(report.risks ?? [])].map((row) => <tr key={`${text(row, "category")}-${text(row, "ticker")}`}><td>{text(row, "name")}</td><td>{text(row, "ticker")}</td><td>{pct(number(row, "return_1d"))}</td><td>{pct(number(row, "return_20d"))}</td><td>{pct(number(row, "ma200_gap"))}</td><td><span className={`phase-pill ${phaseClass(text(row, "chart_phase"))}`}>{text(row, "chart_phase")}</span></td></tr>)}</tbody>
+                    <tbody>{[...(report.indices ?? []), ...(report.risks ?? [])].map((row) => <tr key={`${text(row, "category")}-${text(row, "ticker")}`}><td>{text(row, "name")}</td><td>{standardTicker(text(row, "ticker"))}</td><td>{pct(number(row, "return_1d"))}</td><td>{pct(number(row, "return_20d"))}</td><td>{pct(number(row, "ma200_gap"))}</td><td><span className={`phase-pill ${phaseClass(text(row, "chart_phase"))}`}>{text(row, "chart_phase")}</span></td></tr>)}</tbody>
                   </table>
                 </div>
               </section>

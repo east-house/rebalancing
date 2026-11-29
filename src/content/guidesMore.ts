@@ -48,7 +48,7 @@ export const MORE_GUIDES: Guide[] = [
       },
     ],
     related: [
-      { href: "/stocks/%5EVIX", label: "VIX 리포트 기록" },
+      { href: "/stocks/VIX", label: "VIX 리포트 기록" },
       { href: "/guide/market-breadth", label: "시장 폭 읽기" },
       { href: "/guide/read-market-report", label: "데일리 리포트 읽는 법" },
       { href: "/market", label: "오늘의 시장 리포트" },
@@ -132,7 +132,7 @@ export const MORE_GUIDES: Guide[] = [
     ],
     related: [
       { href: "/stocks/RSP", label: "RSP 리포트 기록" },
-      { href: "/stocks/%5EGSPC", label: "S&P 500 리포트 기록" },
+      { href: "/stocks/SPX", label: "S&P 500 리포트 기록" },
       { href: "/guide/market-breadth", label: "시장 폭 읽기" },
       { href: "/guide/etf-basics", label: "ETF 기초" },
     ],

@@ -1,0 +1,9 @@
+/stocks/%5EGSPC /stocks/SPX 301
+/stocks/%5ENDX /stocks/NDX 301
+/stocks/%5EDJI /stocks/DJI 301
+/stocks/%5ERUT /stocks/RUT 301
+/stocks/%5EVIX /stocks/VIX 301
+/stocks/CL=F /stocks/WTI 301
+/stocks/GC=F /stocks/GC 301
+/stocks/CL%3DF /stocks/WTI 301
+/stocks/GC%3DF /stocks/GC 301

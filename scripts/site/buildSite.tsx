@@ -26,6 +26,7 @@ import StockPage, { instrumentSummary } from "../../src/features/stocks/StockPag
 import StocksPage from "../../src/features/stocks/StocksPage";
 import { INDEX_POLICY, indexDecision } from "../../src/features/stocks/indexPolicy";
 import { buildSnapshot, primeSiteSnapshot, type SiteSnapshot } from "../../src/features/stocks/siteSnapshot";
+import { standardTicker } from "../../src/lib/ticker";
 import CalculatorPage from "../../src/features/tools/CalculatorPage";
 import ToolsPage from "../../src/features/tools/ToolsPage";
 import { fixed, signedPct } from "../../src/lib/format";
@@ -94,10 +95,10 @@ function reportHtml(report: MarketReportBundle): string {
     <p>${esc(report.displayDate)} 한국 보고일 · 미국장 ${esc(report.marketDate)} 종가 기준</p>
     <h1>${esc(report.displayDate)} 미국 시장 리포트: ${esc(rowText(state, "state"))}</h1>
     <p>시장 상태 ${esc(rowText(state, "state"))}, 위험 수준 ${esc(rowText(state, "risk_level"))}, VIX ${esc(fixed(rowNumber(state, "vix"), 1))}. ${esc(rowText(state, "interpretation", ""))}</p>
-    <h2>주요 지수</h2>${table(["지수", "종가", "1일", "20일", "차트 단계"], [...report.indices, ...report.risks].map((row) => [link(`/stocks/${encodeURIComponent(rowText(row, "ticker"))}`, rowText(row, "name")), esc(fixed(rowNumber(row, "close"))), esc(signedPct(rowNumber(row, "return_1d"))), esc(signedPct(rowNumber(row, "return_20d"))), esc(rowText(row, "chart_phase"))]))}
+    <h2>주요 지수</h2>${table(["지수", "종가", "1일", "20일", "차트 단계"], [...report.indices, ...report.risks].map((row) => [link(`/stocks/${encodeURIComponent(standardTicker(rowText(row, "ticker")))}`, rowText(row, "name")), esc(fixed(rowNumber(row, "close"))), esc(signedPct(rowNumber(row, "return_1d"))), esc(signedPct(rowNumber(row, "return_20d"))), esc(rowText(row, "chart_phase"))]))}
     <h2>섹터 순위</h2>${table(["순위", "섹터", "점수", "20일", "대장주", "흐름"], groupRows(report.sectors, "sector"))}
     <h2>테마 순위</h2>${table(["순위", "테마", "점수", "20일", "대장주", "흐름"], groupRows(report.themes, "theme"))}
-    <h2>대장주와 차트 위치</h2>${table(["구분", "대장주", "20일", "60일", "차트 단계", "확인할 위험"], report.leaders.map((row) => [esc(rowText(row, "group_display")), link(`/stocks/${encodeURIComponent(rowText(row, "ticker"))}`, rowText(row, "company_ticker")), esc(signedPct(rowNumber(row, "return_20d"))), esc(signedPct(rowNumber(row, "return_60d"))), esc(rowText(row, "chart_phase")), esc(rowText(row, "risk_note"))]))}
+    <h2>대장주와 차트 위치</h2>${table(["구분", "대장주", "20일", "60일", "차트 단계", "확인할 위험"], report.leaders.map((row) => [esc(rowText(row, "group_display")), link(`/stocks/${encodeURIComponent(standardTicker(rowText(row, "ticker")))}`, rowText(row, "company_ticker")), esc(signedPct(rowNumber(row, "return_20d"))), esc(signedPct(rowNumber(row, "return_60d"))), esc(rowText(row, "chart_phase")), esc(rowText(row, "risk_note"))]))}
     <h2>금리·물가·경기 지표</h2>${table(["지표", "최신값", "관측일", "의미"], report.macro.map((row) => [esc(rowText(row, "indicator")), esc(`${fixed(rowNumber(row, "value"))}${rowText(row, "unit", "")}`), esc(rowText(row, "observation_date")), esc(rowText(row, "interpretation"))]))}
     <h2>주요 뉴스와 가격 확인</h2><ul>${(report.newsClusters?.length ? report.newsClusters : report.news).map((row) => `<li><a href="${esc(rowText(row, "url", "#"))}" rel="noreferrer">${esc(rowText(row, "headline", rowText(row, "title")))}</a> — ${esc(rowText(row, "price_confirmation", rowText(row, "interpretation")))}</li>`).join("")}</ul>
     <h2>공식 경제 발표 일정 (미 동부시간)</h2><ul>${[...report.todayEvents, ...report.upcomingEvents].map((row) => `<li>${esc(eventTimeText(row))} ${esc(rowText(row, "event"))} — ${esc(rowText(row, "interpretation"))}</li>`).join("") || "<li>수집된 공식 일정이 없습니다.</li>"}</ul>

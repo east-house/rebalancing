@@ -13,6 +13,7 @@ import { eventTimeText, rowNumber, rowText } from "../market-report/rowValues";
 import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
 import { useWatchlist } from "../stocks/watchlist";
 import { reportChanges, type RankMove, type ReportChanges } from "./reportChanges";
+import { standardTicker } from "../../lib/ticker";
 
 const TOOLS = [
   { href: "/vr", label: "VR 적립식 계산기", text: "2주 사이클 V·밴드와 예약 주문표", icon: Scale },
@@ -106,7 +107,7 @@ export default function HomePage({ now }: { now?: Date }) {
           <CardHeader><CardTitle>주요 지수</CardTitle><CardDescription>미국장 {report.marketDate} 종가 · 1일 / 20일 수익률과 차트 단계</CardDescription></CardHeader>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
             {report.indices.map((row) => {
-              const ticker = rowText(row, "ticker", "");
+              const ticker = standardTicker(rowText(row, "ticker", ""));
               return <Link key={ticker} href={`/stocks/${encodeURIComponent(ticker)}`} className="flex min-w-0 flex-col gap-1 rounded-md bg-muted px-3 py-2 text-foreground no-underline hover:bg-primary-soft">
                 <span className="truncate text-xs text-muted-foreground">{rowText(row, "name")}</span>
                 <strong className="text-base tabular-nums">{fixed(rowNumber(row, "close"))}</strong>
@@ -141,7 +142,7 @@ export default function HomePage({ now }: { now?: Date }) {
           <CardHeader><CardTitle>오늘의 대장주</CardTitle><CardDescription>섹터·테마별 대장주 중 선정 점수가 높은 5종목 · 매수 추천이 아닙니다</CardDescription></CardHeader>
           <div className="flex flex-wrap gap-2">
             {leaders.map((row) => {
-              const ticker = rowText(row, "ticker", "");
+              const ticker = standardTicker(rowText(row, "ticker", ""));
               return <Link key={`${ticker}-${rowText(row, "group")}`} href={`/stocks/${encodeURIComponent(ticker)}`} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm text-foreground no-underline hover:border-primary">
                 <strong className="shrink-0">{ticker}</strong><span className="min-w-0 text-xs text-muted-foreground [overflow-wrap:break-word]">{rowText(row, "group_display")}</span><Badge className="shrink-0">{rowText(row, "chart_phase")}</Badge>
               </Link>;

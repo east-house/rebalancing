@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 
+import { standardTicker } from "../../lib/ticker";
+
 const KEY = "tm.watchlist.v1";
 const EVENT = "tm:watchlist";
 
 export function readWatchlist(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+    // Lists saved before tickers were standardised may hold Yahoo symbols (^GSPC).
+    return Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string").map(standardTicker))] : [];
   } catch { return []; }
 }
 

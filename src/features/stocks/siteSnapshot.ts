@@ -8,6 +8,7 @@
  */
 import type { MarketReportBundle, MarketReportIndexItem, MarketReportRow } from "../../api/marketReports";
 import { slugify } from "../../app/routes";
+import { isIndexSymbol, standardTicker } from "../../lib/ticker";
 
 export const SNAPSHOT_PATH = "/data/site/snapshot.json";
 
@@ -95,7 +96,8 @@ const num = (row: MarketReportRow, key: string): number | null => {
 
 /** "Consolidated Edison (ED)" → "ED" */
 export function tickerOf(label: string): string {
-  return /\(([A-Z0-9.^=-]{1,12})\)\s*$/.exec(label)?.[1] ?? "";
+  const raw = /\(([A-Z0-9.^=-]{1,12})\)\s*$/.exec(label)?.[1];
+  return raw ? standardTicker(raw) : "";
 }
 
 /** Reports must be newest first (the order of reportsAvailableForKoreaDate). */
@@ -112,7 +114,7 @@ export function buildSnapshot(index: MarketReportIndexItem[], reports: MarketRep
   for (const report of reports) {
     const date = report.displayDate, marketDate = report.marketDate;
     for (const row of report.leaders) {
-      const ticker = str(row, "ticker") || tickerOf(str(row, "company_ticker"));
+      const ticker = str(row, "ticker") ? standardTicker(str(row, "ticker")) : tickerOf(str(row, "company_ticker"));
       if (!ticker) continue;
       const scope = str(row, "scope") === "theme" ? "theme" : "sector";
       const group = str(row, "group_display") || str(row, "group");
@@ -123,9 +125,9 @@ export function buildSnapshot(index: MarketReportIndexItem[], reports: MarketRep
       });
     }
     for (const row of [...report.indices, ...report.risks]) {
-      const ticker = str(row, "ticker");
-      if (!ticker) continue;
-      const record = instrument(ticker, str(row, "name"), ticker.startsWith("^") ? "index" : "etf");
+      const raw = str(row, "ticker");
+      if (!raw) continue;
+      const record = instrument(standardTicker(raw), str(row, "name"), isIndexSymbol(raw) ? "index" : "etf");
       record.category ||= str(row, "category");
       record.quotes.push({
         date, marketDate, close: num(row, "close"), return1d: num(row, "return_1d"), return20d: num(row, "return_20d"),

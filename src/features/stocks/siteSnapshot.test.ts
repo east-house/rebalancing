@@ -28,7 +28,7 @@ describe("site snapshot", () => {
     const ed = snapshot.instruments.find((i) => i.ticker === "ED")!;
     expect(ed.leaderships.map((e) => [e.date, e.marketDate, e.slug, e.score])).toEqual([
       ["2026-11-20", "2026-11-19", "utilities", 0.9278], ["2026-11-19", "2026-11-18", "utilities", 0.9278]]);
-    expect(snapshot.instruments.find((i) => i.ticker === "^GSPC")).toMatchObject({ kind: "index", quotes: [{ close: 7000.1235 }, { close: 7000.1235 }] });
+    expect(snapshot.instruments.find((i) => i.ticker === "SPX")).toMatchObject({ kind: "index", quotes: [{ close: 7000.1235 }, { close: 7000.1235 }] });
     expect(snapshot.instruments.find((i) => i.ticker === "IBB")).toMatchObject({ kind: "etf", proxyFor: ["바이오테크"] });
     const sector = snapshot.groups.find((g) => g.kind === "sector")!;
     expect(sector).toMatchObject({ slug: "utilities", name: "유틸리티 (Utilities)" });
