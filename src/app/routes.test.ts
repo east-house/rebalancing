@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+
+import { parseRoute, pathOf, sectionOf, slugify } from "./routes";
+
+describe("site routes", () => {
+  it.each([
+    ["/", { page: "home" }],
+    ["/market/", { page: "market" }],
+    ["/market/2026-11-20", { page: "market", date: "2026-11-20" }],
+    ["/stocks/nvda", { page: "stock", ticker: "NVDA" }],
+    ["/sectors/utilities", { page: "sector", slug: "utilities" }],
+    ["/themes/ai-%EB%B0%98%EB%8F%84%EC%B2%B4", { page: "theme", slug: "ai-반도체" }],
+    ["/tools/vr", { page: "vr" }],
+    ["/tools/dividend", { page: "calculator", kind: "dividend" }],
+    ["/guide/glossary", { page: "glossary" }],
+    ["/terms", { page: "info", kind: "terms" }],
+    ["/etf-research", { page: "home" }],
+  ])("parses %s", (path, route) => {
+    expect(parseRoute(path)).toEqual(route);
+  });
+
+  it("round-trips paths and assigns sections", () => {
+    for (const path of ["/", "/market", "/market/2026-11-20", "/calendar", "/stocks", "/stocks/AMD", "/watchlist", "/tools", "/vr", "/portfolio-report", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
+      expect(pathOf(parseRoute(path))).toBe(path);
+    }
+    expect(sectionOf(parseRoute("/portfolio-report"))).toBe("tools");
+    expect(sectionOf(parseRoute("/calendar"))).toBe("market");
+    expect(sectionOf(parseRoute("/privacy"))).toBeUndefined();
+  });
+
+  it("builds stable slugs for sector and theme names", () => {
+    expect(slugify("유틸리티 (Utilities)")).toBe("utilities");
+    expect(slugify("경기소비재 (Consumer Discretionary)")).toBe("consumer-discretionary");
+    expect(slugify("원전·전력망")).toBe("원전-전력망");
+    expect(slugify("AI 반도체")).toBe("ai-반도체");
+  });
+});

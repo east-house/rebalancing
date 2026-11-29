@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import VrPage from "./VrPage";
 import { VR_STORAGE_KEY } from "./vrStorage";
 
-const props = { onOpenReport: vi.fn(), onOpenPortfolio: vi.fn(), onOpenPortfolioReport: vi.fn(), onOpenEtfCompare: vi.fn() };
+const props = { onOpenReport: vi.fn(), onOpenPortfolioReport: vi.fn() };
 const fill = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 
 const history = {
@@ -14,7 +14,7 @@ const history = {
 const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response(JSON.stringify(history), { status: 200 }));
 
 beforeEach(() => { window.localStorage.removeItem(VR_STORAGE_KEY); fetchMock.mockClear(); fetchMock.mockImplementation(async () => new Response(JSON.stringify(history), { status: 200 })); vi.stubGlobal("fetch", fetchMock); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 // 시트 20주차 상태(실력공식, 적립금 65)로 이어가기
 async function startExistingSkill() {
@@ -42,6 +42,9 @@ describe("VR installment page", () => {
   });
 
   it("continues the sheet account, shows the current situation, chart and ladder, ends a week and persists", async () => {
+    // Pin "today" inside week 20 (2026-11-15 ~ 2026-11-28) so the overdue dialog does not depend on the real calendar.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-27T12:00:00"));
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<VrPage {...props} />);
     await startExistingSkill();

@@ -6,8 +6,22 @@ import pytest
 
 from market_report_pipeline import trading_observations as observations
 from market_report_pipeline import us_ircs_forward_report as engine
-from market_report_pipeline.repair_trading_history import MemoryStore, publish
 from market_report_pipeline.io_utils import write_json
+from market_report_pipeline.report_store import encode
+
+
+class MemoryStore:
+    """In-memory store with the staging interface used by trading observations."""
+    def __init__(self):
+        self.objects = {}
+    def read(self, key):
+        return self.objects.get(key)
+    def load(self, key):
+        import json
+        raw = self.read(key)
+        return json.loads(raw) if raw is not None else None
+    def stage(self, key, value, content_type="application/json"):
+        self.objects[key] = value if isinstance(value, bytes) else encode(value)
 
 
 @pytest.fixture
@@ -84,41 +98,6 @@ def test_missing_session_or_mismatching_forward_result_blocks_publication(record
         observations.generate_observed(store)
 
 
-class TargetStore(MemoryStore):
-    def __init__(self):
-        super().__init__()
-        self.manifest = {"releaseId": "old-release", "objects": {"original": "preserved"}}
-        self.commits = 0
-    def commit(self, **kwargs):
-        self.commits += 1
-        self.manifest = {**self.manifest, "releaseId": "new-release"}
-        return self.manifest
-
-
-def test_explicit_revision_preserves_originals_and_is_idempotent(recorded):
-    source, state, reports, _ = recorded
-    target = TargetStore()
-    old = {**state, "legacy": True}
-    target.stage("trading-test-reports/state/latest.json", old)
-    original_manifest = deepcopy(target.manifest)
-    prepared = source, state, reports, {}
-    publish(prepared, pd.Timestamp("2026-09-10"), store=target)
-    assert target.load("trading-test-reports/revisions/old-release.json") == original_manifest
-    assert any(target.load(key) == old for key in target.objects if "/state/archive/" in key)
-    assert target.load("trading-test-reports/latest.json")["reconciliation"]["previousReleaseId"] == "old-release"
-    publish(prepared, pd.Timestamp("2026-09-10"), store=target)
-    assert target.commits == 1
-
-
-def test_revision_never_moves_ledger_backwards(recorded):
-    source, state, reports, _ = recorded
-    target = TargetStore()
-    target.stage("trading-test-reports/state/latest.json", {**state, "lastProcessedMarketDate": "2026-09-10"})
-    with pytest.raises(ValueError, match="backwards"):
-        publish((source, state, reports, {}), pd.Timestamp("2026-09-10"), store=target)
-    assert target.commits == 0
-
-
 def test_only_invalid_bars_are_repaired_without_changing_calendar(recorded):
     store, _, _, panel = recorded
     incoming = observations.slice_panel(panel, panel.calendar[-1])
@@ -133,13 +112,3 @@ def test_only_invalid_bars_are_repaired_without_changing_calendar(recorded):
     assert repaired.close.loc[panel.calendar[0], "IVV"] == 95.
     assert quality["preservedHistoryRepairs"] == 1
     assert pd.isna(incoming.close.loc[day, "AAA"])
-
-
-def test_refresh_cannot_replace_observed_replays_with_independent_feed_inputs(tmp_path, monkeypatch):
-    from market_report_pipeline import refresh_trading_replays as refresh
-    monkeypatch.delenv("R2_BUCKET_NAME", raising=False)
-    write_json({"releaseId": "verified", "starts": ["2026-08-31"]}, tmp_path / "index.json")
-    write_json({"audit": {"inputMode": "published-session-observations"}}, tmp_path / "verified/2026-08-31.json")
-    monkeypatch.setattr(refresh, "verify_membership", lambda *_: pytest.fail("Must not download replacement inputs"))
-    with pytest.raises(ValueError, match="require the published R2"):
-        refresh.refresh(pd.Timestamp("2026-09-12"), tmp_path, tmp_path / "work")

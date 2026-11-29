@@ -4,35 +4,26 @@
  * 카드 안에 카드를 넣지 않는다: 구역 안의 묶음은 배경 대신 구분선으로 나눈다.
  */
 .vr-page {
-  --ink: #1a2430; --ink-2: #46525f; --muted: #6b7684; --faint: #98a1ac;
-  --line: #e2e5ea; --line-2: #cdd3da; --bg: #f4f5f7; --surface: #fff; --subtle: #f7f8fa;
-  --accent: #17696a; --accent-hover: #125556; --accent-soft: #e7f1f1;
-  --buy: #0f7a54; --buy-soft: #e6f3ec; --sell: #b04716; --sell-soft: #fbece3;
-  --warn: #7a4a10; --warn-soft: #fff5e3; --danger: #a3382a; --danger-soft: #fdeeea;
-  --r1: 6px; --r2: 10px;
+  /* VR-specific aliases of the global tokens in src/index.css */
+  --ink: var(--tm-text); --ink-2: var(--tm-text-secondary); --muted: var(--tm-text-muted); --faint: #98a1ac;
+  --line: var(--tm-border); --line-2: var(--tm-border-strong); --surface: var(--tm-surface); --subtle: var(--tm-surface-muted);
+  --accent: var(--tm-primary); --accent-hover: var(--tm-primary-hover); --accent-soft: var(--tm-primary-soft);
+  --buy: var(--tm-buy); --buy-soft: var(--tm-buy-soft); --sell: var(--tm-sell); --sell-soft: var(--tm-sell-soft);
+  --warn: var(--tm-warn); --warn-soft: var(--tm-warn-soft); --danger: var(--tm-danger); --danger-soft: var(--tm-danger-soft);
+  --r1: var(--tm-radius-control); --r2: var(--tm-radius-card);
   --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-num: 28px;
-  min-height: 100vh; background: var(--bg); color: var(--ink); font-size: var(--fs-md);
 }
+.vr-page > * { min-width: 0; }
 
 /* 머리글 */
-.vr-topbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px max(24px, calc((100vw - 1200px) / 2)); background: var(--surface); border-bottom: 1px solid var(--line); }
-.vr-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; white-space: nowrap; }
-.vr-topbar .product-tabs { flex-wrap: wrap; }
-.vr-main { max-width: 1200px; margin: auto; padding: 32px 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.vr-main > * { min-width: 0; }
-.vr-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; padding-bottom: 4px; }
-.vr-intro h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
-.vr-intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.vr-chip { font-size: var(--fs-xs); color: var(--muted); }
-.vr-eyebrow { margin: 0 0 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 
 /* 구역 */
 .vr-panel, .vr-fold { min-width: 0; border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); }
-.vr-panel { padding: 24px; }
+.vr-panel { padding: 20px; }
 .vr-panel h2 { margin: 0 0 16px; font-size: var(--fs-lg); font-weight: 700; color: var(--ink); }
 .vr-panel h3, .vr-fold h3 { margin: 24px 0 8px; font-size: var(--fs-md); font-weight: 700; color: var(--ink); }
 .vr-fold { overflow: hidden; }
-.vr-fold > summary { display: flex; align-items: center; gap: 12px; padding: 16px 24px; cursor: pointer; list-style: none; }
+.vr-fold > summary { display: flex; align-items: center; gap: 12px; padding: 16px 20px; cursor: pointer; list-style: none; }
 .vr-fold > summary::-webkit-details-marker { display: none; }
 .vr-fold > summary:hover { background: var(--subtle); }
 .vr-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -40,7 +31,7 @@
 .vr-fold-summary { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vr-fold-icon { flex-shrink: 0; color: var(--faint); transition: transform .15s; }
 .vr-fold[open] > summary .vr-fold-icon { transform: rotate(180deg); }
-.vr-fold-body { padding: 4px 24px 24px; }
+.vr-fold-body { padding: 4px 20px 20px; }
 .vr-fold-body > h3:first-child, .vr-fold-body > p:first-child, .vr-fold-body > .vr-help:first-child { margin-top: 0; }
 
 /* 글 */
@@ -51,9 +42,9 @@
 .vr-help { margin: 0 0 12px; font-size: var(--fs-xs); color: var(--muted); }
 .vr-help > summary { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; cursor: pointer; list-style: none; color: var(--ink-2); font-weight: 600; }
 .vr-help > summary::-webkit-details-marker { display: none; }
-.vr-help > summary::before { content: "+"; display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line-2); border-radius: 4px; font-size: 12px; line-height: 1; color: var(--muted); }
+.vr-help > summary::before { content: "+"; display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line-2); border-radius: 6px; font-size: 12px; line-height: 1; color: var(--muted); }
 .vr-help[open] > summary::before { content: "−"; }
-.vr-help > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.vr-help > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 .vr-help-body { margin-top: 4px; padding: 8px 0 4px 12px; border-left: 2px solid var(--line); line-height: 1.7; }
 .vr-help-body p { margin: 0 0 8px; }
 .vr-help-body p:last-child { margin-bottom: 0; }
@@ -64,7 +55,7 @@
 .vr-fields--fill { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .vr-fields label, .vr-check label { min-width: 0; display: grid; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
 .vr-fields input, .vr-fields select, .vr-check input, .vr-modal-field input {
-  min-width: 0; width: 100%; height: 40px; box-sizing: border-box; padding: 0 12px;
+  min-width: 0; width: 100%; height: 36px; box-sizing: border-box; padding: 0 12px;
   border: 1px solid var(--line-2); border-radius: var(--r1); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-md);
 }
 .vr-fields input.is-auto { background: var(--subtle); color: var(--ink-2); border-color: var(--line); cursor: default; }
@@ -74,41 +65,19 @@
 .vr-radio { display: grid; gap: 8px; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r1); }
 .vr-radio legend { padding: 0 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
 .vr-radio label { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-sm); color: var(--ink-2); cursor: pointer; overflow-wrap: anywhere; }
-.vr-radio input { margin-top: 3px; accent-color: var(--accent); }
-.vr-segment { display: inline-flex; max-width: 100%; border: 1px solid var(--line-2); border-radius: var(--r1); overflow: hidden; }
-.vr-segment button { flex: 1 1 auto; padding: 8px 12px; border: none; border-left: 1px solid var(--line-2); background: var(--surface); font: inherit; font-size: var(--fs-sm); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
-.vr-segment button:first-child { border-left: none; }
-.vr-segment button.is-active { background: var(--accent); color: white; }
+.vr-radio input { margin-top: 4px; accent-color: var(--accent); }
 
-/* 버튼: 채움(주요), 테두리(보조), 작은 테두리, 글자 링크 네 가지뿐 */
-.vr-primary, .vr-secondary, .vr-mini, .vr-flow-action, .vr-due-action {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box;
-  border: 1px solid var(--line-2); border-radius: var(--r1); background: var(--surface); color: var(--ink);
-  font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; text-decoration: none;
-}
-.vr-primary, .vr-secondary, .vr-flow-action, .vr-due-action { height: 40px; padding: 0 16px; font-size: var(--fs-sm); }
-.vr-mini { height: 28px; padding: 0 10px; font-size: var(--fs-xs); }
-.vr-primary, .vr-due-action, .vr-flow-step.is-now .vr-flow-action { border-color: var(--accent); background: var(--accent); color: white; }
-.vr-primary { min-width: 160px; margin-top: 8px; }
-.vr-secondary:hover, .vr-mini:hover, .vr-flow-action:hover { background: var(--subtle); border-color: var(--faint); }
-.vr-primary:hover, .vr-due-action:hover, .vr-flow-step.is-now .vr-flow-action:hover { background: var(--accent-hover); }
-.vr-primary:disabled { opacity: .45; cursor: not-allowed; }
-:is(.vr-primary, .vr-secondary, .vr-mini, .vr-flow-action, .vr-due-action, .vr-link):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.vr-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 12px; padding: 0; border: none; background: none; color: var(--ink-2); font: inherit; font-size: var(--fs-xs); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.vr-danger { color: var(--danger); }
+/* 버튼은 src/components/ui/button.tsx 를 사용한다 */
 .vr-upload { position: relative; }
 .vr-upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .vr-upload:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* 알림: 왼쪽 선 하나로 종류를 구분한다 */
-.vr-error, .vr-message, .vr-suggest, .vr-zone, .vr-due { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--line-2); border-radius: 0 var(--r1) var(--r1) 0; font-size: var(--fs-sm); line-height: 1.7; background: var(--subtle); color: var(--ink-2); }
-.vr-error { border-left-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
-.vr-message { border-left-color: var(--accent); background: var(--accent-soft); color: var(--accent-hover); }
+.vr-suggest, .vr-zone, .vr-due { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--line-2); border-radius: 0 var(--r1) var(--r1) 0; font-size: var(--fs-sm); line-height: 1.7; background: var(--subtle); color: var(--ink-2); }
 .vr-zone--below { border-left-color: var(--buy); background: var(--buy-soft); color: var(--buy); }
 .vr-zone--above { border-left-color: var(--sell); background: var(--sell-soft); color: var(--sell); }
 .vr-due { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; border-left-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
 .vr-due strong { color: var(--warn); }
-.vr-due-action { margin-left: auto; }
 
 /* 현재 상황 */
 .vr-now { display: grid; gap: 16px; }
@@ -131,8 +100,8 @@
 .vr-invest .vr-muted { font-size: var(--fs-sm); font-weight: 500; color: var(--warn); }
 .vr-pnl { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--ink-2); }
 .vr-pnl b { font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
-.vr-gain { color: var(--buy); }
-.vr-loss { color: var(--danger); }
+.vr-gain { color: var(--tm-up); }
+.vr-loss { color: var(--tm-down); }
 .vr-now-stats, .vr-stats, .vr-close-values, .vr-modal-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; }
 .vr-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .vr-close-values { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 16px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -143,7 +112,7 @@
 :is(.vr-now-stats, .vr-stats) small { font-size: var(--fs-xs); color: var(--muted); font-weight: 500; }
 
 /* 밴드 막대 */
-.vr-gauge { padding-top: 28px; }
+.vr-gauge { padding-top: 32px; }
 .vr-gauge-track { position: relative; height: 24px; border-radius: var(--r1); background: var(--subtle); }
 .vr-gauge-zone, .vr-gauge-band { position: absolute; top: 0; bottom: 0; }
 .vr-gauge-zone--buy { background: var(--buy-soft); border-radius: var(--r1) 0 0 var(--r1); }
@@ -151,7 +120,7 @@
 .vr-gauge-band { background: #e9ecf0; }
 .vr-gauge-v { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink-2); }
 .vr-gauge-now { position: absolute; top: -6px; bottom: -6px; width: 4px; margin-left: -2px; border-radius: 2px; background: #2a78d6; box-shadow: 0 0 0 2px var(--surface); }
-.vr-gauge-now b { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: #2a78d6; color: white; font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vr-gauge-now b { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: 6px; background: #2a78d6; color: white; font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vr-gauge-now b[data-align="start"] { left: -2px; transform: none; }
 .vr-gauge-now b[data-align="end"] { left: auto; right: -2px; transform: none; }
 .vr-gauge-scale { position: relative; height: 52px; }
@@ -159,7 +128,7 @@
 .vr-gauge-scale span:first-child { transform: translateX(-70%); }
 .vr-gauge-scale span:last-child { transform: translateX(-30%); }
 .vr-gauge-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-xs); color: var(--muted); }
-.vr-gauge-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.vr-gauge-legend span { display: inline-flex; align-items: center; gap: 8px; }
 .vr-gauge-key { display: inline-block; width: 12px; height: 10px; border-radius: 2px; }
 .vr-gauge-key--buy { background: var(--buy-soft); border: 1px solid #b9dcc9; box-sizing: border-box; }
 .vr-gauge-key--band { background: #e9ecf0; border: 1px solid var(--line-2); box-sizing: border-box; }
@@ -180,7 +149,6 @@
 .vr-flow-step.is-now .vr-flow-icon { background: var(--accent); color: white; }
 .vr-flow-text { line-height: 1.6; }
 .vr-flow-badge { position: absolute; top: 12px; right: 16px; font-size: var(--fs-xs); font-style: normal; font-weight: 600; color: var(--accent); }
-.vr-flow-action { justify-self: start; height: 32px; margin-top: 4px; padding: 0 12px; font-size: var(--fs-xs); }
 
 /* 주문표·원장 표 */
 .vr-order-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 16px; }
@@ -226,13 +194,11 @@
 .vr-modal p { font-size: var(--fs-sm); line-height: 1.7; color: var(--ink-2); }
 .vr-modal-field { display: grid; gap: 4px; margin-bottom: 8px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
 .vr-modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 16px; }
-.vr-modal-actions .vr-link { margin: 0 auto 0 0; }
-.vr-modal-ok { min-width: 96px; margin: 0; }
 
 /* 그래프 */
 .vr-chart { --vr-v: #33475b; --vr-band: #e9ecf0; --vr-value: #2a78d6; --vr-buy: var(--buy); --vr-sell: var(--sell); margin: 8px 0 16px; }
 .vr-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-xs); color: var(--ink-2); margin-bottom: 8px; }
-.vr-chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.vr-chart-legend span { display: inline-flex; align-items: center; gap: 8px; }
 .vr-chart-legend-note { color: var(--muted); }
 .vr-swatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; flex-shrink: 0; }
 .vr-swatch--v { background: var(--vr-v); }
@@ -249,13 +215,13 @@
 .vr-chart-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 .vr-chart-canvas { position: relative; }
 .vr-chart-now { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 8px; padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.vr-chart-now > div { display: flex; align-items: baseline; gap: 6px; }
+.vr-chart-now > div { display: flex; align-items: baseline; gap: 8px; }
 .vr-chart-now dt { color: var(--muted); }
 .vr-chart-now dd { margin: 0; font-weight: 600; color: var(--ink); }
 .vr-chart-now small { font-weight: 500; color: var(--muted); }
 .vr-chart svg { display: block; max-width: none; overflow: visible; touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .vr-chart-axes line { stroke: #edf0f3; stroke-width: 1; }
-.vr-chart-axes text, .vr-chart-note { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.vr-chart-axes text, .vr-chart-note { font-size: 12px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 .vr-chart-band { fill: var(--vr-band); }
 .vr-chart-edge { fill: none; stroke: var(--line-2); stroke-width: 1; }
 .vr-chart-v { fill: none; stroke: var(--vr-v); stroke-width: 2; }
@@ -274,11 +240,10 @@
 /* 짚은 곳이 오른쪽이면 왼쪽 위에, 왼쪽이면 오른쪽 위에 띄워 선을 가리지 않는다 */
 .vr-chart-tip[data-side="left"] { right: auto; left: 8px; }
 .vr-chart-tip strong { color: var(--ink); }
-.vr-chart-tip span { display: flex; align-items: baseline; gap: 6px; }
+.vr-chart-tip span { display: flex; align-items: baseline; gap: 8px; }
 .vr-chart-tip em { font-style: normal; font-weight: 600; color: var(--ink); }
 
 /* 중간 폭 */
-@media (max-width: 1000px) { .vr-topbar { flex-direction: column; align-items: flex-start; gap: 12px; } }
 @media (max-width: 900px) {
   .vr-flow { grid-template-columns: 1fr 1fr; }
   .vr-flow-step:nth-child(3) { border-left: none; }
@@ -292,9 +257,6 @@
 
 /* 휴대폰: 바깥 여백 16px, 안쪽 여백 16px로 통일 */
 @media (max-width: 640px) {
-  .vr-topbar { padding: 12px 16px; }
-  .vr-main { padding: 16px 16px 32px; gap: 12px; }
-  .vr-intro h1 { font-size: var(--fs-xl); }
   .vr-panel { padding: 16px; }
   .vr-panel h2 { margin-bottom: 12px; }
   .vr-fold > summary { flex-wrap: wrap; gap: 4px 12px; padding: 12px 16px; }
@@ -307,15 +269,10 @@
   .vr-now-v { padding: 12px 0; }
   .vr-now-state { padding: 12px 0; border-left: none; border-top: 1px solid var(--line); }
   .vr-now-stats, .vr-close-values, .vr-modal-values { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .vr-due-action { width: 100%; margin-left: 0; }
-  .vr-primary { width: 100%; }
-  .vr-modal-actions .vr-primary { width: auto; }
-  .vr-segment { display: flex; width: 100%; }
-  .vr-segment button { padding: 8px 6px; font-size: var(--fs-xs); }
   .vr-check label { width: 100%; }
   .vr-orders th, .vr-orders td { padding: 0 4px; }
   .vr-col-qty { display: none; }
-  .vr-ledger th, .vr-ledger td { padding: 0 6px; }
+  .vr-ledger th, .vr-ledger td { padding: 0 8px; }
   .vr-backup { align-items: stretch; }
 }
 @media (max-width: 420px) {

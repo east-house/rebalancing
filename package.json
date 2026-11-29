@@ -4,15 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "npm run build && wrangler dev",
-    "dev:vite": "vite",
-    "dev:reports": "node scripts/live_report_preview.mjs",
-    "build": "tsc -b && vite build",
+    "dev": "node scripts/live_report_preview.mjs",
+    "build": "tsc -b && vite build && npm run site:build",
+    "site:build": "vite-node scripts/site/buildSite.tsx -- --out dist",
+    "site:data": "vite-node scripts/site/buildSite.tsx -- --out public --snapshot-only",
     "preview": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "tsc -b && vite build && vite-node scripts/site/buildSite.tsx -- --out dist --require-data && wrangler deploy",
     "deploy:check": "npm run build && wrangler deploy --dry-run",
     "catalog:update": "uv run --with finance-datareader python scripts/build_instrument_catalog.py",
-    "research:update": "uv run --with finance-datareader --with beautifulsoup4 python scripts/build_etf_research_data.py",
     "report:generate": "uv run --with-requirements requirements-market-report.txt python -m market_report_pipeline.us_market_report run --output action-output/market-report",
     "report:publish-local": "uv run --with-requirements requirements-market-report.txt python -m market_report_pipeline.publish_market_report_web --source action-output/market-report --project-root .",
     "report:publish-r2": "uv run --with-requirements requirements-market-report.txt python -m market_report_pipeline.daily_reports morning",
@@ -26,11 +25,16 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@radix-ui/react-slot": "^1.2.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@testing-library/user-event": "^14.5.2",
@@ -38,6 +42,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^25.0.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "~5.7.2",
     "vite": "^6.0.7",
     "vitest": "^3.0.5",

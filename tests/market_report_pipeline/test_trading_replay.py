@@ -100,34 +100,3 @@ def test_replay_starts_in_cash_then_executes_next_session_and_keeps_accounts_iso
     assert all(r["accounts"][replay.engine.R2_STRATEGY]["equity"] == 21000 for r in rows)
     assert not rows[0]["accounts"][replay.engine.G55_STRATEGY]["positions"]
     pd.testing.assert_frame_equal(close, before)
-
-
-def test_refresh_refuses_unreviewed_membership_changes(monkeypatch, tmp_path):
-    from market_report_pipeline import refresh_trading_replays as refresh
-    class Response:
-        def __init__(self, value): self.value = value
-        def raise_for_status(self): pass
-        def json(self): return self.value
-    history = {"query": {"pages": {"1": {"revisions": [{"revid": 1370105675}]}}}}
-    parsed = {"parse": {"revid": 1370105675, "text": {"*": "<table><tr><th>Symbol</th></tr><tr><td>NEW</td></tr></table>"}}}
-    responses = iter([history, parsed])
-    monkeypatch.setattr(refresh.requests, "get", lambda *a, **k: Response(next(responses)))
-    with pytest.raises(ValueError, match="Membership change"):
-        refresh.verify_membership({"members": [{"ticker": "OLD"}], "evidence": {}}, pd.Timestamp("2026-09-11"), tmp_path)
-
-
-def test_refresh_extends_only_unchanged_verified_membership(monkeypatch, tmp_path):
-    from market_report_pipeline import refresh_trading_replays as refresh
-    class Response:
-        def __init__(self, value): self.value = value
-        def raise_for_status(self): pass
-        def json(self): return self.value
-    responses = iter([
-        {"query": {"pages": {"1": {"revisions": [{"revid": 1370105675}]}}}},
-        {"parse": {"revid": 1370105675, "text": {"*": "<table><tr><th>Symbol</th></tr><tr><td>AAA</td></tr></table>"}}},
-    ])
-    monkeypatch.setattr(refresh.requests, "get", lambda *a, **k: Response(next(responses)))
-    original = {"members": [{"ticker": "AAA"}], "evidence": {}, "verifiedThrough": "2026-09-10"}
-    result = refresh.verify_membership(original, pd.Timestamp("2026-09-11"), tmp_path)
-    assert result["verifiedThrough"] == "2026-09-11"
-    assert original["verifiedThrough"] == "2026-09-10"

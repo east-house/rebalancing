@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MarketReportBundle, MarketReportIndex } from "../../api/marketReports";
@@ -131,7 +131,7 @@ describe("시장 리포트 화면", () => {
   });
 
   it("오늘의 결론과 시장 구조 대시보드를 함께 표시한다", async () => {
-    render(<MarketReportPage onOpenReport={vi.fn()} onOpenPortfolio={vi.fn()} onOpenPortfolioReport={vi.fn()} onOpenEtfCompare={vi.fn()} now={new Date("2026-08-17T01:00:00Z")} />);
+    render(<MarketReportPage onOpenReport={vi.fn()} onOpenPortfolioReport={vi.fn()} now={new Date("2026-08-17T01:00:00Z")} />);
 
     expect(await screen.findByRole("heading", { name: "오늘의 결론" })).toBeTruthy();
     expect(screen.getByText("직전 거래일·발표와 비교")).toBeTruthy();
@@ -154,9 +154,13 @@ describe("시장 리포트 화면", () => {
     expect(screen.getByText("실제 가격")).toBeTruthy();
     expect(screen.queryByText("화면 기준일")).toBeNull();
     expect(screen.queryByText("미국 거래일")).toBeNull();
-    expect(screen.getByRole("button", { name: "리포트" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("button", { name: "포트폴리오 관리" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "포트폴리오 보고서" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "ETF비교" })).toBeTruthy();
+    const menu = screen.getByRole("navigation", { name: "주요 메뉴" });
+    expect(within(menu).getByRole("link", { name: "시장" }).getAttribute("aria-current")).toBe("page");
+    expect(within(menu).getAllByRole("link").map((link) => link.textContent)).toEqual(["홈", "시장", "종목·ETF", "투자 도구", "투자 가이드"]);
+    expect(screen.queryByRole("button", { name: "포트폴리오 관리" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "ETF비교" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "매매테스트 보고서" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "SOXL LOC" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "한국 종목 후보" })).toBeNull();
   });
 });

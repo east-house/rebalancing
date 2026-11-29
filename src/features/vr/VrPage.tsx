@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronDown, ClipboardCheck, Download, Flag, ListChecks, RotateCcw, Scale, Upload, Wallet } from "lucide-react";
-import ProductTabs from "../../components/ProductTabs";
-import SiteFooter from "../../components/SiteFooter";
+import { Check, ChevronDown, ClipboardCheck, Download, Flag, ListChecks, RotateCcw, Upload, Wallet } from "lucide-react";
+import AppShell, { PageHeader } from "../../components/AppShell";
+import { Button, buttonVariants } from "../../components/ui/button";
+import { Alert } from "../../components/ui/feedback";
+import { Segmented } from "../../components/ui/segmented";
+import { cn } from "../../lib/utils";
 import {
   DEFAULT_INITIAL_POOL_RATIO, VR_DEFAULT_SETTINGS, V_FORMULA_LABELS, addFill, buildOrders, closeCycle, costBasis, createExistingAccount, fillTotals, overdueCycles, removeFill,
   rescheduleCurrentCycle, setCurrentAverageCost, startingCapital, firstRealIndex, hasEstimatedHistory, removeEstimatedHistory,
@@ -16,8 +19,7 @@ import { deleteVrAccount, exportVrAccount, loadVrAccount, parseVrAccount, saveVr
 import "./vr.css";
 
 interface Props {
-  onOpenReport: () => void; onOpenPortfolio: () => void; onOpenPortfolioReport: () => void;
-  onOpenTradingTestReport?: () => void; onOpenSoxlLoc?: () => void; onOpenVr?: () => void; onOpenEtfCompare: () => void;
+  onOpenReport?: () => void; onOpenPortfolioReport?: () => void; onOpenVr?: () => void;
 }
 
 const money = (value: number | null | undefined, digits = 2) => value == null ? "—" : `$${value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
@@ -127,9 +129,7 @@ function SetupPanel({ onCreate }: { onCreate: (account: VrAccount) => void }) {
 
   return <section className="vr-panel" aria-labelledby="vr-setup-title">
     <h2 id="vr-setup-title">적립식 계좌 시작</h2>
-    <div className="vr-segment" role="tablist" aria-label="시작 방식">
-      {SETUP_TABS.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={mode === key} className={mode === key ? "is-active" : ""} onClick={() => { setMode(key); setError(""); }}>{label}</button>)}
-    </div>
+    <Segmented mode="tabs" label="시작 방식" value={mode} onChange={(key) => { setMode(key); setError(""); }} items={SETUP_TABS.map(([key, label]) => ({ value: key, label }))} className="flex w-full sm:inline-flex sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none" />
     <form onSubmit={submit}>
       <h3>운용 설정</h3>
       <Help><p>기본값: 기준 G 10, 밴드 ±15%, 시작 Pool 사용 한도 75%. G는 52주마다 1씩 오르고, Pool 한도는 26주차부터 26주마다 5%p 내려 최저 10%가 됩니다(시트 v5.0.4 규칙). 설정은 나중에 바꿀 수 있고 다음 사이클부터 적용됩니다.</p></Help>
@@ -147,7 +147,7 @@ function SetupPanel({ onCreate }: { onCreate: (account: VrAccount) => void }) {
             : <input type="number" className="is-auto" readOnly tabIndex={-1} value={quick.referenceClose} placeholder="자동" />}</label>
           <label>현재 현금 Pool (모르면 0)<input type="number" min="0" step="any" value={quick.pool} onChange={(e) => setQuick({ ...quick, pool: e.target.value })} /></label>
         </div>
-        {closeInfo.text && <p className={closeInfo.status === "error" ? "vr-error" : "vr-hint"} aria-live="polite">{closeInfo.text}</p>}
+        {closeInfo.text && <p className={closeInfo.status === "error" ? "my-2 rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive" : "vr-hint"} aria-live="polite">{closeInfo.text}</p>}
         <fieldset className="vr-radio">
           <legend>직전 V 대신 쓸 값</legend>
           <label><input type="radio" name="vr-basis" checked={quick.basis === "cost"} onChange={() => setQuick({ ...quick, basis: "cost" })} />평단가 기준: 보유 수량 × 평단가 (매수 원금)</label>
@@ -189,10 +189,10 @@ function SetupPanel({ onCreate }: { onCreate: (account: VrAccount) => void }) {
           <label>현재 Pool, 적립 전 (USD)<input type="number" min="0" step="any" value={existing.poolBeforeDeposit} onChange={(e) => setExisting({ ...existing, poolBeforeDeposit: e.target.value })} /></label>
           <label>현재 평단가 (선택, USD)<input type="number" min="0" step="any" value={existing.averageCost} onChange={(e) => setExisting({ ...existing, averageCost: e.target.value })} /></label>
         </div>
-        {closeInfo.text && <p className={closeInfo.status === "error" ? "vr-error" : "vr-hint"} aria-live="polite">{closeInfo.text}</p>}
+        {closeInfo.text && <p className={closeInfo.status === "error" ? "my-2 rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive" : "vr-hint"} aria-live="polite">{closeInfo.text}</p>}
       </>}
-      <button className="vr-primary" type="submit">계좌 시작</button>
-      {error && <p className="vr-error" role="alert">{error}</p>}
+      <Button type="submit" className="mt-2 w-full sm:w-auto sm:min-w-40">계좌 시작</Button>
+      {error && <Alert variant="destructive" role="alert" className="mt-2">{error}</Alert>}
     </form>
   </section>;
 }
@@ -208,7 +208,7 @@ function OrderTable({ title, rows, side, filled, onPick }: { title: string; rows
           <td>{i + 1}</td><td>{money(row.price)}</td><td className="vr-col-qty">1주</td><td>{row.holdings}주</td><td>{money(row.poolAfter)}</td>
           <td>{done
             ? <span className="vr-filled-tag"><Check size={12} aria-hidden="true" />체결됨</span>
-            : <button type="button" className="vr-mini" aria-label={`${title} ${i + 1}번 ${money(row.price)} 체결 기록`} onClick={() => onPick(row, side)}>체결</button>}</td>
+            : <Button variant="outline" size="sm" className="h-7 px-2.5" aria-label={`${title} ${i + 1}번 ${money(row.price)} 체결 기록`} onClick={() => onPick(row, side)}>체결</Button>}</td>
         </tr>;
       })}</tbody>
     </table></div>}
@@ -288,8 +288,8 @@ function OverdueDialog({ cycle, overdue, shares, pool, endClose, onConfirm, onLa
       </dl>
       <p className="vr-hint">빠진 체결이 있으면 "나중에"를 누르고 매일 체결 기록에 추가한 뒤 "주차 종료"를 누르세요.</p>
       <div className="vr-modal-actions">
-        <button type="button" className="vr-link" onClick={onLater}>나중에</button>
-        <button type="button" className="vr-primary vr-modal-ok" disabled={!endClose} onClick={onConfirm}>확인</button>
+        <Button variant="ghost" className="mr-auto" onClick={onLater}>나중에</Button>
+        <Button className="min-w-24" disabled={!endClose} onClick={onConfirm}>확인</Button>
       </div>
     </div>
   </div>;
@@ -313,12 +313,12 @@ function HistoryBuilder({ preview, error, form, onForm, onApply, first, guess }:
       <label>0주차 원금 (USD, 비우면 자동)<input type="number" min="0" step="any" value={form.principal} placeholder={guess == null ? "자동" : `자동 (어림 ${money(guess, 0)})`} onChange={(e) => onForm({ principal: e.target.value })} /></label>
       <label>0주차 Pool 비율 P/V<input type="number" min="0" step="any" value={form.poolRatio} onChange={(e) => onForm({ poolRatio: e.target.value })} /></label>
     </div>
-    {error && <p className="vr-error">{error}</p>}
+    {error && <Alert variant="destructive" className="my-2">{error}</Alert>}
     {preview && start && <>
       {arrive
         ? <p className="vr-compare-line">0주차 {start.date} 원금 <b>{money(preview.principal)}</b>{preview.calibrated ? " (자동)" : ""}으로 시작하면 {first.week}주차 시작 때 <b>{arrive.shares}주 · Pool {money(arrive.poolBeforeDeposit)}</b>, 실제는 <b>{first.shares}주 · Pool {money(first.poolBeforeDeposit)}</b>입니다.
-          {arrive.shares !== first.shares && <span className="vr-error"> 수량이 맞지 않습니다. 0주차 날짜·P/V를 고치거나 원금을 직접 넣어 보세요.</span>}</p>
-        : <p className="vr-error">가격 자료가 {first.week - 2}주차까지 닿지 않습니다. 가격 자료는 최근 약 1년치입니다.</p>}
+          {arrive.shares !== first.shares && <span className="text-destructive"> 수량이 맞지 않습니다. 0주차 날짜·P/V를 고치거나 원금을 직접 넣어 보세요.</span>}</p>
+        : <Alert variant="destructive" className="my-2">가격 자료가 {first.week - 2}주차까지 닿지 않습니다. 가격 자료는 최근 약 1년치입니다.</Alert>}
       <div className="vr-table-wrap"><table className="vr-ledger">
         <thead><tr><th>주차</th><th>기간</th><th>V</th><th>V 최소~최대</th><th>시작 수량</th><th>매수</th><th>매도</th><th>종료 수량</th><th>종료 Pool</th><th>종료 종가</th></tr></thead>
         <tbody>
@@ -333,7 +333,7 @@ function HistoryBuilder({ preview, error, form, onForm, onApply, first, guess }:
           })}
         </tbody>
       </table></div>
-      <button type="button" className="vr-primary" disabled={!arrive} onClick={onApply}>지난 기록에 넣기</button>
+      <Button className="mt-2" disabled={!arrive} onClick={onApply}>지난 기록에 넣기</Button>
       <Help><p>넣으면 0 ~ {first.week - 2}주차가 "추정"으로 표시되어 아래 지난 기록과 그래프에 나옵니다. {first.week - 2}주차 종료 값은 실제 {first.week}주차 시작 잔고로 이어 붙이고, {first.week}주차부터의 V·주문표·체결 기록은 바뀌지 않습니다. 장중 고가·저가가 없어 종가가 지정가를 넘은 날만 체결로 보며 수수료·세금은 빠져 있습니다. 넣은 뒤에도 지울 수 있습니다.</p></Help>
     </>}
   </div>;
@@ -513,7 +513,7 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
       {overdue > 0 && <div className="vr-due" role="status">
         <strong>{cycle.week}주차 사이클이 {cycle.endDate}에 끝났습니다.</strong>
         <span>{overdue > 1 ? `오늘까지 ${overdue}개 주차가 지났습니다. 종료할 때마다 다음 주차가 하나씩 열립니다. ` : ""}빠진 체결이 없는지 확인하고 "주차 종료"를 누르면 {nextWeek}주차 V와 주문표가 만들어집니다.</span>
-        <button type="button" className="vr-due-action" onClick={() => { setLaterFor(null); openFold("close"); }}>주차 종료하러 가기</button>
+        <Button className="w-full sm:ml-auto sm:w-auto" onClick={() => { setLaterFor(null); openFold("close"); }}>주차 종료하러 가기</Button>
       </div>}
 
       <div className="vr-now-grid">
@@ -566,13 +566,13 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
           <strong>{step.title}</strong>
           <span className="vr-flow-text">{step.text}</span>
           {step.state === "now" && <em className="vr-flow-badge">지금</em>}
-          {step.action && <button type="button" className="vr-flow-action" onClick={step.action[1]}>{step.action[0]}</button>}
+          {step.action && <Button size="sm" variant={step.state === "now" ? "default" : "outline"} className="mt-1 justify-self-start" onClick={step.action[1]}>{step.action[0]}</Button>}
         </li>)}
       </ol>
       <Help><p>주차는 자동으로 넘어가지 않습니다. 종료일이 지나면 안내창이 뜨고, 확인을 누르거나 "주차 종료"를 눌러야 다음 주차의 V와 주문표가 만들어집니다.</p></Help>
     </Fold>
 
-    {(message || error) && <p className={error ? "vr-error" : "vr-message"} role={error ? "alert" : "status"}>{error || message}</p>}
+    {(message || error) && <Alert variant={error ? "destructive" : "primary"} role={error ? "alert" : "status"}>{error || message}</Alert>}
 
     <Fold id="vr-fold-charts" title="가격과 V" open={open.charts} onToggle={(v) => setFold("charts", v)} summary="평가금과 V·V 최소·V 최대, 매수 ▲ · 매도 ▼">
       <Help><p>파란 선은 내 보유분의 평가금(보유 수량 × 종가)이고, V·V 최소·V 최대도 금액입니다. 서로 같은 눈금에 겹치려고 모두 보유 수량으로 나눈 1주 가격으로 그립니다. 그래서 세로축은 1주 가격이고, 라벨은 금액 뒤 괄호에 1주 가격(평가금은 종가)을 씁니다. 평가금 선이 V 최소 아래로 내려가면 매수 주문이, V 최대 위로 올라가면 매도 주문이 체결되는 구간입니다. 체결은 매수 ▲, 매도 ▼ 지점으로 표시합니다. 가격 자료는 최근 약 1년치입니다.</p></Help>
@@ -587,12 +587,12 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
         매수는 매수 후 Pool이 {money(cycle.poolReserve)}(시작일 Pool × {roundPct(100 - cycle.poolLimitPct)}%) 이상이고 단가가 {money(orders.buyPriceFloor)}(직전 종료 종가 × 60%) 이상인 줄까지 만든 뒤 1줄을 더합니다. 매도는 1주가 남을 때까지 제한 없이 만듭니다.
         시트는 단가를 반올림하지 않으므로, 여기서는 매수가를 센트 단위로 내리고 매도가를 올립니다. 체결되면 "체결" 버튼으로 기록하세요. 주문표는 주차 동안 바뀌지 않고, 기록한 체결 수만큼 위에서부터 "체결됨"으로 표시됩니다. 남은 줄은 그대로 두며, 마지막 줄까지 체결되면 이번 주차에는 더 사거나 팔지 않습니다.
       </p></Help>
-      {cycle.shares === 0 && <p className="vr-error">보유 수량이 0주라 주문표를 만들 수 없습니다.</p>}
+      {cycle.shares === 0 && <Alert variant="destructive" className="mb-3">보유 수량이 0주라 주문표를 만들 수 없습니다.</Alert>}
       <div className="vr-order-grid">
         <OrderTable title="매수" rows={orders.buys} side="buy" filled={filled.buys} onPick={pickOrder} />
         <OrderTable title="매도" rows={orders.sells} side="sell" filled={filled.sells} onPick={pickOrder} />
       </div>
-      <button type="button" className="vr-secondary" onClick={() => void copy()}>주문표 복사</button>
+      <Button variant="outline" onClick={() => void copy()}>주문표 복사</Button>
     </Fold>
 
     <Fold id="vr-fold-fills" title="매일 체결 기록" open={open.fills} onToggle={(v) => setFold("fills", v)}
@@ -606,7 +606,7 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
           <label>체결 수량 (주)<input type="number" min="1" step="1" value={fillForm.quantity} onChange={(e) => setFillForm({ ...fillForm, quantity: e.target.value })} /></label>
         </div>
         <div className="vr-fill-actions">
-          <button className="vr-secondary" type="submit">체결 추가</button>
+          <Button variant="outline" type="submit">체결 추가</Button>
           {Number.isFinite(num(fillForm.price) * num(fillForm.quantity)) && num(fillForm.price) > 0 && <span className="vr-hint">체결 금액 {money(num(fillForm.price) * num(fillForm.quantity))}</span>}
         </div>
       </form>
@@ -615,7 +615,7 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
           <thead><tr><th>체결일</th><th>구분</th><th>체결가</th><th>수량</th><th>금액</th><th><span className="vr-sr">삭제</span></th></tr></thead>
           <tbody>{(cycle.fills ?? []).map((f) => <tr key={f.id}>
             <td>{f.date}</td><td className={`vr-side vr-side--${f.side}`}>{f.side === "buy" ? "매수" : "매도"}</td><td>{money(f.price)}</td><td>{f.quantity}주</td><td>{money(f.price * f.quantity)}</td>
-            <td><button type="button" className="vr-mini" aria-label={`${f.date} ${f.side === "buy" ? "매수" : "매도"} ${money(f.price)} 기록 삭제`} onClick={() => deleteFill(f.id)}>삭제</button></td>
+            <td><Button variant="outline" size="sm" className="h-7 px-2.5" aria-label={`${f.date} ${f.side === "buy" ? "매수" : "매도"} ${money(f.price)} 기록 삭제`} onClick={() => deleteFill(f.id)}>삭제</Button></td>
           </tr>)}</tbody>
         </table></div>
         <p className="vr-fill-sum">매수 {totals.buyQuantity}주 {money(totals.buyAmount)} · 매도 {totals.sellQuantity}주 {money(totals.sellAmount)} → 보유 {totals.shares}주 · Pool {money(totals.pool)}</p>
@@ -630,15 +630,15 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
         <div><dt>Pool (다음 적립 전)</dt><dd>{money(totals.pool)}</dd></div>
         <div><dt>종료 종가</dt><dd>{endClose ? `${money(endClose.close)} (${endClose.date})` : "—"}</dd></div>
       </dl>
-      <button className="vr-primary" type="button" onClick={close}>주차 종료</button>
-      {account.cycles.length > 1 && !account.cycles.at(-2)!.estimated && <button type="button" className="vr-link" onClick={undo}><RotateCcw size={14} /> 직전 주차 종료 취소</button>}
+      <Button className="mt-2 w-full sm:w-auto sm:min-w-40" onClick={close}>주차 종료</Button>
+      {account.cycles.length > 1 && !account.cycles.at(-2)!.estimated && <Button variant="link" className="mt-3 text-xs text-subtle-foreground" onClick={undo}><RotateCcw /> 직전 주차 종료 취소</Button>}
     </Fold>
 
     <Fold id="vr-fold-ledger" title="지난 기록 (주차 원장)" open={open.ledger} onToggle={(v) => setFold("ledger", v)}
       summary={`${account.cycles.length}개 주차 · 누적 적립 ${money(totalDeposits(account), 0)}`}>
       {!hasHistory && first.week > 2 && <HistoryBuilder preview={hist.preview} error={hist.error} form={histForm} onForm={(patch) => setHistForm((f) => ({ ...f, ...patch }))}
         onApply={applyHistory} first={first} guess={principalGuess} />}
-      {hasHistory && <p className="vr-hint">0 ~ {first.week - 2}주차는 일별 종가로 재구성한 <b>추정 기록</b>입니다. <button type="button" className="vr-link vr-danger" onClick={clearHistory}>추정 기록 지우기</button></p>}
+      {hasHistory && <p className="vr-hint">0 ~ {first.week - 2}주차는 일별 종가로 재구성한 <b>추정 기록</b>입니다. <Button variant="link" className="text-xs text-destructive" onClick={clearHistory}>추정 기록 지우기</Button></p>}
       <p className="vr-hint">시작 {account.start.date}{hasHistory ? " (추정)" : ""} · {account.start.kind === "new" ? `0일차 ${account.start.shares}주 × 종가 ${money(account.start.price)} = V0 ${money(account.start.v0)}, Pool ${money(account.start.pool)}` : account.start.kind === "quick" ? `${account.start.shares}주 · 평단가 ${money(account.start.averageCost)} · 직전 종가 ${money(account.start.price)}로 이어받음, 직전 V 대체값 ${money(account.start.v0)}(${account.start.basis === "market" ? "평가금" : "평단가"} 기준)` : `이어받은 직전 V ${money(account.start.v0, 3)}`} · 누적 적립금 {money(totalDeposits(account))}</p>
       <div className="vr-table-wrap"><table className="vr-ledger">
         <thead><tr><th>주차</th><th>시작일</th><th>공식</th><th>G</th><th>V</th><th>V 최소~최대</th><th>시작 수량</th><th>Pool(적립 후)</th><th>체결 기록</th><th>종료 수량</th><th>종료 Pool</th><th>종료 종가</th><th>종료 평가금</th><th>총자산</th></tr></thead>
@@ -662,14 +662,14 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
           <label>이번 주차 시작일<input type="date" value={fix.startDate} onChange={(e) => setFix({ ...fix, startDate: e.target.value })} /></label>
           <label>이번 주차 시작 시점 평단가 (USD, 선택)<input type="number" min="0" step="any" value={fix.averageCost} placeholder={basis.averageCost == null ? "" : String(basis.averageCost)} onChange={(e) => setFix({ ...fix, averageCost: e.target.value })} /></label>
         </div>
-        <button className="vr-secondary" type="submit">계좌 정보 저장</button>
+        <Button variant="outline" type="submit">계좌 정보 저장</Button>
       </form>
       <h3>운용 설정</h3>
       <form onSubmit={saveSettings}>
         <SettingsFields form={settings} onChange={(patch) => setSettings((prev) => ({ ...prev, ...patch }))} />
-        <button className="vr-secondary" type="submit">설정 저장</button>
+        <Button variant="outline" type="submit">설정 저장</Button>
       </form>
-      <button type="button" className="vr-link vr-danger" onClick={onReset}>지우고 새로 시작 (이 브라우저의 VR 기록 삭제)</button>
+      <Button variant="link" className="mt-3 text-xs text-destructive" onClick={onReset}>지우고 새로 시작 (이 브라우저의 VR 기록 삭제)</Button>
     </Fold>
   </>;
 }
@@ -703,20 +703,18 @@ export default function VrPage(props: Props) {
     update(parsed); setStorageNote("백업을 불러왔습니다.");
   }
 
-  return <div className="vr-page">
-    <header className="vr-topbar"><a className="vr-brand" href="/"><Scale size={22} /><strong>TM Reports</strong></a><ProductTabs current="vr" {...props} /></header>
-    <main className="vr-main">
-      <div className="vr-intro"><h1>라오어 VR 적립식</h1><div className="vr-intro-actions"><span className="vr-chip">기록은 이 브라우저에만 저장</span>
-        {account && <button type="button" className="vr-secondary vr-restart" onClick={reset}><RotateCcw size={14} /> 지우고 새로 시작</button>}</div></div>
-      {storageNote && <p className="vr-message" role="status">{storageNote}</p>}
+  return <AppShell current="tools" {...props} mainClassName="vr-page">
+      <PageHeader title="라오어 VR 적립식" actions={<><span className="self-center text-xs text-muted-foreground">기록은 이 브라우저에만 저장</span>
+        {account && <Button variant="outline" onClick={reset}><RotateCcw /> 지우고 새로 시작</Button>}</>} />
+      {storageNote && <Alert variant="primary" role="status">{storageNote}</Alert>}
       {account ? <AccountView account={account} onChange={update} onReset={reset} /> : <SetupPanel onCreate={update} />}
       <details className="vr-fold">
         <summary><span className="vr-fold-title">백업 · 불러오기</span><span className="vr-fold-summary">{account ? `저장된 계좌: ${account.settings.ticker} · ${currentCycle(account).week}주차 진행 중` : "저장된 계좌가 없습니다."}</span><ChevronDown className="vr-fold-icon" size={18} aria-hidden="true" /></summary>
         <div className="vr-fold-body vr-backup">
           <span>기록은 이 브라우저에만 저장됩니다. 다른 기기에서 쓰려면 JSON으로 내려받아 불러오세요.</span>
           <div>
-            {account && <button type="button" className="vr-secondary" onClick={download}><Download size={14} /> JSON 백업</button>}
-            <label className="vr-secondary vr-upload"><Upload size={14} /> 백업 불러오기<input type="file" accept=".json,application/json" aria-label="VR 백업 불러오기" onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
+            {account && <Button variant="outline" onClick={download}><Download /> JSON 백업</Button>}
+            <label className={cn(buttonVariants({ variant: "outline" }), "vr-upload")}><Upload size={14} /> 백업 불러오기<input type="file" accept=".json,application/json" aria-label="VR 백업 불러오기" onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
           </div>
         </div>
       </details>
@@ -724,6 +722,5 @@ export default function VrPage(props: Props) {
         <summary><span className="vr-fold-title">계산 기준과 한계</span><span className="vr-fold-summary">quantstack 해설 · 구글 시트 v5.0.4</span><ChevronDown className="vr-fold-icon" size={18} aria-hidden="true" /></summary>
         <div className="vr-fold-body"><p className="vr-hint" style={{ marginTop: 0 }}>기본 V 공식은 비공식 해설(quantstack.app/vr), 실력공식·주문표·Pool 한도 감소·G 상향은 구글 시트 "VR 5.0.4 실력공식(글로벌커머스)"의 규칙을 따릅니다. 둘 다 라오어 카페 원문과 대조하지 않았습니다. 주문 전송·체결 확인 기능은 없으며, 계좌 기록은 이 브라우저에만 저장되고 서버로 전송되지 않습니다.</p></div>
       </details>
-    </main><SiteFooter />
-  </div>;
+  </AppShell>;
 }

@@ -1,0 +1,222 @@
+/**
+ * Post-build step: static HTML per page, the site snapshot and sitemap.xml.
+ *
+ *   npx vite-node scripts/site/buildSite.tsx -- --out dist [--require-data]   (after `vite build`)
+ *   npx vite-node scripts/site/buildSite.tsx -- --out public --snapshot-only   (local preview data)
+ *
+ * Report data is read (GET only) from SITE_DATA_SOURCE (default https://tm-reports.com). Reports
+ * are chosen with the app's own rule, reportsAvailableForKoreaDate(index, now); this script does
+ * not compute or convert any date itself. Every page's <body> is replaced by React on load
+ * (createRoot), so the static HTML only has to carry the same content for crawlers and first paint.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { renderToString } from "react-dom/server";
+import type { ReactElement } from "react";
+
+import { reportsAvailableForKoreaDate, type MarketReportBundle, type MarketReportIndex, type MarketReportRow } from "../../src/api/marketReports";
+import { canonicalUrl, pathOf, robotsContent, routeMeta, slugify, SITE_ORIGIN, type CalculatorKind, type Route } from "../../src/app/routes";
+import { GLOSSARY } from "../../src/content/glossary";
+import { GUIDES } from "../../src/content/guides";
+import { GlossaryPage, GuideIndexPage, GuidePage } from "../../src/features/guide/GuidePages";
+import { eventTimeText, rowNumber, rowText } from "../../src/features/market-report/rowValues";
+import SiteInfoPage from "../../src/features/site-info/SiteInfoPage";
+import GroupPage, { groupSummary } from "../../src/features/stocks/GroupPage";
+import StockPage, { instrumentSummary } from "../../src/features/stocks/StockPage";
+import StocksPage from "../../src/features/stocks/StocksPage";
+import { INDEX_POLICY, indexDecision } from "../../src/features/stocks/indexPolicy";
+import { buildSnapshot, primeSiteSnapshot, type SiteSnapshot } from "../../src/features/stocks/siteSnapshot";
+import CalculatorPage from "../../src/features/tools/CalculatorPage";
+import ToolsPage from "../../src/features/tools/ToolsPage";
+import { fixed, signedPct } from "../../src/lib/format";
+
+const args = process.argv.slice(2);
+const option = (name: string, fallback: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
+const OUT = path.resolve(option("--out", "dist"));
+const SNAPSHOT_ONLY = args.includes("--snapshot-only");
+const SOURCE = (process.env.SITE_DATA_SOURCE ?? "https://tm-reports.com").replace(/\/+$/, "");
+const REQUIRE_DATA = args.includes("--require-data") || process.env.SITE_REQUIRE_DATA === "1";
+
+const esc = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+async function getJson<T>(url: string): Promise<T> {
+  let last: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetch(url, { headers: { accept: "application/json", "user-agent": "tm-reports-site-build" } });
+      if (!response.ok) throw new Error(`${response.status} ${url}`);
+      return await response.json() as T;
+    } catch (error) { last = error; await new Promise((r) => setTimeout(r, 500 * (attempt + 1))); }
+  }
+  throw last;
+}
+
+async function loadReports(): Promise<{ index: MarketReportIndex; reports: MarketReportBundle[] } | null> {
+  try {
+    const index = await getJson<MarketReportIndex>(`${SOURCE}/api/market-reports`);
+    const available = reportsAvailableForKoreaDate(index.reports, new Date());
+    const reports: MarketReportBundle[] = new Array(available.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (next < available.length) {
+        const i = next++;
+        reports[i] = await getJson<MarketReportBundle>(`${SOURCE}/api/market-reports/${available[i].displayDate}`);
+      }
+    }));
+    return { index: { ...index, reports: available }, reports };
+  } catch (error) {
+    const message = `report data unavailable from ${SOURCE}: ${error instanceof Error ? error.message : error}`;
+    if (REQUIRE_DATA) throw new Error(message);
+    console.warn(`[site] WARNING ${message}. Data pages are skipped; static pages are still written.`);
+    return null;
+  }
+}
+
+function write(relative: string, content: string) {
+  const file = path.join(OUT, relative);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, content);
+}
+
+// ---------- static HTML for report-driven pages (handwritten, semantic)
+const table = (head: string[], rows: string[][]) =>
+  `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+const link = (href: string, label: string) => `<a href="${esc(href)}">${esc(label)}</a>`;
+const shell = (body: string) => `<div class="mx-auto flex max-w-page flex-col gap-4 px-4 py-6 md:px-6">${body}</div>`;
+
+function reportHtml(report: MarketReportBundle): string {
+  const state = report.summary.state;
+  const groupRows = (rows: MarketReportRow[], kind: "sector" | "theme") => rows.slice(0, 11).map((row) => {
+    const name = rowText(row, kind === "sector" ? "sector_display" : "theme");
+    return [esc(rowText(row, "rank")), link(`/${kind === "sector" ? "sectors" : "themes"}/${encodeURIComponent(slugify(name))}`, name), esc(fixed(rowNumber(row, kind === "sector" ? "sector_score" : "theme_score"), 1)), esc(signedPct(rowNumber(row, "return_20d"))), esc(rowText(row, "leader")), esc(rowText(row, "leadership_quality"))];
+  });
+  return shell(`
+    <p>${esc(report.displayDate)} 한국 보고일 · 미국장 ${esc(report.marketDate)} 종가 기준</p>
+    <h1>${esc(report.displayDate)} 미국 시장 리포트: ${esc(rowText(state, "state"))}</h1>
+    <p>시장 상태 ${esc(rowText(state, "state"))}, 위험 수준 ${esc(rowText(state, "risk_level"))}, VIX ${esc(fixed(rowNumber(state, "vix"), 1))}. ${esc(rowText(state, "interpretation", ""))}</p>
+    <h2>주요 지수</h2>${table(["지수", "종가", "1일", "20일", "차트 단계"], [...report.indices, ...report.risks].map((row) => [link(`/stocks/${encodeURIComponent(rowText(row, "ticker"))}`, rowText(row, "name")), esc(fixed(rowNumber(row, "close"))), esc(signedPct(rowNumber(row, "return_1d"))), esc(signedPct(rowNumber(row, "return_20d"))), esc(rowText(row, "chart_phase"))]))}
+    <h2>섹터 순위</h2>${table(["순위", "섹터", "점수", "20일", "대장주", "흐름"], groupRows(report.sectors, "sector"))}
+    <h2>테마 순위</h2>${table(["순위", "테마", "점수", "20일", "대장주", "흐름"], groupRows(report.themes, "theme"))}
+    <h2>대장주와 차트 위치</h2>${table(["구분", "대장주", "20일", "60일", "차트 단계", "확인할 위험"], report.leaders.map((row) => [esc(rowText(row, "group_display")), link(`/stocks/${encodeURIComponent(rowText(row, "ticker"))}`, rowText(row, "company_ticker")), esc(signedPct(rowNumber(row, "return_20d"))), esc(signedPct(rowNumber(row, "return_60d"))), esc(rowText(row, "chart_phase")), esc(rowText(row, "risk_note"))]))}
+    <h2>금리·물가·경기 지표</h2>${table(["지표", "최신값", "관측일", "의미"], report.macro.map((row) => [esc(rowText(row, "indicator")), esc(`${fixed(rowNumber(row, "value"))}${rowText(row, "unit", "")}`), esc(rowText(row, "observation_date")), esc(rowText(row, "interpretation"))]))}
+    <h2>주요 뉴스와 가격 확인</h2><ul>${(report.newsClusters?.length ? report.newsClusters : report.news).map((row) => `<li><a href="${esc(rowText(row, "url", "#"))}" rel="noreferrer">${esc(rowText(row, "headline", rowText(row, "title")))}</a> — ${esc(rowText(row, "price_confirmation", rowText(row, "interpretation")))}</li>`).join("")}</ul>
+    <h2>공식 경제 발표 일정 (미 동부시간)</h2><ul>${[...report.todayEvents, ...report.upcomingEvents].map((row) => `<li>${esc(eventTimeText(row))} ${esc(rowText(row, "event"))} — ${esc(rowText(row, "interpretation"))}</li>`).join("") || "<li>수집된 공식 일정이 없습니다.</li>"}</ul>
+    <p>모든 자료는 일반적인 정보 제공 목적이며 특정 금융상품의 매수·매도를 권유하지 않습니다.</p>`);
+}
+
+function homeHtml(latest: MarketReportBundle | undefined): string {
+  const nav = `<ul>${[["/market", "미국 시장 데일리 리포트"], ["/calendar", "경제 발표 일정"], ["/stocks", "섹터·테마·종목 흐름"], ["/tools", "투자 도구"], ["/guide", "투자 가이드"]].map(([h, l]) => `<li>${link(h, l)}</li>`).join("")}</ul>`;
+  const guides = `<h2>투자 가이드</h2><ul>${GUIDES.map((g) => `<li>${link(`/guide/${g.slug}`, g.title)} — ${esc(g.description)}</li>`).join("")}</ul>`;
+  if (!latest) return shell(`<h1>오늘의 미국 시장</h1>${nav}${guides}`);
+  const state = latest.summary.state;
+  return shell(`<p>${esc(latest.displayDate)} 리포트 · 미국장 ${esc(latest.marketDate)} 종가 기준</p><h1>오늘의 미국 시장</h1>
+    <p>시장 상태 ${esc(rowText(state, "state"))}, 위험 수준 ${esc(rowText(state, "risk_level"))}. ${esc(rowText(state, "interpretation", ""))}</p>
+    <p>${link(`/market/${latest.displayDate}`, `${latest.displayDate} 리포트 전체 보기`)}</p>${nav}${guides}`);
+}
+
+function calendarHtml(latest: MarketReportBundle | undefined): string {
+  const rows = latest ? [...latest.todayEvents.map((r) => ["해당 거래일", r] as const), ...latest.upcomingEvents.map((r) => ["예정", r] as const)] : [];
+  return shell(`<h1>미국 경제 발표 일정</h1><p>${latest ? `${esc(latest.displayDate)} 리포트 기준 · ` : ""}시간은 미 동부시간이며 발표 기관 사정으로 바뀔 수 있습니다.</p>
+    ${table(["구분", "미 동부시간", "발표", "해석 기준"], rows.map(([kind, r]) => [esc(kind), esc(eventTimeText(r)), esc(rowText(r, "event")), esc(rowText(r, "interpretation"))]))}`);
+}
+
+function marketHubHtml(index: MarketReportIndex): string {
+  return shell(`<h1>미국 시장 데일리 리포트</h1><p>날짜별 미국 시장 리포트 목록입니다.</p><ul>${index.reports.map((r) => `<li>${link(`/market/${r.displayDate}`, `${r.displayDate} 리포트`)} · 미국장 ${esc(r.marketDate)} · ${esc(r.state)} · 위험 ${esc(r.riskLevel)}</li>`).join("")}</ul>`);
+}
+
+// ---------- page writer
+const template = SNAPSHOT_ONLY ? "" : readFileSync(path.join(OUT, "index.html"), "utf8");
+
+interface PageOut { route: Route; body: string; meta?: { title: string; description: string; noindex?: boolean }; jsonLd?: object; lastmod?: string }
+
+function htmlFor({ route, body, meta, jsonLd }: PageOut): string {
+  const m = meta ?? routeMeta(route);
+  const url = canonicalUrl(route);
+  let html = template
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(m.title)}</title>`)
+    .replace(/<meta\s+name="description"[\s\S]*?\/>/, `<meta name="description" content="${esc(m.description)}" />`)
+    .replace(/<meta name="robots" content="[^"]*" \/>/, `<meta name="robots" content="${robotsContent(m.noindex)}" />`)
+    .replace(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${esc(m.title)}" />`)
+    .replace(/<meta\s+property="og:description"[\s\S]*?\/>/, `<meta property="og:description" content="${esc(m.description)}" />`)
+    .replace(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${esc(url)}" />`)
+    .replace(/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${esc(url)}" />`)
+    .replace('<div id="root"></div>', `<div id="root">${body}</div>`);
+  if (jsonLd) html = html.replace("</head>", `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, "\\u003c")}</script>\n  </head>`);
+  return html;
+}
+
+function fileFor(route: Route): string {
+  const p = pathOf(route);
+  return p === "/" ? "index.html" : `${decodeURIComponent(p.slice(1))}.html`;
+}
+
+const render = (element: ReactElement) => renderToString(element);
+
+async function main() {
+  const data = await loadReports();
+  const builtAt = new Date().toISOString();
+  const snapshot: SiteSnapshot | null = data ? buildSnapshot(data.index.reports, data.reports, builtAt) : null;
+  if (snapshot) {
+    write("data/site/snapshot.json", JSON.stringify(snapshot));
+    console.log(`[site] snapshot: ${snapshot.reports.length} reports, ${snapshot.instruments.length} instruments, ${snapshot.groups.length} sectors/themes`);
+  }
+  if (SNAPSHOT_ONLY) return;
+  if (snapshot) primeSiteSnapshot(snapshot);
+
+  const latest = data?.reports[0];
+  const today = latest?.displayDate;
+  const pages: PageOut[] = [
+    { route: { page: "home" }, body: homeHtml(latest), lastmod: today },
+    { route: { page: "calendar" }, body: calendarHtml(latest), lastmod: today },
+    { route: { page: "tools" }, body: render(<ToolsPage />) },
+    ...(["dca", "dividend", "fx-return"] as CalculatorKind[]).map((kind) => ({ route: { page: "calculator", kind } as Route, body: render(<CalculatorPage kind={kind} />) })),
+    { route: { page: "vr" }, body: shell(`<h1>라오어 VR 적립식</h1><p>${esc(routeMeta({ page: "vr" }).description)}</p><p>${link("/guide/vr-method", "VR 적립식의 원리 알아보기")}</p>`) },
+    { route: { page: "portfolio" }, body: shell(`<h1>매매법 모의투자</h1><p>${esc(routeMeta({ page: "portfolio" }).description)}</p><p>${link("/guide/strategy-mock-portfolio", "네 가지 매매법 이해하기")}</p>`) },
+    { route: { page: "guides" }, body: render(<GuideIndexPage />) },
+    { route: { page: "glossary" }, body: render(<GlossaryPage />), jsonLd: { "@context": "https://schema.org", "@type": "DefinedTermSet", name: "투자 용어사전", hasDefinedTerm: GLOSSARY.map((t) => ({ "@type": "DefinedTerm", name: t.term, description: t.definition })) } },
+    ...GUIDES.map((guide) => ({
+      route: { page: "guide", slug: guide.slug } as Route, body: render(<GuidePage slug={guide.slug} />), lastmod: guide.updated,
+      meta: routeMeta({ page: "guide", slug: guide.slug }, { title: guide.title, description: guide.description }),
+      jsonLd: { "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.description, dateModified: guide.updated, inLanguage: "ko", mainEntityOfPage: `${SITE_ORIGIN}/guide/${guide.slug}`, publisher: { "@type": "Organization", name: "TM Reports" } },
+    })),
+    ...(["about", "privacy", "terms", "contact"] as const).map((kind) => ({ route: { page: "info", kind } as Route, body: render(<SiteInfoPage kind={kind} />) })),
+    { route: { page: "watchlist" }, body: shell("<h1>관심 종목</h1><p>이 브라우저에 저장한 관심 종목을 모아 봅니다.</p>") },
+  ];
+  if (data && snapshot) {
+    pages.push({ route: { page: "market" }, body: marketHubHtml(data.index), lastmod: today });
+    for (const report of data.reports) {
+      const route: Route = { page: "market", date: report.displayDate };
+      const state = report.summary.state;
+      pages.push({
+        route, body: reportHtml(report), lastmod: report.displayDate,
+        meta: routeMeta(route, { description: `${report.displayDate} 미국 시장: ${rowText(state, "state")}, 위험 수준 ${rowText(state, "risk_level")}. ${rowText(state, "interpretation", "")}`.slice(0, 160) }),
+        jsonLd: { "@context": "https://schema.org", "@type": "Article", headline: `${report.displayDate} 미국 시장 리포트`, inLanguage: "ko", mainEntityOfPage: canonicalUrl(route), publisher: { "@type": "Organization", name: "TM Reports" } },
+      });
+    }
+    pages.push({ route: { page: "stocks" }, body: render(<StocksPage />), lastmod: today });
+    const excluded: string[] = [];
+    for (const item of snapshot.instruments) {
+      const route: Route = { page: "stock", ticker: item.ticker };
+      const decision = indexDecision(item, snapshot);
+      if (!decision.indexable) excluded.push(`${item.ticker}(${decision.reason})`);
+      pages.push({ route, body: render(<StockPage ticker={item.ticker} />), lastmod: item.leaderships[0]?.date ?? item.quotes[0]?.date,
+        meta: { ...routeMeta(route, { name: item.name !== item.ticker ? item.name : undefined, description: instrumentSummary(item, snapshot).slice(0, 160) }), noindex: !decision.indexable } });
+    }
+    console.log(`[site] search-exposure filter ${JSON.stringify(INDEX_POLICY)}: ${snapshot.instruments.length - excluded.length} ticker pages indexed, ${excluded.length} noindex`);
+    if (excluded.length) console.log(`[site] noindex: ${excluded.join(", ")}`);
+    for (const group of snapshot.groups) {
+      const route: Route = { page: group.kind, slug: group.slug };
+      pages.push({ route, body: render(<GroupPage kind={group.kind} slug={group.slug} />), lastmod: group.history[0]?.date,
+        meta: routeMeta(route, { name: group.name, description: groupSummary(group, snapshot).slice(0, 160) }) });
+    }
+  }
+
+  for (const page of pages) write(fileFor(page.route), htmlFor(page));
+
+  const urls = pages.filter((page) => !(page.meta ?? routeMeta(page.route)).noindex).map((page) =>
+    `  <url><loc>${esc(canonicalUrl(page.route))}</loc>${page.lastmod ? `<lastmod>${esc(page.lastmod)}</lastmod>` : ""}</url>`);
+  write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`);
+  console.log(`[site] wrote ${pages.length} pages and sitemap.xml (${urls.length} urls) to ${OUT}`);
+}
+
+main().catch((error) => { console.error(error); process.exit(1); });

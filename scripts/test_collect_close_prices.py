@@ -60,7 +60,7 @@ class ActiveUniverseTests(unittest.TestCase):
         )
 
         self.assertGreater(len(catalog), MAX_ACTIVE_INSTRUMENTS)
-        self.assertEqual(len(active), 4_068)
+        self.assertEqual(len(active), 100)
         self.assertEqual(
             len({(item["country"], item["ticker"]) for item in active}),
             len(active),
@@ -72,8 +72,6 @@ class ActiveUniverseTests(unittest.TestCase):
         self.assertEqual(
             counts,
             {
-                ("KR", "STOCK"): 2_822,
-                ("KR", "ETF"): 1_146,
                 ("US", "STOCK"): 50,
                 ("US", "ETF"): 50,
             },

@@ -41,7 +41,53 @@ function reportRoute(path) {
     fallback: `/data/${group}/${date[1]}.${ext}`, type: date[2] ? "image/png" : "application/json" };
 }
 
-export async function handlePublishedReport(request, env) {
+// Edge-cache lifetime of the publication pointer. A new release becomes visible within this window.
+const POINTER_CACHE_SECONDS = 30;
+
+function reportCacheKey(request, path) {
+  return new Request(new URL(`/__report-cache/${CACHE_FORMAT_VERSION}/${path}`, request.url), { method: "GET" });
+}
+
+function storeInCache(cache, context, key, response) {
+  const put = cache.put(key, response).catch(() => {});
+  if (context?.waitUntil) context.waitUntil(put);
+  return put;
+}
+
+/** Publication pointer text. Status requests always read R2; other reads may use a short edge cache. */
+async function readPointerText(request, env, product, { live, context, cache }) {
+  const key = cache && !live ? reportCacheKey(request, `pointer/${product}`) : null;
+  if (key) {
+    const cached = await cache.match(key);
+    if (cached) return cached.text();
+  }
+  let pointer = await env.MARKET_DATA.get(`report-publications/${product}/current.json`);
+  // Before the independent archive is initialized, preserve access to its old releases.
+  if (!pointer && product === "portfolio") pointer = await env.MARKET_DATA.get("report-publications/morning/current.json");
+  if (!pointer) return null;
+  const text = await new Response(pointer.body).text();
+  if (key) storeInCache(cache, context, key, new Response(text, { headers: { "cache-control": `public, max-age=${POINTER_CACHE_SECONDS}` } }));
+  return text;
+}
+
+/** Content-addressed release objects never change, so their bytes are cached at the edge indefinitely. */
+async function readReportObject(request, env, entry, logical, { context, cache }) {
+  const immutable = cache && entry?.key?.includes("/objects/");
+  const key = immutable ? reportCacheKey(request, `object/${entry.key}`) : null;
+  if (key) {
+    const cached = await cache.match(key);
+    if (cached) return { body: await cached.arrayBuffer(), httpEtag: cached.headers.get("etag") };
+  }
+  const object = await env.MARKET_DATA.get(entry?.key ?? logical);
+  if (!object || !key) return object;
+  const body = await new Response(object.body).arrayBuffer();
+  const headers = new Headers({ "cache-control": "public, max-age=31536000, immutable" });
+  if (object.httpEtag) headers.set("etag", object.httpEtag);
+  storeInCache(cache, context, key, new Response(body, { headers }));
+  return { body, httpEtag: object.httpEtag };
+}
+
+export async function handlePublishedReport(request, env, context, cache = globalThis.caches?.default) {
   const url = new URL(request.url);
   const route = reportRoute(url.pathname);
   if (!route) return null;
@@ -55,10 +101,8 @@ export async function handlePublishedReport(request, env) {
     return new Response(response.body, { status: response.status, headers });
   }
   try {
-    let pointer = await env.MARKET_DATA.get(`report-publications/${route.product}/current.json`);
-    // Before the independent archive is initialized, preserve access to its old releases.
-    if (!pointer && route.product === "portfolio") pointer = await env.MARKET_DATA.get("report-publications/morning/current.json");
-    const manifest = pointer ? await new Response(pointer.body).json() : null;
+    const pointerText = await readPointerText(request, env, route.product, { live: Boolean(route.status), context, cache });
+    const manifest = pointerText ? JSON.parse(pointerText) : null;
     if (manifest && (!manifest.releaseId || !manifest.objects)) return jsonError("Invalid publication manifest.", 502);
     if (route.status) {
       return new Response(JSON.stringify({ releaseId: manifest?.releaseId ?? null, codeSha: manifest?.codeSha ?? null,
@@ -71,7 +115,7 @@ export async function handlePublishedReport(request, env) {
     const expectedRelease = url.searchParams.get("release");
     if (expectedRelease && expectedRelease !== manifest?.releaseId) return jsonError("Publication changed; refresh the report index.", 409);
     const entry = manifest?.objects[route.logical];
-    const object = await env.MARKET_DATA.get(entry?.key ?? route.logical);
+    const object = await readReportObject(request, env, entry, route.logical, { context, cache });
     if (!object) return jsonError("Report is not available.", entry ? 502 : 404);
     const headers = new Headers({ "content-type": entry?.contentType ?? route.type,
       "cache-control": "public, max-age=0, s-maxage=60, must-revalidate", "x-content-type-options": "nosniff",
@@ -312,7 +356,7 @@ export async function handleEtfResearch(
 
 export default {
   async fetch(request, env, context) {
-    const published = await handlePublishedReport(request, env);
+    const published = await handlePublishedReport(request, env, context);
     if (published) return published;
     const url = new URL(request.url);
     if (url.pathname === LATEST_QUOTES_PATH) {

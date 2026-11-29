@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useReportRefresh } from "../../api/useReportRefresh";
+import { Card, CardTitle } from "../../components/ui/card";
 
 interface Job { status: string; checkedAt?: string; generatedAt?: string; context?: { scheduledFor?: string; marketSessionDate?: string; dataCutoffAt?: string; executionSessionDate?: string; executionCloseAt?: string }; }
 interface Status { jobs: Record<string, Job>; serverTime: string; }
@@ -33,14 +34,14 @@ export default function PortfolioPublicationStatus({ reportDate, generatedAt }: 
   }, [refresh]);
   const summary = status ? portfolioPublicationSummary(status) : null;
   const job = reportDate ? status?.jobs[reportDate] : undefined;
-  return <section className="portfolio-report-card account-publication" aria-label="포트폴리오 생성 상태">
-    <h2>보고서 생성과 다음 행동</h2>
-    <p><strong>{summary ? `${summary.target} · ${summary.text}` : "한국 평일 19:00 생성 예정 · 상태 확인 중"}</strong></p>
-    {error && <p role="status">현재 생성 상태를 확인할 수 없습니다. 이전 조회 결과를 생성 성공으로 간주하지 마세요.</p>}
+  return <Card aria-label="포트폴리오 생성 상태" className="flex flex-col gap-2 text-sm text-subtle-foreground [&>p]:m-0">
+    <CardTitle>보고서 생성과 다음 행동</CardTitle>
+    <p className="text-foreground"><strong>{summary ? `${summary.target} · ${summary.text}` : "한국 평일 19:00 생성 예정 · 상태 확인 중"}</strong></p>
+    {error && <p role="status" className="text-warn">현재 생성 상태를 확인할 수 없습니다. 이전 조회 결과를 생성 성공으로 간주하지 마세요.</p>}
     <p>9월 14일부터 한국시간 19:00에 생성을 시작하며, 미완료 보고서는 19:30·20:00에 재확인합니다. 실제 시작·완료 시각은 실행 지연과 자료 수집 상황에 따라 달라질 수 있습니다.</p>
     {reportDate && <p>조회 보고서 {reportDate} · 실제 생성 {localTime(job?.generatedAt ?? generatedAt)} · 게시 확인 {localTime(job?.status === "published" ? job.checkedAt : undefined)} (한국시간)</p>}
     {job?.context && <p>사용 자료: 미국 {job.context.marketSessionDate} 종가 · 자료 마감 {localTime(job.context.dataCutoffAt)}. 주문 발생 시 미국 {job.context.executionSessionDate ?? "다음 지정 거래일"} 종가 체결 예정{job.context.executionCloseAt ? ` (${localTime(job.context.executionCloseAt)} 한국시간)` : ""}.</p>}
     <p>오늘: 완료된 미국 종가로 평가하고 선정·유지 이유와 대기 주문을 기록합니다. 다음 보고서: 지정 체결일 종가가 확인되면 실제 가상 체결 수량·비용·손익을 기록하고, 미확인 또는 휴장이면 대기 상태를 유지합니다. 미국장 개장 직후 매수하는 방식은 아닙니다.</p>
     <p>생성·게시 이력은 서버에, 개인 계좌의 예정 행동과 체결 이력은 이 브라우저에 저장됩니다. 새 보고서를 열거나 새로고침하면 계좌 기록을 순서대로 갱신합니다.</p>
-  </section>;
+  </Card>;
 }

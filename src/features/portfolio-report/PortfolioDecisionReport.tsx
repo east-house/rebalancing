@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { loadPortfolioReport } from "../../api/portfolioReport";
 import { CORE_ETF, SIGNAL_CORE, isCashEtf, isCore, type AccountDay, type SelectionDetail } from "./portfolioReportModel";
 import { DEFAULT_CASH, type StrategyId } from "./portfolioStrategies";
+import { Card, CardTitle, disclosureClass } from "../../components/ui/card";
+import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 
 const pct0 = (value: number) => `${Math.round(value * 1000) / 10}%`;
 function StrategyRules({ strategy, cashReserve }: { strategy: StrategyId; cashReserve: number }) {
   const changed = Math.abs(cashReserve - DEFAULT_CASH[strategy]) > 1e-9;
   const ceiling = Math.max(0, 0.8 - cashReserve);
-  if (strategy === "i2") return <details><summary>I2는 어떤 규칙으로 종목과 비중을 정하나요?</summary>
+  if (strategy === "i2") return <details className={disclosureClass}><summary>I2는 어떤 규칙으로 종목과 비중을 정하나요?</summary>
     <ol>
       <li>종목은 I1과 똑같이 고릅니다(아래 I1 점수·유지순위 10위·섹터당 2개·상관 0.80 제한). I1이 고른 개별 종목과 시장 코어를 그대로 사용합니다.</li>
       <li>시장 코어(S&amp;P 500 ETF)는 항상 20%입니다. 계좌에서는 IVV 대신 SPYM을 보유하고, 켈리 계산에는 IVV 수익률을 씁니다. 개별 종목 비중은 최근 252거래일 일간 수익률(평균의 절반을 덜어내고 왕복 비용을 차감)로 로그 성장률을 최대화하는 켈리 비중을 구한 뒤 절반만 투자합니다(하프 켈리).</li>
@@ -18,7 +20,7 @@ function StrategyRules({ strategy, cashReserve }: { strategy: StrategyId; cashRe
     </ol>
     <p>연구 백테스트(검증 기간 2023-12-29~2026-10-09)는 편도 0.25%·2%p 밴드·$21,000 기준이라 이 계좌와 거래·수익률이 완전히 같지는 않습니다.</p>
   </details>;
-  if (strategy === "c1") return <details><summary>C1은 어떤 규칙으로 종목과 비중을 정하나요?</summary>
+  if (strategy === "c1") return <details className={disclosureClass}><summary>C1은 어떤 규칙으로 종목과 비중을 정하나요?</summary>
     <ol>
       <li>종목과 비중은 I2와 같습니다. I1이 고른 종목에 최근 252거래일 수익률로 하프 켈리 비중을 구하고, S&amp;P 500 ETF(SPYM) 20%를 고정합니다.</li>
       <li>I2가 현금으로 두는 몫을 1~3개월 미국 국채 ETF(BIL)로 보유합니다. 이 계좌: {changed ? `현금 몫 ${pct0(cashReserve)} 설정 (기본 40%)` : "현금 몫 40% (기본 설계)"} → 개별 종목 합계 한도 {pct0(ceiling)}, 종목당 최대 {pct0(ceiling / 2)}. 하프 켈리가 한도보다 적게 고른 몫도 BIL로 보유합니다. 1주 단위로 남는 금액만 현금입니다.</li>
@@ -33,7 +35,7 @@ function StrategyRules({ strategy, cashReserve }: { strategy: StrategyId; cashRe
       <li>개선은 국채 이자에서 나오므로 금리가 내려가면 줄어듭니다.</li>
     </ul>
   </details>;
-  if (strategy === "h2b") return <details><summary>H2b는 어떤 규칙으로 종목과 비중을 정하나요?</summary>
+  if (strategy === "h2b") return <details className={disclosureClass}><summary>H2b는 어떤 규칙으로 종목과 비중을 정하나요?</summary>
     <ol>
       <li>C1을 두 묶음으로 나눠 운용합니다. 월말 묶음은 매월 첫 한국 평일 보고서(직전 미국 월말 종가)에서, 월중 묶음은 미국장 날짜 기준으로 매월 15일 이전 마지막 미국 거래일 종가를 기준으로 하는 보고서에서 다시 계산하고, 다음 미국 거래일 종가에 체결합니다(15일이 주말·휴장일이면 그 전 거래일). 시작일에는 두 묶음을 같은 시작 보고서로 계산합니다.</li>
       <li>각 묶음은 C1과 같습니다. I1 규칙으로 종목을 고르고(묶음마다 자기 직전 종목으로 유지순위 판단), 최근 252거래일 수익률로 하프 켈리 비중을 구하며, S&amp;P 500 ETF(SPYM) 20%를 고정합니다. 이 계좌: {changed ? `현금 몫 ${pct0(cashReserve)} 설정 (기본 40%)` : "현금 몫 40% (기본 설계)"} → 묶음별 개별 종목 합계 한도 {pct0(ceiling)}.</li>
@@ -79,16 +81,16 @@ export default function PortfolioDecisionReport({ days, releaseId, strategy = "i
     : day.pending ? [`금일 체결 없음: 미국 ${day.pending.executionDate} 종가에 처리할 주문이 대기 중입니다.`]
     : ["금일 거래 없음: 저장된 기록에 새 체결이나 대기 주문이 없습니다. 월간 점검 외에는 일별 순위 변화만으로 매매하지 않습니다."];
   const rows = day.selectionDetails ?? (fallback && fallback.date === sourceDate ? fallback.rows : []);
-  return <section className="portfolio-report-card account-decision">
-    <h2>오늘의 운용 판단과 선정 근거</h2>
+  return <Card className="flex flex-col gap-3 text-sm [&>p]:m-0 [&>ul]:m-0 [&>ul]:list-disc [&>ul]:pl-5 [&>ul>li]:my-1">
+    <CardTitle>오늘의 운용 판단과 선정 근거</CardTitle>
     <p><strong>{day.reportDate} 보고서 · 미국 {day.marketDate} 종가 기준</strong></p>
     <ul>{(day.explanation ?? historicalExplanation).map((text, i) => <li key={i}>{text}</li>)}</ul>
     {!day.explanation && <p>이 날짜는 상세 판단 기록을 추가하기 전에 저장된 계좌입니다. 기존 체결은 재계산하지 않으며 아래 점수는 선정 보고서를 다시 조회한 참고 정보입니다.</p>}
     {sourceDate && <p>최근 기록된 선정 판단: {sourceDate} 보고서. 아래는 해당 판단의 목표 종목이며, 실제 보유 수량은 ‘보유 종목과 수익’에서 확인할 수 있습니다.</p>}
-    {error && <p role="status">{error}</p>}
-    {!!rows.length && <div className="portfolio-report-table-wrap"><table><thead><tr><th>목표 종목</th><th>선정 순위</th><th>기본 / 테마 / 종합 점수</th><th>분산 분류</th><th>목표 비중</th><th>선정 이유</th></tr></thead><tbody>{rows.map(row => <tr key={row.ticker}><td><strong>{row.ticker}</strong></td><td>{isCashEtf(row.ticker) || !row.rank ? "—" : `${row.rank}위`}</td><td>{isCashEtf(row.ticker) ? "현금 대체" : isCore(row.ticker) ? "코어 우선순위 부여" : `${(row.baseScore * 100).toFixed(1)} / ${(row.themeScore * 100).toFixed(1)} / ${(row.score * 100).toFixed(1)}`}</td><td>{row.sector}<small>{row.theme}</small></td><td>{row.weight !== undefined ? `${(row.weight * 100).toFixed(1)}%` : `${(100 / rows.length).toFixed(1)}% (동일)`}</td><td>{row.reason}</td></tr>)}</tbody></table></div>}
+    {error && <p role="status" className="text-warn">{error}</p>}
+    {!!rows.length && <Table minWidth={860}><THead><Tr><Th>목표 종목</Th><Th className="text-right">선정 순위</Th><Th>기본 / 테마 / 종합 점수</Th><Th>분산 분류</Th><Th className="text-right">목표 비중</Th><Th>선정 이유</Th></Tr></THead><TBody>{rows.map(row => <Tr key={row.ticker}><Td><strong>{row.ticker}</strong></Td><Td className="text-right">{isCashEtf(row.ticker) || !row.rank ? "—" : `${row.rank}위`}</Td><Td>{isCashEtf(row.ticker) ? "현금 대체" : isCore(row.ticker) ? "코어 우선순위 부여" : `${(row.baseScore * 100).toFixed(1)} / ${(row.themeScore * 100).toFixed(1)} / ${(row.score * 100).toFixed(1)}`}</Td><Td>{row.sector}<small>{row.theme}</small></Td><Td className="text-right">{row.weight !== undefined ? `${(row.weight * 100).toFixed(1)}%` : `${(100 / rows.length).toFixed(1)}% (동일)`}</Td><Td className="min-w-64 whitespace-normal">{row.reason}</Td></Tr>)}</TBody></Table>}
     <StrategyRules strategy={strategy} cashReserve={cashReserve} />
-    <details><summary>{strategy === "i1" ? "i1은 어떤 규칙으로 종목을 고르고 매매하나요?" : "참고: I1 점수와 종목 선정 규칙"}</summary>
+    <details className={disclosureClass}><summary>{strategy === "i1" ? "i1은 어떤 규칙으로 종목을 고르고 매매하나요?" : "참고: I1 점수와 종목 선정 규칙"}</summary>
       <ol>
         <li>S&P 500 수집 명단에서 가격 $10 이상, 최근 63거래일 평균 거래대금 $2,500만 이상, 연환산 변동성 80% 이하인 종목 중 거래대금 상위 200개를 평가합니다.</li>
         <li>기본 점수는 12개월·6개월 모멘텀(최근 1개월 제외), 200일선 대비 추세, 낮은 변동성을 각각 50%·25%·15%·10% 반영합니다. 최종 점수는 기본 85% + 테마 강도 15%입니다.</li>
@@ -99,5 +101,5 @@ export default function PortfolioDecisionReport({ days, releaseId, strategy = "i
       </ol>
       <p>원본 연구는 소수점 매매를 사용하지만 이 보고서는 사용자가 요청한 정수 매매를 적용합니다. 가격 자료와 기업행동 처리 범위도 달라 원본 백테스트와 거래·수익률이 완전히 같지는 않습니다. 한국 월초 보고서의 월간 판단은 직전 미국 월말 종가를 사용하며, 계좌 최초 시작은 선택한 시작 보고일을 따릅니다.</p>
     </details>
-  </section>;
+  </Card>;
 }

@@ -28,17 +28,16 @@ import {
   type MarketReportIndex,
   type MarketReportRow,
 } from "../../api/marketReports";
-import SiteFooter from "../../components/SiteFooter";
-import ProductTabs from "../../components/ProductTabs";
+import { navigate } from "../../app/navigation";
+import AppShell from "../../components/AppShell";
 import "./marketReportPage.css";
 
 interface MarketReportPageProps {
-  onOpenReport: () => void;
-  onOpenPortfolio: () => void;
-  onOpenPortfolioReport: () => void;
-  onOpenTradingTestReport?: () => void;
-  onOpenEtfCompare: () => void;
+  onOpenReport?: () => void;
+  onOpenPortfolioReport?: () => void;
   now?: Date;
+  /** Report date from the URL (/market/YYYY-MM-DD). Honoured only when that report is available under the existing rule. */
+  initialDate?: string;
 }
 
 const CHART_PHASES = [
@@ -133,6 +132,10 @@ function useStaticDashboardFallback(
   }
 }
 
+// Pixel size of the published dashboard PNG; reserves its box so the page does not jump when it loads.
+const DASHBOARD_WIDTH = 2418;
+const DASHBOARD_HEIGHT = 1618;
+
 function phaseClass(phase: string): string {
   if (phase.includes("과열") || phase.includes("하락")) return "is-caution";
   if (phase.includes("돌파") || phase.includes("진행") || phase.includes("전환")) {
@@ -161,11 +164,9 @@ function EmptyRow({ columns, children }: { columns: number; children: string }) 
 
 export default function MarketReportPage({
   onOpenReport,
-  onOpenPortfolio,
   onOpenPortfolioReport,
-  onOpenTradingTestReport,
-  onOpenEtfCompare,
   now,
+  initialDate,
 }: MarketReportPageProps) {
   const refresh = useReportRefresh();
   const currentTime = useMemo(() => now ?? new Date(), [now, refresh]);
@@ -182,8 +183,9 @@ export default function MarketReportPage({
       .then((value) => {
         if (!active) return;
         const initial = selectReportForKoreaDate(value.reports, currentTime);
+        const requested = initialDate && reportsAvailableForKoreaDate(value.reports, currentTime).some((item) => item.displayDate === initialDate) ? initialDate : "";
         setIndex(value);
-        setSelectedDate((previous) => previous && previous !== index?.latestDisplayDate ? previous : initial?.displayDate ?? "");
+        setSelectedDate((previous) => previous && previous !== index?.latestDisplayDate ? previous : requested || initial?.displayDate || "");
         setError("");
       })
       .catch((reason: unknown) => {
@@ -196,6 +198,11 @@ export default function MarketReportPage({
       });
     return () => { active = false; };
   }, [currentTime]);
+
+  useEffect(() => {
+    if (!initialDate || !index || initialDate === selectedDate) return;
+    if (reportsAvailableForKoreaDate(index.reports, currentTime).some((item) => item.displayDate === initialDate)) setSelectedDate(initialDate);
+  }, [initialDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!selectedDate) return;
@@ -260,28 +267,16 @@ export default function MarketReportPage({
   const breadthVerified = breadthAudit?.passed === true;
 
   return (
-    <div className="market-report-shell">
-      <header className="report-topbar">
-        <div className="report-brand">
-          <Newspaper size={18} />
-          <div><strong>시장 리포트</strong><span>US MARKET INTELLIGENCE</span></div>
-        </div>
-        <ProductTabs
-          current="report"
-          onOpenReport={onOpenReport}
-          onOpenPortfolio={onOpenPortfolio}
-          onOpenPortfolioReport={onOpenPortfolioReport}
-          onOpenTradingTestReport={onOpenTradingTestReport}
-          onOpenEtfCompare={onOpenEtfCompare}
-        />
-      </header>
-
+    <AppShell current="market" wide onOpenReport={onOpenReport} onOpenPortfolioReport={onOpenPortfolioReport} mainClassName="pt-0 md:pt-0"
+      footerNote={report
+        ? `시장 판단을 돕는 정보 자료 · 표시 기준 ${selectedMeta ? koreanDate(selectedMeta.displayDate) : koreanDate(report.displayDate)}`
+        : "미국 시장의 흐름과 위험 요인을 정리하는 정보 자료"}>
       <div className="market-report-layout">
         <aside className="report-sidebar" aria-label="날짜별 시장 리포트">
           <div className="report-sidebar__head">
-            <span>REPORT ARCHIVE</span>
+            <span>리포트 보관함</span>
             <strong>날짜별 리포트</strong>
-            <p>한국 평일 오전 7시 30분에 생성되는 최신 미국장 정보</p>
+            <p>한국 평일 오전 7시 30분 생성 예정 · 최신 미국장 정보</p>
           </div>
           <nav>
             {availableReports.map((item) => (
@@ -290,7 +285,7 @@ export default function MarketReportPage({
                 type="button"
                 className={item.displayDate === selectedDate ? "is-active" : ""}
                 aria-current={item.displayDate === selectedDate ? "page" : undefined}
-                onClick={() => setSelectedDate(item.displayDate)}
+                onClick={() => { setSelectedDate(item.displayDate); navigate(`/market/${item.displayDate}`); }}
               >
                 <CalendarDays size={15} />
                 <span>
@@ -303,7 +298,7 @@ export default function MarketReportPage({
           </nav>
         </aside>
 
-        <main className="market-report-main">
+        <div className="market-report-main">
           {loading && !report ? <div className="report-state-card">시장 리포트를 불러오는 중입니다.</div> : null}
           {error ? <div className="report-state-card is-error">{error}</div> : null}
           {!loading && !error && !report ? <div className="report-state-card">오늘 표시할 시장 리포트가 아직 없습니다.</div> : null}
@@ -311,8 +306,7 @@ export default function MarketReportPage({
             <>
               <section className="report-hero">
                 <div>
-                  <span className="report-eyebrow">{koreanDate(report.displayDate)} · KOREA VIEW</span>
-                  <ReportPublicationStatus product="market-reports" />
+                  <span className="report-eyebrow">{koreanDate(report.displayDate)} · 한국 보고일</span>
                   {report.reconstructed && <p role="status">과거일 재구성 보고서</p>}
                   <h1>전 거래일의 시장을<br />한 흐름으로 읽습니다.</h1>
                   <p>{text(state, "interpretation")}</p>
@@ -325,7 +319,7 @@ export default function MarketReportPage({
 
               <section className="report-conclusion">
                 <div className="report-conclusion__copy">
-                  <div className="report-section-label"><Sparkles size={16} /><span>TODAY&apos;S VIEW</span></div>
+                  <div className="report-section-label"><Sparkles size={16} /><span>핵심 요약</span></div>
                   <h2>오늘의 결론</h2>
                   <p className="report-conclusion__lead">수치의 나열보다 오늘 확인해야 할 시장의 구조를 먼저 요약합니다.</p>
                   <ul>
@@ -338,7 +332,7 @@ export default function MarketReportPage({
                   </ul>
                   <section className="report-change-summary" aria-labelledby="report-change-summary-title">
                     <div className="report-change-summary__head">
-                      <span>WHAT CHANGED</span>
+                      <span>변화</span>
                       <strong id="report-change-summary-title">직전 거래일·발표와 비교</strong>
                     </div>
                     <div className="report-change-summary__grid">
@@ -382,6 +376,10 @@ export default function MarketReportPage({
                       key={report.displayDate}
                       src={report.dashboardImage ?? `/api/market-reports/${report.displayDate}/dashboard`}
                       alt={`${koreanDate(report.displayDate)} 미국 시장 구조 대시보드`}
+                      width={DASHBOARD_WIDTH}
+                      height={DASHBOARD_HEIGHT}
+                      loading="lazy"
+                      decoding="async"
                       onError={(event) => useStaticDashboardFallback(event, report.displayDate)}
                     />
                     <span><Maximize2 size={14} /> 눌러서 확대</span>
@@ -421,6 +419,8 @@ export default function MarketReportPage({
                       key={report.displayDate}
                       src={report.dashboardImage ?? `/api/market-reports/${report.displayDate}/dashboard`}
                       alt={`${koreanDate(report.displayDate)} 미국 시장 구조 대시보드 확대 이미지`}
+                      width={DASHBOARD_WIDTH}
+                      height={DASHBOARD_HEIGHT}
                       onError={(event) => useStaticDashboardFallback(event, report.displayDate)}
                     />
                   </div>
@@ -429,7 +429,10 @@ export default function MarketReportPage({
 
               <div className="report-notice">
                 <Clock3 size={16} />
-                <span>리포트는 한국 평일 오전 7시 30분에 당일 날짜로 생성됩니다. 월요일과 미국 휴장일 다음 평일에는 가장 최근 미국 거래일 자료를 사용합니다.</span>
+                <div>
+                  <span>리포트는 한국 평일 오전 7시 30분에 당일 날짜로 생성하도록 예약되어 있으며, 실제 게시는 늦어질 수 있습니다. 월요일과 미국 휴장일 다음 평일에는 가장 최근 미국 거래일 자료를 사용합니다.</span>
+                  <ReportPublicationStatus product="market-reports" />
+                </div>
               </div>
 
               <section className="report-kpis" aria-label="시장 핵심 지표">
@@ -441,7 +444,7 @@ export default function MarketReportPage({
 
               {report.macroAxes?.length ? (
                 <section className="report-section">
-                  <div className="report-section__head"><div><span>MACRO REGIME</span><h2>성장·물가·금리·위험선호</h2><p className="report-section-help">성장과 위험선호가 개선되고 금리·물가 부담이 낮아지면 주식에 우호적입니다. 상태와 근거가 같은 방향인지 확인하세요.</p></div><Activity size={19} /></div>
+                  <div className="report-section__head"><div><span>거시 환경</span><h2>성장·물가·금리·위험선호</h2><p className="report-section-help">성장과 위험선호가 개선되고 금리·물가 부담이 낮아지면 주식에 우호적입니다. 상태와 근거가 같은 방향인지 확인하세요.</p></div><Activity size={19} /></div>
                   <div className="report-axis-grid">
                     {report.macroAxes.map((row) => (
                       <article className={toneClass(text(row, "tone"))} key={text(row, "axis")}>
@@ -473,7 +476,7 @@ export default function MarketReportPage({
               <section className="report-section">
                 <div className="report-section__head report-section__head--market">
                   <div>
-                    <span>MARKET</span>
+                    <span>시장</span>
                     <h2>전체 시장과 위험자산</h2>
                     <ol className="chart-phase-inline" aria-label="차트 단계: 약세에서 과열 순서">
                       {CHART_PHASES.map((phase) => <li key={phase.name} title={phase.description}>{phase.name}</li>)}
@@ -496,17 +499,17 @@ export default function MarketReportPage({
 
               <div className="report-two-column">
                 <section className="report-section">
-                  <div className="report-section__head"><div><span>SECTORS</span><h2>섹터 리더십</h2><p className="report-section-help">시장보다 20일 상대수익률이 높고 대장주도 함께 오르면 섹터 상승의 힘이 넓다고 판단합니다.</p></div><TrendingUp size={19} /></div>
+                  <div className="report-section__head"><div><span>섹터</span><h2>섹터 리더십</h2><p className="report-section-help">시장보다 20일 상대수익률이 높고 대장주도 함께 오르면 섹터 상승의 힘이 넓다고 판단합니다.</p></div><TrendingUp size={19} /></div>
                   <div className="report-rank-list">{report.sectors.map((row) => <article key={text(row, "sector")}><b>{fixed(number(row, "rank"), 0)}</b><div><strong>{text(row, "sector_display", text(row, "sector"))}</strong><span>{text(row, "leader")}</span></div><div className="rank-metric"><strong>{fixed(number(row, "sector_score"), 1)}</strong><span>20일 상대 {pct(number(row, "relative_20d"))}</span></div></article>)}</div>
                 </section>
                 <section className="report-section">
-                  <div className="report-section__head"><div><span>THEMES</span><h2>테마 리더십</h2><p className="report-section-help">테마 점수와 20일 상대수익률이 높고 대장주가 강할수록 단기 주도 테마로 해석합니다.</p></div><TrendingUp size={19} /></div>
+                  <div className="report-section__head"><div><span>테마</span><h2>테마 리더십</h2><p className="report-section-help">테마 점수와 20일 상대수익률이 높고 대장주가 강할수록 단기 주도 테마로 해석합니다.</p></div><TrendingUp size={19} /></div>
                   <div className="report-rank-list">{report.themes.map((row) => <article key={text(row, "theme")}><b>{fixed(number(row, "rank"), 0)}</b><div><strong>{text(row, "theme")} <small>{text(row, "proxy")}</small></strong><span>{text(row, "leader")}</span></div><div className="rank-metric"><strong>{fixed(number(row, "theme_score"), 1)}</strong><span>20일 상대 {pct(number(row, "relative_20d"))}</span></div></article>)}</div>
                 </section>
               </div>
 
               <section className="report-section">
-                <div className="report-section__head"><div><span>LEADERS</span><h2>대장주와 차트 위치</h2><p className="report-section-help">20일·60일 수익률이 모두 +이고 차트 단계도 상승권이면 리더십이 유지되는 것으로 봅니다. 위험 메모는 추격 전 확인할 조건입니다.</p></div><TrendingUp size={19} /></div>
+                <div className="report-section__head"><div><span>대장주</span><h2>대장주와 차트 위치</h2><p className="report-section-help">20일·60일 수익률이 모두 +이고 차트 단계도 상승권이면 리더십이 유지되는 것으로 봅니다. 위험 메모는 추격 전 확인할 조건입니다.</p></div><TrendingUp size={19} /></div>
                 <div className="report-table-wrap"><table><thead><tr><th>구분</th><th>그룹</th><th>회사명(티커)</th><th>20일</th><th>60일</th><th>단계</th><th>확인할 위험</th></tr></thead><tbody>{report.leaders.map((row) => <tr key={`${text(row, "scope")}-${text(row, "group")}`}><td>{text(row, "scope") === "sector" ? "섹터" : "테마"}</td><td>{text(row, "group_display", text(row, "group"))}</td><td><strong>{text(row, "company_ticker")}</strong></td><td>{pct(number(row, "return_20d"))}</td><td>{pct(number(row, "return_60d"))}</td><td><span className={`phase-pill ${phaseClass(text(row, "chart_phase"))}`}>{text(row, "chart_phase")}</span></td><td>{text(row, "risk_note")}</td></tr>)}</tbody></table></div>
               </section>
 
@@ -536,14 +539,8 @@ export default function MarketReportPage({
 
             </>
           ) : null}
-          <SiteFooter
-            className="report-footer"
-            note={report
-              ? `시장 판단을 돕는 정보 자료 · 표시 기준 ${selectedMeta ? koreanDate(selectedMeta.displayDate) : koreanDate(report.displayDate)}`
-              : "미국 시장의 흐름과 위험 요인을 정리하는 정보 자료"}
-          />
-        </main>
+        </div>
       </div>
-    </div>
+    </AppShell>
   );
 }

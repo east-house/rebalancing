@@ -6,7 +6,7 @@ import { chain } from "./accountTestData";
 import PortfolioReportPage from "./PortfolioReportPage";
 vi.mock("../../api/portfolioReport", () => ({ loadPortfolioReport: vi.fn(), loadPortfolioReportIndex: vi.fn(), loadPortfolioCoreQuote: vi.fn(),
   loadPortfolioCashQuote: vi.fn(), loadPortfolioStrategyInputs: vi.fn() }));
-const navigation = { onOpenReport: vi.fn(), onOpenPortfolio: vi.fn(), onOpenPortfolioReport: vi.fn(), onOpenEtfCompare: vi.fn() };
+const navigation = { onOpenReport: vi.fn(), onOpenPortfolioReport: vi.fn() };
 beforeEach(() => {
   localStorage.clear(); vi.clearAllMocks();
   const reports = chain();
@@ -106,3 +106,92 @@ it("starts a C1 account that holds the cash share in BIL", async () => {
   expect(screen.getByText("단기국채 ETF (BIL)")).toBeTruthy();
   expect(screen.getAllByText("현금 대체(단기국채 ETF)").length).toBeGreaterThan(0);
 });
+
+function mockKellyInputs() {
+  const reports = chain();
+  const series = (seed: number, drift: number) => Array.from({ length: 252 }, (_, t) => drift + 0.01 * Math.sin(seed * 7 + t * 1.3));
+  vi.mocked(loadPortfolioStrategyInputs).mockImplementation(async day => {
+    const report = reports.find(item => item.report_date_kst === day)!;
+    return { schema_version: 1, report_date_kst: day, signal_market_date: report.signal_market_date, tickers: {},
+      returns: { IVV: series(1, 0.0004), A: series(2, 0.003), B: series(3, 0.002), C: series(4, 0.001), D: series(5, 0.0015) },
+      i2: { ivv_weight: 0.2, stock_cap_each_full_kelly: 0.4, stock_budget_full_kelly: 0.8, kelly_fraction: 0.5, lookback: 252, min_observations: 126, fee_daily: 0.0002 },
+      s1: { ivv_weight: 0.2, stock_budget: 0.8, positions: 3, pool_size: 20, hold_order_rank: 5, max_names_per_gics_sector: 1, pool_price_weight: 0.2, price_margin: 0.9, ordering: "mom_12_1", ordering_source: "test" } };
+  });
+  vi.mocked(loadPortfolioCashQuote).mockImplementation(async day => {
+    const report = reports.find(item => item.report_date_kst === day)!;
+    return { schema_version: 1, report_date_kst: day, signal_market_date: report.signal_market_date, ticker: "BIL", name: "SPDR Bloomberg 1-3 Month T-Bill ETF", proxy_for: "cash", close: 91 };
+  });
+}
+const keyOf = (id: string) => id === "i1" ? ACCOUNT_KEY : `${ACCOUNT_KEY}.${id}`;
+const savedOf = (id: string) => JSON.parse(localStorage.getItem(keyOf(id)) ?? "null");
+const findNotice = () => screen.findByText(/계좌를 .*시작했습니다|새로 시작한 계좌가 없습니다/, {}, { timeout: 15000 });
+async function readyToStart() {
+  render(<PortfolioReportPage {...navigation} />);
+  await waitFor(() => expect((screen.getByRole("button", { name: "4가지 매매법 동시 시작" }) as HTMLButtonElement).disabled).toBe(false));
+}
+
+it("starts all four strategies at once with the same start date, capital and each design's cash share", async () => {
+  mockKellyInputs();
+  await readyToStart();
+  fireEvent.change(screen.getByLabelText("시작 보고일"), { target: { value: "2026-09-01" } });
+  fireEvent.change(screen.getByLabelText("초기 투자금(USD)"), { target: { value: "10000" } });
+  fireEvent.click(screen.getByRole("button", { name: "4가지 매매법 동시 시작" }));
+  expect((await findNotice()).textContent).toContain("I1·I2·C1·H2b 계좌를 2026-09-01");
+  for (const id of ["i1", "i2", "c1", "h2b"]) {
+    const saved = savedOf(id);
+    expect(saved.startDate).toBe("2026-09-01"); expect(saved.initialCapital).toBe(10000); expect(saved.days.length).toBeGreaterThan(0);
+  }
+  expect(savedOf("i1").cashReserve ?? 0).toBe(0);
+  expect(savedOf("i2").cashReserve).toBe(0.4); expect(savedOf("c1").cashReserve).toBe(0.4); expect(savedOf("h2b").cashReserve).toBe(0.4);
+  expect(screen.queryByRole("button", { name: "4가지 매매법 동시 시작" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "매매법 비교" })).toBeTruthy();
+}, 30000);
+
+it("keeps an existing account untouched and only starts the missing strategies", async () => {
+  mockKellyInputs();
+  render(<PortfolioReportPage {...navigation} />);
+  await waitFor(() => expect((screen.getByRole("button", { name: "이 금액으로 계좌 시작" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText("초기 투자금(USD)"), { target: { value: "5000" } });
+  fireEvent.click(screen.getByRole("button", { name: "이 금액으로 계좌 시작" }));
+  expect(await screen.findByLabelText("계좌 손익 요약")).toBeTruthy();
+  const before = localStorage.getItem(ACCOUNT_KEY);
+  expect(screen.getByRole("heading", { name: "나머지 매매법 동시 시작" })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("시작 보고일"), { target: { value: "2026-09-01" } });
+  fireEvent.change(screen.getByLabelText("초기 투자금(USD)"), { target: { value: "8000" } });
+  fireEvent.click(screen.getByRole("button", { name: "4가지 매매법 동시 시작" }));
+  expect((await findNotice()).textContent).toContain("기존 계좌(I1)는 그대로 유지했습니다.");
+  expect(localStorage.getItem(ACCOUNT_KEY)).toBe(before);
+  for (const id of ["i2", "c1", "h2b"]) { expect(savedOf(id).startDate).toBe("2026-09-01"); expect(savedOf(id).initialCapital).toBe(8000); }
+}, 30000);
+
+it("can apply one cash share to every strategy started together", async () => {
+  mockKellyInputs();
+  await readyToStart();
+  fireEvent.change(screen.getByLabelText("현금 비중"), { target: { value: "0.2" } });
+  fireEvent.change(screen.getByLabelText("동시 시작 현금 비중"), { target: { value: "uniform" } });
+  fireEvent.click(screen.getByRole("button", { name: "4가지 매매법 동시 시작" }));
+  expect(await findNotice()).toBeTruthy();
+  for (const id of ["i1", "i2", "c1", "h2b"]) expect(savedOf(id).cashReserve).toBe(0.2);
+}, 30000);
+
+it("starts the strategies it can and reports the ones whose inputs are missing", async () => {
+  vi.mocked(loadPortfolioStrategyInputs).mockRejectedValue(new Error("404"));
+  await readyToStart();
+  fireEvent.click(screen.getByRole("button", { name: "4가지 매매법 동시 시작" }));
+  expect((await screen.findByRole("alert", {}, { timeout: 15000 })).textContent).toMatch(/I2: .*C1: .*H2b: /);
+  expect((await findNotice()).textContent).toContain("I1 계좌를");
+  expect(savedOf("i1").days.length).toBeGreaterThan(0);
+  for (const id of ["i2", "c1", "h2b"]) expect(localStorage.getItem(keyOf(id))).toBeNull();
+}, 30000);
+
+it("downloads each published report once while starting the four strategies together", async () => {
+  mockKellyInputs();
+  await readyToStart();
+  vi.mocked(loadPortfolioReport).mockClear(); vi.mocked(loadPortfolioCoreQuote).mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "4가지 매매법 동시 시작" }));
+  expect((await findNotice()).textContent).toContain("I1·I2·C1·H2b 계좌를");
+  const days = vi.mocked(loadPortfolioReport).mock.calls.map(call => call[0]);
+  expect(days.length).toBe(new Set(days).size);
+  const coreDays = vi.mocked(loadPortfolioCoreQuote).mock.calls.map(call => call[0]);
+  expect(coreDays.length).toBe(new Set(coreDays).size);
+}, 30000);

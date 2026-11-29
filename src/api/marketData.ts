@@ -1,4 +1,4 @@
-import type { Quote } from "../domain";
+import type { Quote } from "../domain/types";
 
 export type PricePolicy = "previous" | "today" | "auto";
 

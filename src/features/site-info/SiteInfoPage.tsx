@@ -1,6 +1,6 @@
-import { ArrowLeft, ExternalLink, Mail, ShieldCheck } from "lucide-react";
+import { ExternalLink, Mail, ShieldCheck } from "lucide-react";
 
-import SiteFooter from "../../components/SiteFooter";
+import AppShell from "../../components/AppShell";
 import "./siteInfoPage.css";
 
 export type SiteInfoKind = "about" | "privacy" | "terms" | "contact";
@@ -21,7 +21,7 @@ function AboutContent() {
     <>
       <section>
         <h2>TM Reports가 제공하는 것</h2>
-        <p>TM Reports는 미국 시장의 흐름과 위험선호, 섹터·테마 리더십, 거시경제 일정과 관련 뉴스를 한 화면에서 해석할 수 있도록 정리하는 독립 정보 서비스입니다. 포트폴리오 관리, 5종목 모델 보고서와 ETF 비교 도구는 이용자가 직접 입력하거나 선택한 조건을 브라우저에서 계산하고 확인할 수 있게 돕습니다.</p>
+        <p>TM Reports는 미국 시장의 흐름과 위험선호, 섹터·테마 리더십, 거시경제 일정과 관련 뉴스를 한 화면에서 해석할 수 있도록 정리하는 독립 정보 서비스입니다. 5종목 모델 포트폴리오 보고서와 VR 적립식 계산 도구는 이용자가 직접 입력하거나 선택한 조건을 브라우저에서 계산하고 확인할 수 있게 돕습니다.</p>
       </section>
       <section>
         <h2>콘텐츠 작성 원칙</h2>
@@ -50,7 +50,7 @@ function PrivacyContent() {
       <p className="info-effective">시행일: {EFFECTIVE_DATE}</p>
       <section>
         <h2>1. 적용 범위와 기본 원칙</h2>
-        <p>이 방침은 TM Reports 웹사이트 이용 과정에서 처리되는 정보에 적용됩니다. 서비스는 회원가입을 받지 않으며, 이용자가 포트폴리오 관리·보고서 화면에 입력하거나 저장한 보유 종목·수량·평단가·목표 비중·투자금과 계산 이력은 원칙적으로 해당 브라우저의 로컬 저장소에만 보관됩니다.</p>
+        <p>이 방침은 TM Reports 웹사이트 이용 과정에서 처리되는 정보에 적용됩니다. 서비스는 회원가입을 받지 않으며, 이용자가 포트폴리오 보고서·VR 적립식 화면에 입력하거나 저장한 투자금·보유 수량·평단가 등 계산 정보와 이력은 원칙적으로 해당 브라우저의 로컬 저장소에만 보관됩니다.</p>
       </section>
       <section>
         <h2>2. 처리될 수 있는 정보</h2>
@@ -103,7 +103,6 @@ function TermsContent() {
         <h2>2. 자료와 계산의 한계</h2>
         <ul>
           <li>가격, 지표, 일정과 뉴스는 지연·누락·오류 또는 사후 정정이 있을 수 있습니다.</li>
-          <li>리밸런싱 수량과 비용은 화면에 표시된 가정에 따른 예상치이며 실제 체결가, 세금, 환율, 호가 차이와 다를 수 있습니다.</li>
           <li>포트폴리오 보고서의 매수·매도·유지 표시는 고정된 규칙으로 계산한 모델 결과이며 이용자의 보유계좌나 재무상태를 반영한 개인별 주문 지시가 아닙니다.</li>
           <li>백테스트와 과거 수익률은 미래의 성과를 보장하거나 예측하지 않습니다.</li>
           <li>리포트의 분류·점수·해석은 공개 자료를 가공한 분석 결과이며 사실과 의견을 구분해 읽어야 합니다.</li>
@@ -175,13 +174,8 @@ const PAGE_META: Record<SiteInfoKind, { eyebrow: string; title: string; descript
 export default function SiteInfoPage({ kind }: SiteInfoPageProps) {
   const meta = PAGE_META[kind];
   return (
-    <div className="site-info-shell">
-      <header className="site-info-topbar">
-        <a href="/"><ArrowLeft size={16} />시장 리포트</a>
-        <strong>TM Reports</strong>
-        <a href="/rebalancing">리밸런싱</a>
-      </header>
-      <main className="site-info-main">
+    <AppShell>
+      <div className="site-info-main">
         <header className="site-info-hero">
           <span>{meta.eyebrow}</span>
           <h1>{meta.title}</h1>
@@ -193,8 +187,7 @@ export default function SiteInfoPage({ kind }: SiteInfoPageProps) {
           {kind === "terms" ? <TermsContent /> : null}
           {kind === "contact" ? <ContactContent /> : null}
         </article>
-        <SiteFooter />
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

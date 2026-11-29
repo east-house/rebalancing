@@ -4,17 +4,16 @@
 from `public/data/instruments.json`. The search catalog remains unchanged and
 continues to contain the larger KR/US stock and ETF list used by the UI.
 
-The current production universe contains 4,068 instruments:
+The current production universe contains 100 instruments:
 
-- Every Korean stock in the committed catalog: 2,822
-- Every Korean ETF in the committed catalog: 1,146
 - An explicit snapshot of 50 high-market-cap US stocks
 - An explicit list of 50 US ETFs, including `SOXL`, `TQQQ`, and `QLD`
 
-Korean groups use `selection: "all"`, so regenerating the catalog
-automatically adds newly listed Korean instruments and removes instruments no
-longer present. `minimumCount` prevents a damaged or incomplete catalog from
-silently shrinking production coverage.
+Korean instruments are no longer collected: the site reads closing-price
+history only for US tickers (VR installment). History objects already stored
+in R2 for Korean tickers are left in place and are no longer refreshed. To
+collect Korean instruments again, add `KR` groups with `selection: "all"` and a
+`minimumCount` guard.
 
 US groups use `selection: "explicit"`. Update their `tickers` arrays when the
 market-cap snapshot or ETF selection should change. Every explicit ticker must

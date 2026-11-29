@@ -1,0 +1,170 @@
+/**
+ * URL structure of the site. One place decides which page a path opens, which top-level
+ * section is highlighted and which title/description/canonical URL the page carries.
+ * The prerender script (scripts/site/buildSite.ts) uses the same functions, so the static
+ * HTML and the client app can never disagree about a page's metadata.
+ */
+export const SITE_ORIGIN = "https://tm-reports.com";
+
+export type SiteInfoKind = "about" | "privacy" | "terms" | "contact";
+export type CalculatorKind = "dca" | "dividend" | "fx-return";
+
+export type Route =
+  | { page: "home" }
+  | { page: "market"; date?: string }
+  | { page: "calendar" }
+  | { page: "stocks" }
+  | { page: "stock"; ticker: string }
+  | { page: "sector"; slug: string }
+  | { page: "theme"; slug: string }
+  | { page: "watchlist" }
+  | { page: "tools" }
+  | { page: "vr" }
+  | { page: "portfolio" }
+  | { page: "calculator"; kind: CalculatorKind }
+  | { page: "guides" }
+  | { page: "glossary" }
+  | { page: "guide"; slug: string }
+  | { page: "info"; kind: SiteInfoKind };
+
+export type Section = "home" | "market" | "stocks" | "tools" | "guide";
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const CALCULATORS: readonly CalculatorKind[] = ["dca", "dividend", "fx-return"];
+const INFO: readonly SiteInfoKind[] = ["about", "privacy", "terms", "contact"];
+
+function decode(part: string): string {
+  try { return decodeURIComponent(part); } catch { return part; }
+}
+
+export function parseRoute(pathname: string): Route {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const parts = path.split("/").filter(Boolean).map(decode);
+  const [first, second] = parts;
+  if (!first) return { page: "home" };
+  if (parts.length === 1) {
+    if (first === "market" || first === "report") return { page: "market" };
+    if (first === "calendar") return { page: "calendar" };
+    if (first === "stocks") return { page: "stocks" };
+    if (first === "watchlist") return { page: "watchlist" };
+    if (first === "tools") return { page: "tools" };
+    if (first === "vr") return { page: "vr" };
+    if (first === "portfolio-report") return { page: "portfolio" };
+    if (first === "guide") return { page: "guides" };
+    if ((INFO as readonly string[]).includes(first)) return { page: "info", kind: first as SiteInfoKind };
+  }
+  if (parts.length === 2) {
+    if (first === "market" && DATE.test(second)) return { page: "market", date: second };
+    if (first === "stocks" && /^[A-Za-z0-9.^=-]{1,12}$/.test(second)) return { page: "stock", ticker: second.toUpperCase() };
+    if (first === "sectors") return { page: "sector", slug: second };
+    if (first === "themes") return { page: "theme", slug: second };
+    if (first === "tools" && second === "vr") return { page: "vr" };
+    if (first === "tools" && second === "portfolio") return { page: "portfolio" };
+    if (first === "tools" && (CALCULATORS as readonly string[]).includes(second)) return { page: "calculator", kind: second as CalculatorKind };
+    if (first === "guide" && second === "glossary") return { page: "glossary" };
+    if (first === "guide" && /^[a-z0-9-]+$/.test(second)) return { page: "guide", slug: second };
+  }
+  // Removed pages (/rebalancing, /etf-research, /soxl-loc, ...) and typos land on the home page.
+  return { page: "home" };
+}
+
+export function pathOf(route: Route): string {
+  switch (route.page) {
+    case "home": return "/";
+    case "market": return route.date ? `/market/${route.date}` : "/market";
+    case "calendar": return "/calendar";
+    case "stocks": return "/stocks";
+    case "stock": return `/stocks/${encodeURIComponent(route.ticker)}`;
+    case "sector": return `/sectors/${encodeURIComponent(route.slug)}`;
+    case "theme": return `/themes/${encodeURIComponent(route.slug)}`;
+    case "watchlist": return "/watchlist";
+    case "tools": return "/tools";
+    case "vr": return "/vr";
+    case "portfolio": return "/portfolio-report";
+    case "calculator": return `/tools/${route.kind}`;
+    case "guides": return "/guide";
+    case "glossary": return "/guide/glossary";
+    case "guide": return `/guide/${route.slug}`;
+    case "info": return `/${route.kind}`;
+  }
+}
+
+export function sectionOf(route: Route): Section | undefined {
+  switch (route.page) {
+    case "home": return "home";
+    case "market": case "calendar": return "market";
+    case "stocks": case "stock": case "sector": case "theme": case "watchlist": return "stocks";
+    case "tools": case "vr": case "portfolio": case "calculator": return "tools";
+    case "guides": case "glossary": case "guide": return "guide";
+    case "info": return undefined;
+  }
+}
+
+/** URL-safe key for sector/theme names ("유틸리티 (Utilities)" → "utilities", "AI 반도체" → "ai-반도체"). */
+export function slugify(name: string): string {
+  const english = /\(([^)]+)\)\s*$/.exec(name)?.[1] ?? name;
+  return english.trim().toLowerCase().replace(/&/g, "and").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+}
+
+export interface PageMeta { title: string; description: string; noindex?: boolean }
+
+/** robots meta value used by both the client and the prerendered HTML. */
+export function robotsContent(noindex: boolean | undefined): string {
+  return noindex ? "noindex,follow" : "index,follow,max-image-preview:large";
+}
+
+const BRAND = "TM Reports";
+
+const STATIC_META: Partial<Record<Route["page"], PageMeta>> = {
+  home: { title: `${BRAND} — 미국 주식 시장 정보와 투자 도구`, description: "매일 정리하는 미국 시장 리포트, 섹터·테마·종목 흐름, 적립식·배당·환율 계산기와 투자 가이드를 한곳에서 확인합니다." },
+  market: { title: `미국 시장 데일리 리포트 — ${BRAND}`, description: "미국 시장의 흐름, 위험자산, 섹터·테마 리더십과 경제 일정을 날짜별로 정리한 리포트입니다." },
+  calendar: { title: `미국 경제 발표 일정 — ${BRAND}`, description: "최신 시장 리포트에 수집된 미국 공식 경제 발표 일정과 해석 기준을 정리합니다." },
+  stocks: { title: `섹터·테마·종목 흐름 — ${BRAND}`, description: "최근 시장 리포트에서 선정된 섹터·테마 순위와 대장주의 흐름을 종목별로 모아 봅니다." },
+  watchlist: { title: `관심 종목 — ${BRAND}`, description: "이 브라우저에 저장한 관심 종목의 최근 리포트 기록을 모아 봅니다.", noindex: true },
+  tools: { title: `투자 도구 — ${BRAND}`, description: "VR 적립식 계산기, 매매법 모의투자, 적립식·배당·환율 수익률 계산기를 제공합니다." },
+  vr: { title: `${BRAND} — 라오어 VR 적립식`, description: "VR 5.0 적립식의 2주 사이클 V·밴드와 예약 주문표를 계산하고 브라우저에 원장을 이어서 기록합니다." },
+  portfolio: { title: `매매법 모의투자 — ${BRAND}`, description: "I1·I2·C1·H2b 매매법을 같은 조건의 가상계좌로 운용하며 매수·매도와 손익을 기록합니다." },
+  guides: { title: `투자 가이드 — ${BRAND}`, description: "시장 리포트 읽는 법, 이동평균선과 차트 단계, 섹터·테마 강도, 매크로 지표, 적립식 투자의 원리를 설명합니다." },
+  glossary: { title: `투자 용어사전 — ${BRAND}`, description: "시장 리포트와 투자 도구에 나오는 용어를 쉬운 말로 풀이합니다." },
+  info: { title: BRAND, description: "" },
+};
+
+const INFO_META: Record<SiteInfoKind, PageMeta> = {
+  about: { title: `사이트 소개 — ${BRAND}`, description: "TM Reports의 시장 분석 방식, 콘텐츠 작성 원칙과 운영 목적을 안내합니다." },
+  privacy: { title: `개인정보처리방침 — ${BRAND}`, description: "TM Reports의 브라우저 저장 정보, 접속 정보와 광고 쿠키 처리 방침입니다." },
+  terms: { title: `이용약관·투자 유의사항 — ${BRAND}`, description: "TM Reports의 이용 조건과 금융정보 및 계산 결과의 한계를 안내합니다." },
+  contact: { title: `문의 — ${BRAND}`, description: "TM Reports의 오류 정정, 개인정보, 저작권과 광고 관련 문의 안내입니다." },
+};
+
+export const CALCULATOR_META: Record<CalculatorKind, PageMeta & { name: string }> = {
+  dca: { name: "적립식 수익 계산기", title: `적립식 투자 수익 계산기 — ${BRAND}`, description: "매월 같은 금액을 투자할 때 기간과 가정 수익률에 따른 평가금액·원금·수익을 연도별로 계산합니다." },
+  dividend: { name: "배당 계산기", title: `미국 주식 배당 계산기 — ${BRAND}`, description: "투자금, 배당수익률, 배당 성장률, 원천징수 세율과 재투자 여부에 따른 연도별 세후 배당을 계산합니다." },
+  "fx-return": { name: "환율 반영 수익률 계산기", title: `환율 반영 해외주식 수익률 계산기 — ${BRAND}`, description: "달러 기준 주가 수익률과 원화 환산 수익률을 나눠 환차익·환차손이 수익에 준 영향을 계산합니다." },
+};
+
+/** Metadata for a route. Dynamic pages pass the extra facts they know (report date, ticker name, ...). */
+export function routeMeta(route: Route, detail: { name?: string; date?: string; title?: string; description?: string } = {}): PageMeta {
+  switch (route.page) {
+    case "market":
+      return route.date
+        ? { title: `${route.date} 미국 시장 리포트 — ${BRAND}`, description: detail.description ?? `${route.date} 한국 보고일 기준 미국 시장 흐름, 섹터·테마 리더십, 위험자산과 경제 일정을 정리했습니다.` }
+        : STATIC_META.market!;
+    case "stock": {
+      const name = detail.name ? `${detail.name} (${route.ticker})` : route.ticker;
+      return { title: `${name} 리포트 기록 — ${BRAND}`, description: detail.description ?? `${name}가 시장 리포트에서 섹터·테마 대장주로 선정된 기록과 수익률·추세 지표를 날짜별로 모았습니다.` };
+    }
+    case "sector": case "theme": {
+      const kind = route.page === "sector" ? "섹터" : "테마";
+      const name = detail.name ?? route.slug;
+      return { title: `${name} ${kind} 흐름 — ${BRAND}`, description: detail.description ?? `${name} ${kind}의 순위·점수·대장주 변화를 최근 시장 리포트 기준으로 정리했습니다.` };
+    }
+    case "calculator": return CALCULATOR_META[route.kind];
+    case "guide": return { title: `${detail.title ?? "투자 가이드"} — ${BRAND}`, description: detail.description ?? STATIC_META.guides!.description };
+    case "info": return INFO_META[route.kind];
+    default: return STATIC_META[route.page]!;
+  }
+}
+
+export function canonicalUrl(route: Route): string {
+  return `${SITE_ORIGIN}${pathOf(route)}`;
+}

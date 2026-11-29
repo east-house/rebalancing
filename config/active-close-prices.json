@@ -1,22 +1,8 @@
 {
   "schemaVersion": 2,
-  "maxInstruments": 5000,
-  "selectionPolicy": "Collect every KR stock and ETF in the committed catalog plus explicit US stock and ETF lists.",
+  "maxInstruments": 200,
+  "selectionPolicy": "Collect only the explicit US stock and ETF lists. The site reads US closing-price history (VR); KR instruments are no longer collected.",
   "groups": [
-    {
-      "country": "KR",
-      "assetType": "STOCK",
-      "selection": "all",
-      "minimumCount": 2500,
-      "exclude": []
-    },
-    {
-      "country": "KR",
-      "assetType": "ETF",
-      "selection": "all",
-      "minimumCount": 1000,
-      "exclude": []
-    },
     {
       "country": "US",
       "assetType": "STOCK",

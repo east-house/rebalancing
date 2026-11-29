@@ -1,0 +1,49 @@
+import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
+
+const CHANGE = "tm:navigate";
+
+/** Client-side navigation: updates the URL and notifies the router without a full reload. */
+export function navigate(path: string, options: { replace?: boolean } = {}): void {
+  const current = `${window.location.pathname}${window.location.search}`;
+  if (current !== path) {
+    if (options.replace) window.history.replaceState({}, "", path);
+    else window.history.pushState({}, "", path);
+  }
+  window.dispatchEvent(new Event(CHANGE));
+  // jsdom (tests) has no layout and logs scrollTo as unimplemented.
+  if (!options.replace && !navigator.userAgent.includes("jsdom")) window.scrollTo({ top: 0 });
+}
+
+export function useLocationPath(): string {
+  const [path, setPath] = useState(() => window.location.pathname);
+  useEffect(() => {
+    const update = () => setPath(window.location.pathname);
+    window.addEventListener("popstate", update);
+    window.addEventListener(CHANGE, update);
+    return () => {
+      window.removeEventListener("popstate", update);
+      window.removeEventListener(CHANGE, update);
+    };
+  }, []);
+  return path;
+}
+
+function isInternal(href: string): boolean {
+  return href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/api/") && !href.startsWith("/data/");
+}
+
+/**
+ * A real <a href> (crawlable, opens in a new tab with modifier keys) that navigates inside the
+ * app on a plain left click.
+ */
+export function Link({ href, onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+  const handle = (event: MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(event);
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (props.target && props.target !== "_self") return;
+    if (!isInternal(href)) return;
+    event.preventDefault();
+    navigate(href);
+  };
+  return <a href={href} onClick={handle} {...props} />;
+}

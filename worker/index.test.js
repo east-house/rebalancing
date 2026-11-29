@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 
-import { handleEtfResearch, handleHistory, handleLatestQuotes } from "./index.js";
+import { handleEtfResearch, handleHistory, handlePublishedReport, handleLatestQuotes } from "./index.js";
 
 function request() {
   return new Request("https://portfolio.example/api/market-data/latest");
@@ -352,5 +352,62 @@ describe("committed report releases", () => {
     const response = await worker.fetch(new Request(`https://example.com/api/trading-test-reports/${path}`), { MARKET_DATA: { get } }, {});
     expect(response.status).toBe(400);
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe("report edge cache", () => {
+  const manifest = { releaseId: "abc", objects: {
+    "market-reports/2026-09-09.json": { key: "report-publications/morning/objects/digest", contentType: "application/json" },
+  }, jobs: { "2026-09-09": { status: "published" } } };
+
+  function memoryCache() {
+    const store = new Map();
+    return {
+      store,
+      match: vi.fn(async (req) => store.get(req.url)?.clone()),
+      put: vi.fn(async (req, res) => { store.set(req.url, res.clone()); }),
+    };
+  }
+
+  function bucket() {
+    return { get: vi.fn(async (key) => ({ body: JSON.stringify(key.endsWith("current.json") ? manifest : { displayDate: "2026-09-09" }), httpEtag: '"e1"' })) };
+  }
+
+  it("reuses the cached pointer and immutable object instead of reading R2 again", async () => {
+    const cache = memoryCache();
+    const env = { MARKET_DATA: bucket() };
+    const url = "https://example.com/api/market-reports/2026-09-09?release=abc";
+    const first = await handlePublishedReport(new Request(url), env, {}, cache);
+    await expect(first.json()).resolves.toEqual({ displayDate: "2026-09-09" });
+    expect(env.MARKET_DATA.get).toHaveBeenCalledTimes(2);
+
+    const second = await handlePublishedReport(new Request(url), env, {}, cache);
+    await expect(second.json()).resolves.toEqual({ displayDate: "2026-09-09" });
+    expect(second.headers.get("x-report-release")).toBe("abc");
+    expect(second.headers.get("etag")).toBe('"e1"');
+    expect(env.MARKET_DATA.get).toHaveBeenCalledTimes(2);
+    expect([...cache.store.keys()]).toEqual([
+      "https://example.com/__report-cache/decoded-json-v2/pointer/morning",
+      "https://example.com/__report-cache/decoded-json-v2/object/report-publications/morning/objects/digest",
+    ]);
+    expect(cache.store.get("https://example.com/__report-cache/decoded-json-v2/pointer/morning").headers.get("cache-control")).toBe("public, max-age=30");
+  });
+
+  it("always reads the live pointer for publication status", async () => {
+    const cache = memoryCache();
+    const env = { MARKET_DATA: bucket() };
+    await handlePublishedReport(new Request("https://example.com/api/portfolio-reports/status"), env, {}, cache);
+    await handlePublishedReport(new Request("https://example.com/api/portfolio-reports/status"), env, {}, cache);
+    expect(env.MARKET_DATA.get).toHaveBeenCalledTimes(2);
+    expect(cache.match).not.toHaveBeenCalled();
+  });
+
+  it("does not cache legacy objects that are not content-addressed", async () => {
+    const cache = memoryCache();
+    const env = { MARKET_DATA: { get: vi.fn(async (key) => key.endsWith("current.json") ? null : { body: "{}" }) } };
+    await handlePublishedReport(new Request("https://example.com/api/market-reports/2026-08-17"), env, {}, cache);
+    await handlePublishedReport(new Request("https://example.com/api/market-reports/2026-08-17"), env, {}, cache);
+    expect(env.MARKET_DATA.get).toHaveBeenCalledTimes(4);
+    expect(cache.store.size).toBe(0);
   });
 });
