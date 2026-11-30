@@ -209,6 +209,25 @@ def _history_rebased(cached: pd.DataFrame, update: pd.DataFrame) -> bool:
     return bool((shared["close_new"] / shared["close_cached"] - 1).abs().gt(REBASE_TOLERANCE).any())
 
 
+# One-day close ratios no listed stock or ETF in this universe reaches without a split.
+SPLIT_LIKE_DROP = 0.55
+SPLIT_LIKE_RISE = 1.8
+
+
+def _has_split_like_jump(cached: pd.DataFrame) -> bool:
+    """A cached series that mixes pre-split and split-adjusted closes.
+
+    The rebase check only compares overlapping sessions, so a cache whose later rows were
+    already adjusted (ITA: 207 on 2026-10-23, 69 on 2026-10-26) never triggered it, and cache
+    hits returned the mixed series for every report after that.
+    """
+    if cached.empty or "close" not in cached:
+        return False
+    close = cached.sort_values("date")["close"]
+    ratio = (close / close.shift(1)).dropna()
+    return bool(ratio.lt(SPLIT_LIKE_DROP).any() or ratio.gt(SPLIT_LIKE_RISE).any())
+
+
 def collect_context_prices(
     symbols: list[str], settings: MarketRunSettings, config: dict[str, Any]
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
@@ -235,6 +254,9 @@ def collect_context_prices(
         target = STOCK_CACHE / f"{safe_symbol(symbol)}.parquet"
         raw_cached = pd.read_parquet(target) if target.exists() else pd.DataFrame()
         cached = _completed_price_rows(raw_cached)
+        if _has_split_like_jump(cached):
+            LOGGER.warning("%s cached prices jump like an unadjusted split; downloading full history", symbol)
+            cached = cached.iloc[0:0]
         if not settings.refresh and not cached.empty and cached["date"].eq(expected_latest).any():
             if len(cached) != len(raw_cached):
                 atomic_write_parquet(cached, target)

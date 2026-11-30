@@ -80,7 +80,7 @@ def test_cache_hit_never_returns_future_prices_or_truncates_the_download_cache(t
     cache = tmp_path / "cache"
     cache.mkdir()
     frame = pd.DataFrame({"date": pd.to_datetime(["2026-09-04", "2026-09-08"]), "ticker": ["IVV", "IVV"],
-                          "open": [100, 200], "high": [101, 201], "low": [99, 199], "close": [100, 200], "volume": [1000, 1000]})
+                          "open": [100, 101], "high": [101, 102], "low": [99, 100], "close": [100, 101], "volume": [1000, 1000]})
     frame.to_parquet(cache / "IVV.parquet")
     monkeypatch.setattr(market, "STOCK_CACHE", cache)
     monkeypatch.setattr(market, "_download_yahoo_frame", lambda *_args, **_kwargs: pytest.fail("Cache should be used"))

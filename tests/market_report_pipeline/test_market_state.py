@@ -11,7 +11,7 @@ from market_report_pipeline.market_state import (
     leader_qualifies,
 )
 from market_report_pipeline.relabel_market_reports import relabel_bundle, relabel_index
-from market_report_pipeline.us_market_report import _history_rebased, build_sector_leadership
+from market_report_pipeline.us_market_report import _has_split_like_jump, _history_rebased, build_sector_leadership
 
 
 def features(**overrides: float) -> MarketFeatures:
@@ -144,3 +144,15 @@ def test_relabel_index_updates_state_and_risk_only() -> None:
     index = {"schemaVersion": 2, "reports": [{"displayDate": "2026-11-09", "marketDate": "2026-11-06", "state": "상승 확산", "riskLevel": "높음", "topSector": "x"}]}
     result = relabel_index(index, {"2026-11-09": bundle})
     assert result["reports"][0] == {"displayDate": "2026-11-09", "marketDate": "2026-11-06", "state": "조정", "riskLevel": "높음", "topSector": "x"}
+
+
+def test_cache_mixing_unadjusted_and_adjusted_closes_is_detected() -> None:
+    # ITA cache on 2026-11-30: 3:1 split, rows up to 2026-10-23 never adjusted.
+    days = pd.to_datetime(["2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27"])
+    mixed = pd.DataFrame({"date": days, "close": [205.8, 204.5, 202.2, 69.1, 68.7]})
+    clean = pd.DataFrame({"date": days, "close": [68.6, 68.2, 67.4, 69.1, 68.7]})
+    reverse = pd.DataFrame({"date": days, "close": [10.0, 10.1, 10.2, 51.0, 50.5]})
+    assert _has_split_like_jump(mixed)
+    assert _has_split_like_jump(reverse)
+    assert not _has_split_like_jump(clean)
+    assert not _has_split_like_jump(pd.DataFrame(columns=["date", "close"]))
