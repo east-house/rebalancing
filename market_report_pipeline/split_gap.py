@@ -1,16 +1,23 @@
 """Fill post-split price gaps that Yahoo leaves empty.
 
 After a stock split Yahoo can publish the split event and rebase the history while leaving
-the sessions after the split without OHLC for days (SNDK 8:1 on 2026-11-20 stayed empty until
-2026-11-27 and stalled every report). Those sessions are filled from Nasdaq's daily history,
+the sessions after the split without OHLC for days (SNDK 8:1 on 2026-11-20 stalled every report
+for a week). Those sessions are filled from, in order:
+
+1. Yahoo again, asked only for the days from the last pre-split session (a short window came back
+   complete while the long history request still had the post-split rows empty), then
+2. Nasdaq's daily history (it can lag a session or two behind),
+
 only when:
 
 * the Yahoo response carries a split dated on or before the expected session,
 * the empty sessions are on or after that split date, and
-* Nasdaq agrees with Yahoo's last completed close before the gap (same adjustment basis).
+* the source covers every empty session and agrees with Yahoo's last completed close before
+  the gap (same adjustment basis).
 
 Nothing else changes: session dates still come from Yahoo's own rows and the expected-session
-check that follows is unchanged, so a gap Nasdaq cannot cover still fails the collection.
+check that follows is unchanged, so a gap no source covers still fails the collection. The short
+Yahoo window converts row timestamps exactly as the main download does.
 """
 
 from __future__ import annotations
@@ -24,6 +31,8 @@ import requests
 LOGGER = logging.getLogger(__name__)
 
 NASDAQ_HISTORY_URL = "https://api.nasdaq.com/api/quote/{symbol}/historical"
+YAHOO_CHART_URL = "https://query2.finance.yahoo.com/v8/finance/chart/{symbol}"
+HEADERS = {"Accept": "application/json", "User-Agent": "rebalancing-market-report/1.0 data-pipeline"}
 # Overlapping closes may differ by a dividend adjustment, never by a split ratio.
 ANCHOR_TOLERANCE = 0.02
 FILL_COLUMNS = ["open", "high", "low", "close", "volume"]
@@ -58,7 +67,7 @@ def fetch_nasdaq_history(symbol: str, start: pd.Timestamp, end: pd.Timestamp, *,
     response = requests.get(
         NASDAQ_HISTORY_URL.format(symbol=symbol.upper()),
         params={"assetclass": "stocks", "fromdate": f"{start:%Y-%m-%d}", "todate": f"{end:%Y-%m-%d}", "limit": 60},
-        headers={"Accept": "application/json", "User-Agent": "rebalancing-market-report/1.0 data-pipeline"},
+        headers=HEADERS,
         timeout=timeout,
     )
     response.raise_for_status()
@@ -73,6 +82,45 @@ def fetch_nasdaq_history(symbol: str, start: pd.Timestamp, end: pd.Timestamp, *,
     return pd.DataFrame(records, columns=["date", *FILL_COLUMNS])
 
 
+def fetch_yahoo_window(symbol: str, start: pd.Timestamp, end: pd.Timestamp, *, timeout: int) -> pd.DataFrame:
+    """Adjusted daily OHLCV from Yahoo for a short window (start and end inclusive)."""
+
+    start_utc = pd.Timestamp(start).tz_localize("UTC")
+    end_utc = (pd.Timestamp(end) + pd.Timedelta(days=1)).tz_localize("UTC")
+    response = requests.get(
+        YAHOO_CHART_URL.format(symbol=symbol),
+        params={"period1": int(start_utc.timestamp()), "period2": int(end_utc.timestamp()), "interval": "1d", "includeAdjustedClose": "true"},
+        headers=HEADERS,
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    payload = response.json()["chart"]["result"][0]
+    quote = payload["indicators"]["quote"][0]
+    frame = pd.DataFrame(
+        {column: pd.to_numeric(pd.Series(quote.get(column) or [], dtype="float64"), errors="coerce") for column in FILL_COLUMNS}
+    )
+    # Same conversion as support._download_yahoo_frame.
+    frame.insert(0, "date", pd.to_datetime(payload.get("timestamp") or [], unit="s", utc=True).tz_convert(None).normalize())
+    adjusted = pd.Series((payload["indicators"].get("adjclose") or [{}])[0].get("adjclose") or [], dtype="float64").reindex(range(len(frame)))
+    ratio = (adjusted / frame["close"]).where(adjusted.notna() & frame["close"].gt(0), 1.0).to_numpy()
+    for column in ("open", "high", "low", "close"):
+        frame[column] = frame[column] * ratio
+    return frame.dropna(subset=["open", "high", "low", "close"]).reset_index(drop=True)
+
+
+def _usable(source: str, fallback: pd.DataFrame, anchor: pd.Series, gap_dates: pd.Series, symbol: str) -> pd.DataFrame | None:
+    by_date = fallback.drop_duplicates("date", keep="last").set_index("date")
+    missing = sorted(f"{date:%Y-%m-%d}" for date in gap_dates if date not in by_date.index)
+    if anchor["date"] not in by_date.index or missing:
+        LOGGER.warning("%s split gap: %s does not cover %s", symbol, source, missing or ["pre-split anchor"])
+        return None
+    drift = by_date.at[anchor["date"], "close"] / float(anchor["close"]) - 1
+    if abs(drift) > ANCHOR_TOLERANCE:
+        LOGGER.warning("%s split gap: %s close differs from Yahoo by %.1f%% before the split; not used", symbol, source, drift * 100)
+        return None
+    return by_date
+
+
 def fill_split_gap(
     frame: pd.DataFrame,
     payload: dict[str, Any],
@@ -80,6 +128,7 @@ def fill_split_gap(
     expected: pd.Timestamp,
     *,
     timeout: int,
+    provider_symbol: str | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
     """Return the frame with empty post-split sessions filled, and the filled session dates."""
 
@@ -95,22 +144,23 @@ def fill_split_gap(
         return frame, []
     anchor = complete_before.sort_values("date").iloc[-1]
     gap_dates = frame.loc[empty, "date"]
-    try:
-        fallback = fetch_nasdaq_history(symbol, anchor["date"], gap_dates.max(), timeout=timeout)
-    except Exception as error:  # noqa: BLE001 - the unchanged readiness check reports the gap
-        LOGGER.warning("%s split gap: Nasdaq history unavailable (%s)", symbol, error)
-        return frame, []
-    by_date = fallback.set_index("date")
-    if anchor["date"] not in by_date.index or not set(gap_dates).issubset(by_date.index):
-        LOGGER.warning("%s split gap: Nasdaq history does not cover %s", symbol, sorted(gap_dates.dt.date.astype(str)))
-        return frame, []
-    drift = by_date.at[anchor["date"], "close"] / float(anchor["close"]) - 1
-    if abs(drift) > ANCHOR_TOLERANCE:
-        LOGGER.warning("%s split gap: Nasdaq close differs from Yahoo by %.1f%% before the split; not filled", symbol, drift * 100)
+    sources = (
+        ("Yahoo short window", lambda: fetch_yahoo_window(provider_symbol or symbol, anchor["date"], gap_dates.max(), timeout=timeout)),
+        ("Nasdaq history", lambda: fetch_nasdaq_history(symbol, anchor["date"], gap_dates.max(), timeout=timeout)),
+    )
+    by_date = None
+    for source, fetch in sources:
+        try:
+            by_date = _usable(source, fetch(), anchor, gap_dates, symbol)
+        except Exception as error:  # noqa: BLE001 - the unchanged readiness check reports the gap
+            LOGGER.warning("%s split gap: %s unavailable (%s)", symbol, source, error)
+        if by_date is not None:
+            break
+    if by_date is None:
         return frame, []
     result = frame.copy()
     for column in FILL_COLUMNS:
         result.loc[empty, column] = result.loc[empty, "date"].map(by_date[column]).to_numpy()
     filled = sorted(f"{date:%Y-%m-%d}" for date in gap_dates)
-    LOGGER.warning("%s split on %s: filled empty Yahoo sessions %s from Nasdaq", symbol, f"{split_on:%Y-%m-%d}", filled)
+    LOGGER.warning("%s split on %s: filled empty Yahoo sessions %s from %s", symbol, f"{split_on:%Y-%m-%d}", filled, source)
     return result, filled

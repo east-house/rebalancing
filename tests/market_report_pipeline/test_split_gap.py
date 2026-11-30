@@ -68,24 +68,45 @@ EMPTY_AFTER_SPLIT = [97.03, 94.40, None, None, None, None]
 NASDAQ_AFTER_SPLIT = [("2026-11-19", 94.395), ("2026-11-20", 79.24), ("2026-11-23", 87.71), ("2026-11-24", 77.95), ("2026-11-25", 73.61)]
 
 
-def test_fills_empty_post_split_sessions_from_nasdaq(monkeypatch):
-    calls = install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), nasdaq(NASDAQ_AFTER_SPLIT)])
+def yahoo_window(rows):
+    """Short-window Yahoo response: every requested session complete."""
+    return Response({"chart": {"result": [{
+        "timestamp": [int(pd.Timestamp(f"{day}T14:30:00Z").timestamp()) for day, _ in rows],
+        "indicators": {"quote": [{"open": [c for _, c in rows], "high": [c for _, c in rows], "low": [c for _, c in rows],
+                                  "close": [c for _, c in rows], "volume": [100] * len(rows)}],
+                       "adjclose": [{"adjclose": [c for _, c in rows]}]},
+    }]}})
+
+
+STILL_EMPTY = yahoo(EMPTY_AFTER_SPLIT)  # the short window can also come back empty
+
+
+def test_fills_empty_post_split_sessions_from_a_short_yahoo_window(monkeypatch):
+    calls = install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), yahoo_window(NASDAQ_AFTER_SPLIT)])
+    result = download()
+    assert result.set_index("date").loc[pd.Timestamp("2026-11-24"), "close"] == pytest.approx(77.95)
+    assert result.attrs["split_gap_filled"] == ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25"]
+    assert "yahoo.com" in calls[1] and len(calls) == 2  # Nasdaq not needed.
+
+
+def test_falls_back_to_nasdaq_when_the_short_window_is_empty(monkeypatch):
+    calls = install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, nasdaq(NASDAQ_AFTER_SPLIT)])
     result = download()
     assert result["date"].max() == pd.Timestamp("2026-11-25")
     assert result.set_index("date").loc[pd.Timestamp("2026-11-20"), "close"] == pytest.approx(79.24)
     assert result.attrs["split_gap_filled"] == ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25"]
-    assert "nasdaq.com" in calls[1]
+    assert "nasdaq.com" in calls[2]
 
 
 def test_refuses_nasdaq_rows_on_a_different_price_basis(monkeypatch):
     unadjusted = [(day, close * 8 if day == "2026-11-19" else close) for day, close in NASDAQ_AFTER_SPLIT]
-    install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), nasdaq(unadjusted)])
+    install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, nasdaq(unadjusted)])
     with pytest.raises(RuntimeError, match="Price data not ready"):
         download()
 
 
-def test_refuses_when_nasdaq_misses_a_gap_session(monkeypatch):
-    install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), nasdaq(NASDAQ_AFTER_SPLIT[:-1])])
+def test_refuses_when_no_source_covers_every_gap_session(monkeypatch):
+    install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), yahoo_window(NASDAQ_AFTER_SPLIT[:-1]), nasdaq(NASDAQ_AFTER_SPLIT[:-1])])
     with pytest.raises(RuntimeError, match="Price data not ready"):
         download()
 

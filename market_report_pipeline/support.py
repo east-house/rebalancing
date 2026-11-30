@@ -186,7 +186,7 @@ def _download_yahoo_frame(
             split_filled: list[str] = []
             if expected_latest is not None:
                 expected = pd.Timestamp(expected_latest).normalize()
-                frame, split_filled = fill_split_gap(frame, payload, symbol, expected, timeout=timeout)
+                frame, split_filled = fill_split_gap(frame, payload, symbol, expected, timeout=timeout, provider_symbol=mapped)
                 required = ["open", "high", "low", "close"]
                 complete = frame.dropna(subset=["date", *required])
                 target = frame.loc[frame["date"].eq(expected)]
