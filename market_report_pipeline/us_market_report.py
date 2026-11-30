@@ -475,7 +475,7 @@ def _chart_phase(frame: pd.DataFrame) -> str:
     breakout = last >= close.shift(1).rolling(55).max().iloc[-1] * 0.995
     if last < ma200 and ma20 < ma50:
         return "하락 추세"
-    if ma20 > ma50 > ma200:
+    if ma20 > ma50 > ma200 and last >= ma50:
         if distance20 > max(0.10, 2.5 * atr_ratio) or rsi >= 75:
             return "과열 상승"
         if breakout and distance20 <= max(0.08, 2 * atr_ratio):
@@ -483,6 +483,10 @@ def _chart_phase(frame: pd.DataFrame) -> str:
         if last < ma20 and last >= ma50:
             return "상승 중 눌림"
         return "추세 진행"
+    # An uptrend (50-day line above the 200-day line) whose price has fallen below the 50-day
+    # line. Without this, aligned averages kept a falling index in "추세 진행" for weeks.
+    if last < ma50 and ma50 >= ma200:
+        return "추세 이탈"
     if last >= ma200 and ma50 >= ma200:
         return "상승 전환"
     if last >= ma200:
@@ -798,6 +802,7 @@ def _phase_risk_note(phase: str) -> str:
         "추세 진행": "20일선 이탈 여부 확인",
         "과열 상승": "추격 위험; 이격 축소 대기",
         "상승 중 눌림": "50일선 지지 확인",
+        "추세 이탈": "50일선 회복 여부 확인",
         "상승 전환": "장기 추세 확인 전 변동 가능",
         "반등 시도": "200일선 재이탈 위험",
         "하락 추세": "추세 회복 전 보수적 해석",
@@ -1339,22 +1344,35 @@ def _parse_rss(content: bytes, feed_name: str, query: str = "") -> list[dict[str
     return rows
 
 
+# Keywords match whole words (an optional plural "s"/"es" is allowed). Substring matching put
+# "Citi warns" under 지정학 ("war") and "Choppiness" under 물가 ("ppi").
+NEWS_TOPIC_RULES = [
+    (("cpi", "inflation", "ppi", "pce", "consumer prices", "producer prices"), "물가·금리", "금융·성장주", "물가 서프라이즈가 금리 경로를 바꾸는지 확인"),
+    (("fomc", "monetary policy", "fed chair", "powell", "rate cut", "rate hike", "interest rate", "fed minutes"), "연준·금리", "기술·금융·부동산", "연준 경로 변화와 2년물 금리 반응 확인"),
+    (("jobs report", "payroll", "nonfarm", "unemployment", "jobless claim", "labor market"), "고용", "경기민감·소비", "고용 강도와 경기·금리 기대의 조합 확인"),
+    (("oil", "crude", "opec", "brent", "wti"), "원유", "에너지·운송·소비", "유가 방향과 에너지 이익·물가 부담을 함께 확인"),
+    (("semiconductor", "chip", "chipmaker", "nvidia", "ai", "artificial intelligence"), "AI·반도체", "정보기술·데이터센터", "실적·수요 근거와 밸류에이션 과열 여부 확인"),
+    (("cybersecurity", "cyberattack", "hack", "hacker", "data breach", "ransomware"), "사이버보안", "정보기술", "수요 증가와 개별 기업의 실적 연결 여부 확인"),
+    (("space", "satellite", "rocket"), "우주·위성", "산업재·통신", "수주·발사 일정과 테마 가격 확산 여부 확인"),
+    (("nuclear", "uranium", "power grid", "electricity demand"), "원전·전력망", "유틸리티·산업재", "전력 수요·정책·원자재 가격의 지속성 확인"),
+    (("war", "missile", "defense", "defence", "geopolitical", "military"), "지정학·방산", "방산·에너지", "사건성 급등과 실제 수주·원가 영향을 구분"),
+    (("earnings", "revenue", "guidance", "profit", "quarterly results"), "기업실적", "해당 기업·동종업계", "실적과 가이던스가 섹터 전반으로 확산되는지 확인"),
+]
+def _word_pattern(keyword: str) -> str:
+    """Whole word or phrase, with an optional plural ending."""
+    return r"\b" + re.escape(keyword) + r"(?:s|es)?\b"
+
+
+_NEWS_TOPIC_PATTERNS = [
+    (re.compile("|".join(_word_pattern(keyword) for keyword in keywords)), topic, affected, interpretation)
+    for keywords, topic, affected, interpretation in NEWS_TOPIC_RULES
+]
+
+
 def _news_topics(title: str) -> tuple[str, str, str]:
     lower = title.lower()
-    mapping = [
-        (("cpi", "inflation", "ppi", "pce", "prices"), "물가·금리", "금융·성장주", "물가 서프라이즈가 금리 경로를 바꾸는지 확인"),
-        (("fomc", "monetary policy", "fed chair", "powell", "rate cut", "interest rate", "fed minutes"), "연준·금리", "기술·금융·부동산", "연준 경로 변화와 2년물 금리 반응 확인"),
-        (("jobs", "payroll", "unemployment", "labor"), "고용", "경기민감·소비", "고용 강도와 경기·금리 기대의 조합 확인"),
-        (("oil", "crude", "opec"), "원유", "에너지·운송·소비", "유가 방향과 에너지 이익·물가 부담을 함께 확인"),
-        (("semiconductor", "chip", "nvidia", "ai "), "AI·반도체", "정보기술·데이터센터", "실적·수요 근거와 밸류에이션 과열 여부 확인"),
-        (("cyber", "hack", "security"), "사이버보안", "정보기술", "수요 증가와 개별 기업의 실적 연결 여부 확인"),
-        (("space", "satellite", "rocket", "launch"), "우주·위성", "산업재·통신", "수주·발사 일정과 테마 가격 확산 여부 확인"),
-        (("nuclear", "uranium", "power grid", "electricity"), "원전·전력망", "유틸리티·산업재", "전력 수요·정책·원자재 가격의 지속성 확인"),
-        (("war", "missile", "defense", "geopolitical"), "지정학·방산", "방산·에너지", "사건성 급등과 실제 수주·원가 영향을 구분"),
-        (("earnings", "revenue", "guidance", "profit"), "기업실적", "해당 기업·동종업계", "실적과 가이던스가 섹터 전반으로 확산되는지 확인"),
-    ]
-    for keywords, topic, affected, interpretation in mapping:
-        if any(keyword in lower for keyword in keywords):
+    for pattern, topic, affected, interpretation in _NEWS_TOPIC_PATTERNS:
+        if pattern.search(lower):
             return topic, affected, interpretation
     return "시장 일반", "미국 주식시장", "지수·금리·시장 폭의 실제 반응과 함께 해석"
 

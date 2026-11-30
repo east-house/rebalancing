@@ -29,6 +29,7 @@ SPECIALIST_NEWS = (
 
 CHART_PHASES = (
     ("하락 추세", "장기 흐름 약세"),
+    ("추세 이탈", "상승 추세에서 50일선 이탈"),
     ("기반 형성", "바닥·방향 탐색"),
     ("반등 시도", "장기 평균 회복 시도"),
     ("상승 전환", "중장기 흐름 개선"),
@@ -263,6 +264,19 @@ def build_news_clusters(
     return pd.DataFrame(rows).sort_values(["_sort", "item_count"]).drop(columns="_sort").reset_index(drop=True)
 
 
+# Driver moves smaller than these are noise; a reaction to them is not read as confirmation.
+MIN_RATE_CHANGE_PP = 0.05  # 10-year yield, percentage points (5bp)
+MIN_OIL_MOVE = 0.01  # WTI one-day return
+
+
+def _driver_confirmation(driver_move: float, threshold: float, observed: float) -> str:
+    if pd.isna(driver_move):
+        return "자료 부족"
+    if abs(driver_move) < threshold:
+        return "변화 미미"
+    return _confirmation(driver_move > 0, observed)
+
+
 def _confirmation(expected_positive: bool, observed: float) -> str:
     if pd.isna(observed):
         return "자료 부족"
@@ -304,18 +318,19 @@ def build_transmission_signals(
                 "change": f"미 10년물 직전 변화 {_num(ten_change)}%p",
                 "expected": "하락 시 성장주·부동산 우호, 상승 시 부담 가능",
                 "observed": f"정보기술·부동산 평균 1일 상대 {_pct(rate_observed)}",
-                "confirmation": _confirmation(ten_change < 0, rate_observed) if pd.notna(ten_change) else "자료 부족",
+                # Falling yields are expected to help growth and real estate, hence the sign flip.
+                "confirmation": _driver_confirmation(-ten_change, MIN_RATE_CHANGE_PP, rate_observed) if pd.notna(ten_change) else "자료 부족",
             },
             {
                 "driver": "유가",
                 "change": f"WTI 1일 {_pct(oil_move)}",
                 "expected": "상승 시 에너지 우호, 운송·소비 비용 부담 가능",
                 "observed": f"에너지 섹터 1일 상대 {_pct(energy_move)}",
-                "confirmation": _confirmation(oil_move > 0, energy_move) if pd.notna(oil_move) else "자료 부족",
+                "confirmation": _driver_confirmation(oil_move, MIN_OIL_MOVE, energy_move),
             },
             {
                 "driver": "위험선호 확산",
-                "change": f"시장 불안지수(VIX) {_num(market_state['vix'])}, 중기 상승 참여도 {_pct(breadth, signed=False)}",
+                "change": f"시장 불안지수(VIX) {_num(market_state['vix'])}, 50일선 위 종목 비율 {_pct(breadth, signed=False)}",
                 "expected": "상승에 참여하는 종목이 늘면 소형주·경기민감주도 동참",
                 "observed": f"Russell 2000의 S&P 500 대비 1일 {_pct(small_gap)}",
                 "confirmation": "일치" if breadth >= 0.55 and small_gap > 0 else ("부분 확인" if breadth >= 0.55 or small_gap > 0 else "확산 없음"),

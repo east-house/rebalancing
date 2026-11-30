@@ -220,8 +220,8 @@ def test_rendered_html_is_parseable_and_escapes_dynamic_text() -> None:
     assert "가장 강한 테마 · 독립 순위" in rendered
     assert "최근 50거래일 평균가격보다 높은 종목" in rendered
     assert "50일선 상회" not in rendered
-    assert "대장주 위치 지도 · 전체 8단계" in rendered
-    assert "6/8단계 · 추세 진행" in rendered
+    assert "대장주 위치 지도 · 전체 9단계" in rendered
+    assert "7/9단계 · 추세 진행" in rendered
     assert "섹터 1위 대장" in rendered
     assert "테마 1위 대장" in rendered
     assert 'src="market_dashboard.png"' in rendered

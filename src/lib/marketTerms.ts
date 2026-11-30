@@ -37,6 +37,8 @@ const REACTION_TERMS: Record<string, string> = {
   "반대 반응": "예상과 반대",
   "부분 확인": "일부 반응",
   "확산 없음": "확산 안 됨",
+  "가격 반응 미약": "반응 미미",
+  "변화 미미": "변수 변화 미미",
 };
 
 export const phaseTerm = (value: string): string => PHASE_TERMS[value] ?? value;

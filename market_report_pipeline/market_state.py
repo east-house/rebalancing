@@ -36,7 +36,8 @@ STATE_NOTES = {
     "상승 추세": "지수가 고점 근처에서 50일선과 200일선 위에 있습니다. 상승 참여 종목은 보통 수준입니다.",
     "상승 중 눌림": "200일선 위의 상승 구조는 유지되지만 지수가 50일선 아래로 내려와 단기 조정 중입니다.",
     "조정": "지수가 50일선 아래에서 고점 대비 의미 있게 내려와 있어 조정 국면입니다.",
-    "하락 추세": "지수가 50일선과 200일선 아래에 있거나 고점 대비 10% 이상 내려와 하락 추세입니다.",
+    # The note says which of the two downtrend conditions holds (see _downtrend_note).
+    "하락 추세": "S&P 500이 하락 추세입니다.",
     "반등 시도": "지수가 50일선은 회복했지만 아직 200일선 아래에 있어 반등을 확인하는 단계입니다.",
     "회복 시도": "지수가 50일선과 200일선을 회복했지만 아직 고점 대비 5% 이상 낮아 회복을 확인하는 단계입니다.",
 }
@@ -100,8 +101,18 @@ def _pct(number: float) -> str:
     return f"{number * 100:+.1f}%".replace("-", "−")
 
 
+def _downtrend_note(features: MarketFeatures) -> str:
+    below = _value(features.sp500_ma50_gap) < 0 and _value(features.sp500_ma200_gap) < 0
+    deep = _value(features.sp500_drawdown_52w) <= DOWNTREND_DRAWDOWN
+    if below and deep:
+        return "S&P 500이 50일선과 200일선 아래에 있고 고점 대비 10% 이상 내려와 하락 추세입니다."
+    if deep:
+        return "S&P 500이 고점 대비 10% 이상 내려와 하락 추세입니다."
+    return "S&P 500이 50일선과 200일선 아래로 내려와 하락 추세입니다."
+
+
 def interpretation(state: str, features: MarketFeatures) -> str:
-    parts = [STATE_NOTES[state]]
+    parts = [_downtrend_note(features) if state == "하락 추세" else STATE_NOTES[state]]
     position = (features.sp500_drawdown_52w, features.sp500_ma50_gap, features.sp500_ma200_gap)
     if all(math.isfinite(_value(value, math.nan)) for value in position):
         drawdown, gap50, gap200 = (float(value) for value in position)
