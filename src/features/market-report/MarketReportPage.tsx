@@ -30,6 +30,8 @@ import {
 import { Link } from "../../app/navigation";
 import AppShell from "../../components/AppShell";
 import { NO_LEADER_TERM } from "../../lib/marketTerms";
+import ReportOutlook from "./ReportOutlook";
+import { leadersByRank } from "./outlookRules";
 import MarketSidebar from "./MarketSidebar";
 import "./marketReportPage.css";
 import { standardTicker } from "../../lib/ticker";
@@ -44,6 +46,7 @@ interface MarketReportPageProps {
 
 const CHART_PHASES = [
   { name: "하락 추세", description: "장기선 아래·단기선 약세" },
+  { name: "추세 이탈", description: "상승 구조에서 50일선 아래로 이탈" },
   { name: "바닥 다지기", description: "장기선 아래에서 방향 탐색" },
   { name: "기술적 반등", description: "200일선 위로 복귀 시도" },
   { name: "추세 전환", description: "중·장기선이 회복되는 구간" },
@@ -279,6 +282,7 @@ export default function MarketReportPage({
   const breadthVerified = breadthAudit?.passed === true;
 
   const contents = report ? [
+    { href: "#outlook", label: "오늘의 판단" },
     { href: "#summary", label: "시황 요약" },
     { href: "#kpis", label: "핵심 지표" },
     ...(report.macroAxes?.length ? [{ href: "#macro-axes", label: "매크로 환경" }] : []),
@@ -323,13 +327,15 @@ export default function MarketReportPage({
                 </dl>
               </section>
 
+              <ReportOutlook report={report} />
+
               <section className="report-conclusion" id="summary">
                 <div className="report-conclusion__copy">
                   <div className="report-section-label"><Sparkles size={16} /><span>요약</span></div>
                   <h2>시황 요약</h2>
                   <p className="report-conclusion__lead">시장 국면, 시장 폭, 상대강도 상위·하위 섹터와 테마를 정리했습니다.</p>
                   <ul>
-                    <li><CircleCheck size={16} /><span>전체 시장은 <strong>{text(state, "state")}</strong>, 위험 수준은 <strong>{text(state, "risk_level")}</strong>입니다. {text(state, "interpretation")}</span></li>
+                    <li><CircleCheck size={16} /><span>시장 국면은 <strong>{text(state, "state")}</strong>, 위험 수준은 <strong>{text(state, "risk_level")}</strong>입니다.</span></li>
                     <li><CircleCheck size={16} /><span>상승 종목 {plainPct(number(state, "breadth_positive_1d"))}, 50일선 상회 {plainPct(number(state, "breadth_above_ma50"))}, 200일선 상회 {plainPct(number(state, "breadth_above_ma200"))}입니다.</span></li>
                     <li><CircleCheck size={16} /><span>상대강도 1위 섹터는 <strong>{text(topSector, "sector_display", text(topSector, "sector"))}</strong>, 20일 상대수익률 {pct(number(topSector, "relative_20d"))}, {leaderSentence(text(topSector, "leader"))}</span></li>
                     <li><CircleCheck size={16} /><span>상대강도 1위 테마는 <strong>{text(topTheme, "theme")}</strong>, 20일 상대수익률 {pct(number(topTheme, "relative_20d"))}, {leaderSentence(text(topTheme, "leader"))}</span></li>
@@ -516,7 +522,7 @@ export default function MarketReportPage({
 
               <section className="report-section" id="leaders">
                 <div className="report-section__head"><div><span>대장주</span><h2>섹터·테마별 대장주</h2><p className="report-section-help">20일·60일 수익률이 모두 +이고 추세 국면도 상승권이면 주도력이 유지되는 것으로 봅니다. 리스크 요인은 매수 전 확인할 조건입니다.</p></div><TrendingUp size={19} /></div>
-                <div className="report-table-wrap"><table><thead><tr><th>구분</th><th>섹터·테마</th><th>회사명(티커)</th><th>20일</th><th>60일</th><th>추세 국면</th><th>리스크 요인</th></tr></thead><tbody>{report.leaders.map((row) => <tr key={`${text(row, "scope")}-${text(row, "group")}`}><td>{text(row, "scope") === "sector" ? "섹터" : "테마"}</td><td>{text(row, "group_display", text(row, "group"))}</td><td><strong>{text(row, "company_ticker")}</strong></td><td>{pct(number(row, "return_20d"))}</td><td>{pct(number(row, "return_60d"))}</td><td><span className={`phase-pill ${phaseClass(text(row, "chart_phase"))}`}>{text(row, "chart_phase")}</span></td><td>{text(row, "risk_note")}</td></tr>)}</tbody></table></div>
+                <div className="report-table-wrap"><table><thead><tr><th>구분</th><th>섹터·테마</th><th>회사명(티커)</th><th>20일</th><th>60일</th><th>추세 국면</th><th>리스크 요인</th></tr></thead><tbody>{leadersByRank(report).map((row) => <tr key={`${text(row, "scope")}-${text(row, "group")}`}><td>{text(row, "scope") === "sector" ? "섹터" : "테마"}</td><td>{text(row, "group_display", text(row, "group"))}</td><td><strong>{text(row, "company_ticker")}</strong></td><td>{pct(number(row, "return_20d"))}</td><td>{pct(number(row, "return_60d"))}</td><td><span className={`phase-pill ${phaseClass(text(row, "chart_phase"))}`}>{text(row, "chart_phase")}</span></td><td>{text(row, "risk_note")}</td></tr>)}</tbody></table></div>
               </section>
 
               <section className="report-section" id="macro">

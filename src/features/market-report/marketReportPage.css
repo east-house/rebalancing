@@ -81,6 +81,40 @@
 .report-date-card dt { color: var(--muted); font-size: 12px; }
 .report-date-card dd { margin: 8px 0 0; font-size: 14px; font-weight: 720; }
 
+/* 오늘의 판단: the report's conclusion and how to use it, before the reference sections. */
+.report-outlook {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: clamp(20px, 3vw, 32px);
+  background: #fff;
+  border: 1px solid rgb(23 105 106 / 28%);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: var(--shadow-card);
+}
+.report-outlook h2 { margin: 0; font-size: clamp(20px, 2.2vw, 24px); letter-spacing: -.045em; }
+.report-outlook h3 { display: flex; gap: 8px; align-items: baseline; margin: 8px 0 6px; font-size: 14px; }
+.report-outlook h3 span { color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.report-outlook p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
+.report-outlook p strong { color: var(--text); }
+.report-outlook__posture { font-size: 14px !important; }
+.report-outlook__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; }
+.report-outlook__evidence { display: grid; gap: 6px; margin: 0 0 4px; }
+.report-outlook__evidence div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; font-size: 13px; }
+.report-outlook__evidence dt { color: var(--text-secondary); font-weight: 600; }
+.report-outlook__evidence dd { margin: 0; color: var(--text); }
+.report-outlook__signals { display: grid; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.report-outlook__signals li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
+.report-outlook__signals svg { color: var(--text-secondary); }
+.report-outlook__signals svg.is-met { color: var(--tm-success); }
+.report-outlook__signals b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 720px) {
+  .report-outlook__grid { grid-template-columns: minmax(0, 1fr); }
+  .report-outlook__signals li { grid-template-columns: 18px minmax(0, 1fr); }
+  .report-outlook__signals b { grid-column: 2; text-align: left; }
+}
+
 .report-conclusion {
   display: grid;
   margin-bottom: 20px;
