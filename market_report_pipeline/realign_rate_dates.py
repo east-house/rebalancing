@@ -61,6 +61,10 @@ def _jsonable(row: dict[str, Any]) -> dict[str, Any]:
 
 def _yield_updates(bundle: dict[str, Any], treasury: pd.DataFrame) -> dict[str, dict[str, Any]]:
     current = {row.get("series"): row for row in bundle.get("macro", [])}
+    # Reports whose yields were already from their market date are left exactly as published, so
+    # this only fixes the date mismatch and never re-judges them under later rules.
+    if all(_date(current.get(series, {}).get("observation_date")) == bundle["marketDate"] for series in RATE_SERIES):
+        return {}
     updates: dict[str, dict[str, Any]] = {}
     for series in RATE_SERIES:
         point = _treasury_point(treasury, series, bundle["marketDate"])

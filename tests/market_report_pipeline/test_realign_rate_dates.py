@@ -93,6 +93,12 @@ def test_treasury_never_moves_a_stored_yield_backwards() -> None:
     assert realign.realign_bundle(BUNDLE, TREASURY.iloc[:1]) is BUNDLE
 
 
+def test_reports_already_on_their_market_date_stay_as_published() -> None:
+    bundle = {**BUNDLE, "marketDate": "2026-11-25", "transmissions": [{"driver": "장기금리", "confirmation": "일치"}]}
+
+    assert realign.realign_bundle(bundle, TREASURY) is bundle
+
+
 class FakeStore:
     def __init__(self, objects: dict) -> None:
         self.objects, self.staged, self.commits = objects, {}, 0
