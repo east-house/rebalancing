@@ -56,8 +56,20 @@ export interface NewsDigest {
   items: NewsItem[];
 }
 
+/**
+ * A news group is a theme when its topic has a theme in the report (same name as the theme
+ * ranking), otherwise a market issue (rates, jobs, oil, earnings...) that no theme measures.
+ */
+export type NewsGroupKind = "theme" | "issue";
+export const NEWS_GROUP_TITLES: Record<NewsGroupKind, string> = { theme: "테마", issue: "시장 이슈" };
+
+/** The pipeline's news topic shown under its report theme name ("AI·반도체" → "AI 반도체"). */
+export const topicLabel = (topic: string): string => TOPIC_THEME[topic] ?? topic;
+
 export interface NewsTopic {
+  /** Display name: the theme name for theme groups, the topic otherwise. */
   topic: string;
+  kind: NewsGroupKind;
   slug: string;
   theme?: string;
   items: NewsItem[];
@@ -119,13 +131,15 @@ export function buildNewsDigest(reports: MarketReportBundle[], builtAt: string, 
 
 const emptyCounts = (): Record<Confirmation, number> => ({ "주가 반영": 0, "일부 반영": 0, "미반영": 0, "지수 반응": 0, "확인 불가": 0 });
 
-/** Topics with the most news first; items keep the digest order (newest report first). */
+/** Groups with the most news first; items keep the digest order (newest report first). */
 export function groupByTopic(items: NewsItem[]): NewsTopic[] {
   const topics = new Map<string, NewsTopic>();
   for (const item of items) {
     let topic = topics.get(item.topic);
     if (!topic) {
-      topic = { topic: item.topic, slug: slugify(item.topic), theme: TOPIC_THEME[item.topic], items: [], counts: emptyCounts() };
+      const theme = TOPIC_THEME[item.topic];
+      const label = topicLabel(item.topic);
+      topic = { topic: label, kind: theme ? "theme" : "issue", slug: slugify(label), theme, items: [], counts: emptyCounts() };
       topics.set(item.topic, topic);
     }
     topic.items.push(item);

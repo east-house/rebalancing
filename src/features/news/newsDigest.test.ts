@@ -48,8 +48,11 @@ describe("news digest", () => {
       report("2026-11-19", "2026-11-18", [cluster("AI·반도체", "C", "확인: z")]),
     ], "2026-11-30T00:00:00.000Z");
     const [first, second] = groupByTopic(digest.items);
-    expect(first.topic).toBe("AI·반도체");
+    expect(first.topic).toBe("AI 반도체"); // shown under the report's theme name
+    expect(first.kind).toBe("theme");
     expect(first.theme).toBe("AI 반도체");
+    expect(second.topic).toBe("원유");
+    expect(second.kind).toBe("issue");
     expect(first.items.map((i) => i.headline)).toEqual(["A", "C"]);
     expect(first.counts).toMatchObject({ "주가 반영": 1, "미반영": 1 });
     expect(second.theme).toBeUndefined();

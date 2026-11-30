@@ -2,7 +2,7 @@ import { ExternalLink } from "lucide-react";
 
 import { Link } from "../../app/navigation";
 import { cn } from "../../lib/utils";
-import { CONFIRMATION_HELP, dotDate, type Confirmation, type NewsItem } from "./newsDigest";
+import { CONFIRMATION_HELP, dotDate, topicLabel, type Confirmation, type NewsItem } from "./newsDigest";
 
 const TONE: Record<Confirmation, string> = {
   "주가 반영": "bg-success-soft text-success",
@@ -22,7 +22,7 @@ export function NewsRow({ item, showTopic = false }: { item: NewsItem; showTopic
     <li className="flex flex-col gap-1.5 border-t py-3 first:border-t-0 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <Link href={`/market/${item.date}`} className="font-semibold text-subtle-foreground no-underline hover:text-primary">{dotDate(item.date)} 리포트</Link>
-        {showTopic && <span className="rounded bg-primary-soft px-1.5 py-0.5 font-semibold text-primary">{item.topic}</span>}
+        {showTopic && <span className="rounded bg-primary-soft px-1.5 py-0.5 font-semibold text-primary">{topicLabel(item.topic)}</span>}
         <span className="min-w-0 truncate">{item.sources}{item.itemCount > 1 ? ` · 기사 ${item.itemCount}건` : ""}</span>
       </div>
       {item.url

@@ -364,12 +364,12 @@ export default function MarketReportPage({
                         <small>직전 발표 대비</small>
                       </article>
                       <article>
-                        <span>1위 섹터 RS 점수</span>
+                        <span>1위 섹터 RS 점수 · {report.sectors.length}개 섹터 중</span>
                         <DirectionalChange value={number(topSector, "score_change_1d")} unit="점" digits={1} />
                         <small>{text(topSector, "sector_display", text(topSector, "sector"))} · {rankMovement(number(topSector, "rank_change_1d"))}</small>
                       </article>
                       <article>
-                        <span>1위 테마 RS 점수</span>
+                        <span>1위 테마 RS 점수 · {report.themes.length}개 테마 중</span>
                         <DirectionalChange value={number(topTheme, "score_change_1d")} unit="점" digits={1} />
                         <small>{text(topTheme, "theme")} · {rankMovement(number(topTheme, "rank_change_1d"))}</small>
                       </article>
@@ -511,11 +511,11 @@ export default function MarketReportPage({
 
               <div className="report-two-column">
                 <section className="report-section" id="sectors">
-                  <div className="report-section__head"><div><span>섹터</span><h2>섹터 상대강도 순위</h2><p className="report-section-help">상대강도(RS) 점수는 S&amp;P 500 대비 5·20·60일 수익률과 50일선 위 종목 비율을 0~100 백분위로 합산한 값입니다. 상위 섹터의 대장주까지 오르면 상승이 넓게 확산된 것으로 봅니다.</p></div><TrendingUp size={19} /></div>
+                  <div className="report-section__head"><div><span>섹터</span><h2>섹터 상대강도 순위</h2><p className="report-section-help">상대강도(RS) 점수는 섹터에 속한 S&amp;P 500 종목들의 평균 수익률을 S&amp;P 500과 5·20·60일 기간으로 비교하고, 50일선 위 종목 비율을 더해 11개 섹터끼리 0~100 백분위로 매긴 값입니다. 상위 섹터의 대장주까지 오르면 상승이 넓게 확산된 것으로 봅니다.</p></div><TrendingUp size={19} /></div>
                   <div className="report-rank-list">{report.sectors.map((row) => <article key={text(row, "sector")}><b>{fixed(number(row, "rank"), 0)}</b><div><strong>{text(row, "sector_display", text(row, "sector"))}</strong><span>{text(row, "leader")}</span></div><div className="rank-metric"><strong>{fixed(number(row, "sector_score"), 1)}</strong><span>20일 상대 {pct(number(row, "relative_20d"))}</span></div></article>)}</div>
                 </section>
                 <section className="report-section" id="themes">
-                  <div className="report-section__head"><div><span>테마</span><h2>테마 상대강도 순위</h2><p className="report-section-help">테마 ETF 기준 상대강도(RS) 점수입니다. 상위 테마의 대장주까지 강하면 단기 주도 테마로 봅니다.</p></div><TrendingUp size={19} /></div>
+                  <div className="report-section__head"><div><span>테마</span><h2>테마 상대강도 순위</h2><p className="report-section-help">상대강도(RS) 점수는 테마 ETF의 수익률을 S&amp;P 500과 5·20·60일 기간으로 비교하고, 테마 대표 종목(5~8개) 중 50일선 위 종목 비율을 더해 8개 테마끼리 0~100 백분위로 매긴 값입니다. 섹터 점수와 집단이 달라 서로 비교하지 않습니다. 상위 테마의 대장주까지 강하면 단기 주도 테마로 봅니다.</p></div><TrendingUp size={19} /></div>
                   <div className="report-rank-list">{report.themes.map((row) => <article key={text(row, "theme")}><b>{fixed(number(row, "rank"), 0)}</b><div><strong>{text(row, "theme")} <small>{text(row, "proxy")}</small></strong><span>{text(row, "leader")}</span></div><div className="rank-metric"><strong>{fixed(number(row, "theme_score"), 1)}</strong><span>20일 상대 {pct(number(row, "relative_20d"))}</span></div></article>)}</div>
                 </section>
               </div>

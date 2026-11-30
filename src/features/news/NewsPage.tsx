@@ -6,7 +6,7 @@ import AdSlot from "../../components/AdSlot";
 import AppShell from "../../components/AppShell";
 import { Alert } from "../../components/ui/feedback";
 import SectionSidebar from "../../components/SectionSidebar";
-import { CONFIRMATION_HELP, CONFIRMATIONS, dotDate, groupByTopic, type Confirmation, type NewsTopic } from "./newsDigest";
+import { CONFIRMATION_HELP, CONFIRMATIONS, dotDate, groupByTopic, NEWS_GROUP_TITLES, type Confirmation, type NewsGroupKind, type NewsTopic } from "./newsDigest";
 import { ConfirmationBadge, NewsRow } from "./NewsRow";
 import { useNewsDigest } from "./useNewsDigest";
 
@@ -41,7 +41,7 @@ function TopicSection({ topic }: { topic: NewsTopic }) {
   return (
     <section id={`topic-${topic.slug}`} aria-labelledby={`topic-${topic.slug}-title`} className="flex flex-col gap-3 rounded-[10px] border bg-card p-4 md:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={`topic-${topic.slug}-title`} className="m-0 text-base font-bold">{topic.topic} <span className="text-sm font-normal text-muted-foreground">{topic.items.length}건</span></h2>
+        <h3 id={`topic-${topic.slug}-title`} className="m-0 text-base font-bold">{topic.topic} <span className="text-sm font-normal text-muted-foreground">{topic.items.length}건</span></h3>
         {topic.theme && <Link href={`/themes/${encodeURIComponent(slugify(topic.theme))}`} className="text-xs font-semibold">{topic.theme} 테마 흐름 보기 →</Link>}
       </div>
       <ConfirmationBar topic={topic} />
@@ -54,15 +54,25 @@ function TopicSection({ topic }: { topic: NewsTopic }) {
   );
 }
 
-/** News tab: the latest reports' news by topic, each with the price check made that day. */
+const GROUP_HELP: Record<NewsGroupKind, string> = {
+  theme: "리포트의 테마 상대강도 순위와 같은 묶음입니다. 테마 ETF가 그날 실제로 움직였는지 함께 확인합니다.",
+  issue: "금리·물가·고용·유가·실적처럼 특정 테마가 아니라 시장 전체에 영향을 주는 뉴스입니다. S&P 500·나스닥100의 반응으로 확인합니다.",
+};
+const GROUP_ORDER: NewsGroupKind[] = ["theme", "issue"];
+
+/** News tab: the latest reports' news by theme and market issue, each with the price check made that day. */
 export default function NewsPage() {
   const { digest, error } = useNewsDigest();
   const topics = digest ? groupByTopic(digest.items) : [];
+  const groups = GROUP_ORDER
+    .map((kind) => ({ kind, topics: topics.filter((topic) => topic.kind === kind) }))
+    .filter((group) => group.topics.length);
   const first = digest?.reports.at(-1)?.displayDate;
   const last = digest?.reports[0]?.displayDate;
-  const sidebar = <SectionSidebar label="뉴스" groups={[
-    { title: "주제", items: topics.map((topic) => ({ href: `#topic-${topic.slug}`, label: topic.topic })) },
-  ]} />;
+  const sidebar = <SectionSidebar label="뉴스" groups={groups.map((group) => ({
+    title: NEWS_GROUP_TITLES[group.kind],
+    items: group.topics.map((topic) => ({ href: `#topic-${topic.slug}`, label: topic.topic })),
+  }))} />;
   return (
     <AppShell current="news" footerNote="미국 시장 뉴스" sidebar={sidebar}>
       {/* The tab already names the page; the heading stays for screen readers and search. */}
@@ -81,10 +91,16 @@ export default function NewsPage() {
             ))}
           </dl>
         </div>
-        {topics.map((topic, index) => <div key={topic.topic} className="contents">
-          <TopicSection topic={topic} />
-          {index === 1 && <AdSlot />}
-        </div>)}
+        {groups.map((group, groupIndex) => (
+          <section key={group.kind} aria-labelledby={`news-group-${group.kind}`} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <h2 id={`news-group-${group.kind}`} className="m-0 text-lg font-bold">{NEWS_GROUP_TITLES[group.kind]}</h2>
+              <p className="m-0 text-xs text-muted-foreground">{GROUP_HELP[group.kind]}</p>
+            </div>
+            {group.topics.map((topic) => <TopicSection key={topic.slug} topic={topic} />)}
+            {groupIndex === 0 && <AdSlot />}
+          </section>
+        ))}
         <p className="m-0 text-sm text-muted-foreground">주가 반영 여부는 방향을 맞히는 신호가 아니라 뉴스가 실제 매매로 이어졌는지 보는 참고 자료입니다. 읽는 법은 <Link href="/guide/read-market-report">시장 리포트 읽는 법</Link>에서 설명합니다.</p>
       </>}
     </AppShell>

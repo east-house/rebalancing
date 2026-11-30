@@ -49,7 +49,7 @@ export default function ReportOutlook({ report }: { report: MarketReportBundle }
         </div>
       </div>
 
-      <h3>관찰 후보 · 상대강도 상위 3개 섹터·테마의 대장주</h3>
+      <h3>관찰 후보 · 상대강도 상위 3개 섹터와 상위 3개 테마의 대장주</h3>
       {watch.length ? (
         <div className="report-table-wrap"><table>
           <thead><tr><th>섹터·테마</th><th>대장주</th><th>추세 국면</th><th>20일선 이격도</th><th>점검 기준</th></tr></thead>
@@ -57,8 +57,8 @@ export default function ReportOutlook({ report }: { report: MarketReportBundle }
             <tr key={row.key}><td>{row.group}</td><td><strong>{row.leader}</strong></td><td>{row.phase}</td><td>{gapText(row.ma20Gap)}</td><td>{row.riskNote}</td></tr>
           ))}</tbody>
         </table></div>
-      ) : <p>상대강도 상위 섹터·테마에서 대장주 조건(20일 수익률 플러스, 하락 추세 아님)을 충족한 종목이 없습니다.</p>}
-      <p className="report-section-help">20일선 이격도가 크면 단기 과열, 마이너스로 돌아서면 단기 추세 이탈로 봅니다. 이 표는 관찰 목록이며 매수·매도 추천이 아닙니다.</p>
+      ) : <p>상위 3개 섹터와 상위 3개 테마에서 대장주 조건(20일 수익률 플러스, 하락 추세 아님)을 충족한 종목이 없습니다.</p>}
+      <p className="report-section-help">섹터 순위는 11개 섹터끼리, 테마 순위는 8개 테마끼리 매긴 것이라 &lsquo;섹터 1위&rsquo;와 &lsquo;테마 1위&rsquo;는 서로 비교하는 순위가 아닙니다. 20일선 이격도가 크면 단기 과열, 마이너스로 돌아서면 단기 추세 이탈로 봅니다. 이 표는 관찰 목록이며 매수·매도 추천이 아닙니다.</p>
     </section>
   );
 }
