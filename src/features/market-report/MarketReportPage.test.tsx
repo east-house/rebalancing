@@ -130,33 +130,33 @@ describe("시장 리포트 화면", () => {
     loadMarketReport.mockResolvedValue(reportJson);
   });
 
-  it("오늘의 결론과 시장 구조 대시보드를 함께 표시한다", async () => {
+  it("시황 요약과 시장 차트를 함께 표시한다", async () => {
     render(<MarketReportPage onOpenReport={vi.fn()} onOpenPortfolioReport={vi.fn()} now={new Date("2026-08-17T01:00:00Z")} />);
 
-    expect(await screen.findByRole("heading", { name: "오늘의 결론" })).toBeTruthy();
-    expect(screen.getByText("직전 거래일·발표와 비교")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "시황 요약" })).toBeTruthy();
+    expect(screen.getByText("전일·직전 발표 대비")).toBeTruthy();
     expect(screen.getAllByLabelText(/^하락 /).length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { name: "전체 시장과 위험자산" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "주요 지수·자산" })).toBeTruthy();
     expect(screen.getByText("지표 읽기")).toBeTruthy();
-    expect(screen.getAllByText("과열 상승").length).toBeGreaterThan(0);
-    expect(screen.getByAltText(/미국 시장 구조 대시보드/)).toBeTruthy();
-    expect(screen.getByText(/기준일 종가가 최근 50거래일 평균보다 높은 종목 비율/)).toBeTruthy();
+    expect(screen.getAllByText("과열").length).toBeGreaterThan(0);
+    expect(screen.getByAltText(/미국 시장 차트/)).toBeTruthy();
+    expect(screen.getByText(/종가가 50일 이동평균선 위에 있는 종목 비율/)).toBeTruthy();
     expect(screen.getByText(/현재 계산 2026.06.04~2026.08.14 · 502\/503종목 · 원자료 검증 통과/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "시장 구조 대시보드 확대해서 보기" }));
-    expect(screen.getByRole("dialog", { name: "시장 구조 대시보드 확대 보기" })).toBeTruthy();
-    const expandedImage = screen.getByAltText(/시장 구조 대시보드 확대 이미지/);
+    fireEvent.click(screen.getByRole("button", { name: "시장 차트 확대해서 보기" }));
+    expect(screen.getByRole("dialog", { name: "시장 차트 확대 보기" })).toBeTruthy();
+    const expandedImage = screen.getByAltText(/시장 차트 확대 이미지/);
     fireEvent.error(expandedImage);
     expect(expandedImage.getAttribute("src")).toBe("/data/market-reports/2026-08-17.png");
-    expect(screen.getByRole("heading", { name: "성장·물가·금리·위험선호" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "거시 변화의 가격 반영" })).toBeTruthy();
-    expect(screen.getByText("가격 반응 미약")).toBeTruthy();
-    expect(screen.getByText("일반적 예상")).toBeTruthy();
-    expect(screen.getByText("실제 가격")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "경기·물가·금리·투자심리" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "매크로 변수와 시장 반응" })).toBeTruthy();
+    expect(screen.getByText("반응 미미")).toBeTruthy();
+    expect(screen.getByText("통상적 반응")).toBeTruthy();
+    expect(screen.getByText("실제 반응")).toBeTruthy();
     expect(screen.queryByText("화면 기준일")).toBeNull();
     expect(screen.queryByText("미국 거래일")).toBeNull();
     const menu = screen.getByRole("navigation", { name: "주요 메뉴" });
     expect(within(menu).getByRole("link", { name: "시장" }).getAttribute("aria-current")).toBe("page");
-    expect(within(menu).getAllByRole("link").map((link) => link.textContent)).toEqual(["홈", "시장", "종목·ETF", "투자 도구", "투자 가이드"]);
+    expect(within(menu).getAllByRole("link").map((link) => link.textContent)).toEqual(["홈", "시장", "뉴스", "종목·ETF", "투자 도구", "투자 가이드"]);
     expect(screen.queryByRole("button", { name: "포트폴리오 관리" })).toBeNull();
     expect(screen.queryByRole("button", { name: "ETF비교" })).toBeNull();
     expect(screen.queryByRole("button", { name: "매매테스트 보고서" })).toBeNull();

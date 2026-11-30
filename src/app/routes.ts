@@ -13,6 +13,7 @@ export type CalculatorKind = "dca" | "dividend" | "fx-return";
 export type Route =
   | { page: "home" }
   | { page: "market"; date?: string }
+  | { page: "news" }
   | { page: "calendar" }
   | { page: "stocks" }
   | { page: "stock"; ticker: string }
@@ -28,7 +29,7 @@ export type Route =
   | { page: "guide"; slug: string }
   | { page: "info"; kind: SiteInfoKind };
 
-export type Section = "home" | "market" | "stocks" | "tools" | "guide";
+export type Section = "home" | "market" | "news" | "stocks" | "tools" | "guide";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const CALCULATORS: readonly CalculatorKind[] = ["dca", "dividend", "fx-return"];
@@ -45,6 +46,7 @@ export function parseRoute(pathname: string): Route {
   if (!first) return { page: "home" };
   if (parts.length === 1) {
     if (first === "market" || first === "report") return { page: "market" };
+    if (first === "news") return { page: "news" };
     if (first === "calendar") return { page: "calendar" };
     if (first === "stocks") return { page: "stocks" };
     if (first === "watchlist") return { page: "watchlist" };
@@ -56,6 +58,7 @@ export function parseRoute(pathname: string): Route {
   }
   if (parts.length === 2) {
     if (first === "market" && DATE.test(second)) return { page: "market", date: second };
+    if (first === "market" && second === "news") return { page: "news" }; // early link, now /news
     if (first === "stocks" && /^[A-Za-z0-9.^=-]{1,12}$/.test(second)) return { page: "stock", ticker: standardTicker(second) };
     if (first === "sectors") return { page: "sector", slug: second };
     if (first === "themes") return { page: "theme", slug: second };
@@ -73,6 +76,7 @@ export function pathOf(route: Route): string {
   switch (route.page) {
     case "home": return "/";
     case "market": return route.date ? `/market/${route.date}` : "/market";
+    case "news": return "/news";
     case "calendar": return "/calendar";
     case "stocks": return "/stocks";
     case "stock": return `/stocks/${encodeURIComponent(route.ticker)}`;
@@ -94,6 +98,7 @@ export function sectionOf(route: Route): Section | undefined {
   switch (route.page) {
     case "home": return "home";
     case "market": case "calendar": return "market";
+    case "news": return "news";
     case "stocks": case "stock": case "sector": case "theme": case "watchlist": return "stocks";
     case "tools": case "vr": case "portfolio": case "calculator": return "tools";
     case "guides": case "glossary": case "guide": return "guide";
@@ -118,7 +123,8 @@ const BRAND = "TM Reports";
 
 const STATIC_META: Partial<Record<Route["page"], PageMeta>> = {
   home: { title: `${BRAND} — 미국 주식 시장 정보와 투자 도구`, description: "매일 정리하는 미국 시장 리포트, 섹터·테마·종목 흐름, 적립식·배당·환율 계산기와 투자 가이드를 한곳에서 확인합니다." },
-  market: { title: `미국 시장 데일리 리포트 — ${BRAND}`, description: "미국 시장의 흐름, 위험자산, 섹터·테마 리더십과 경제 일정을 날짜별로 정리한 리포트입니다." },
+  market: { title: `미국 시장 데일리 리포트 — ${BRAND}`, description: "미국 시장의 흐름, 위험자산, 주도 섹터·테마와 경제 일정을 날짜별로 정리한 리포트입니다." },
+  news: { title: `미국 시장 뉴스와 가격 반응 — ${BRAND}`, description: "최근 미국 시장의 주요 뉴스를 주제별로 모아, 뉴스가 나온 날 관련 테마와 지수가 실제로 움직였는지 함께 보여줍니다." },
   calendar: { title: `미국 경제 발표 일정 — ${BRAND}`, description: "최신 시장 리포트에 수집된 미국 공식 경제 발표 일정과 해석 기준을 정리합니다." },
   stocks: { title: `섹터·테마·종목 흐름 — ${BRAND}`, description: "최근 시장 리포트에서 선정된 섹터·테마 순위와 대장주의 흐름을 종목별로 모아 봅니다." },
   watchlist: { title: `관심 종목 — ${BRAND}`, description: "이 브라우저에 저장한 관심 종목의 최근 리포트 기록을 모아 봅니다.", noindex: true },
@@ -148,7 +154,7 @@ export function routeMeta(route: Route, detail: { name?: string; date?: string; 
   switch (route.page) {
     case "market":
       return route.date
-        ? { title: `${route.date} 미국 시장 리포트 — ${BRAND}`, description: detail.description ?? `${route.date} 한국 보고일 기준 미국 시장 흐름, 섹터·테마 리더십, 위험자산과 경제 일정을 정리했습니다.` }
+        ? { title: `${route.date} 미국 시장 리포트 — ${BRAND}`, description: detail.description ?? `${route.date} 한국 보고일 기준 미국 시장 흐름, 주도 섹터·테마, 위험자산과 경제 일정을 정리했습니다.` }
         : STATIC_META.market!;
     case "stock": {
       const name = detail.name ? `${detail.name} (${route.ticker})` : route.ticker;

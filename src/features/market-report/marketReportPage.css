@@ -26,34 +26,6 @@
 
 .report-status { justify-self: end; }
 
-.market-report-layout {
-  display: grid;
-  width: 100%;
-  margin: 0 auto;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 24px;
-}
-
-.report-sidebar {
-  position: sticky;
-  top: 72px;
-  max-height: calc(100vh - 88px);
-  margin-top: 24px;
-  padding: 16px;
-  overflow-y: auto;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: var(--shadow-card);
-}
-
-.report-sidebar__head {
-  display: grid;
-  gap: 4px;
-  padding: 4px 4px 16px;
-}
-
-.report-sidebar__head > span,
 .report-eyebrow,
 .report-section__head span,
 .report-section-label {
@@ -63,57 +35,8 @@
   letter-spacing: .04em;
 }
 
-.report-sidebar__head strong { font-size: 15px; }
-
-.report-sidebar__head p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.report-sidebar nav {
-  display: grid;
-  gap: 8px;
-}
-
-.report-sidebar nav button {
-  display: grid;
-  min-height: 58px;
-  padding: 12px 8px;
-  align-items: center;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 8px;
-  color: var(--muted);
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 10px;
-}
-
-.report-sidebar nav button:hover {
-  color: var(--text);
-  background: var(--surface-soft);
-}
-
-.report-sidebar nav button.is-active {
-  color: var(--accent-strong);
-  background: var(--tm-primary-soft);
-  border-color: rgb(23 105 106 / 22%);
-}
-
-.report-sidebar nav button span {
-  display: grid;
-  gap: 4px;
-}
-
-.report-sidebar nav button strong { font-size: 12px; }
-.report-sidebar nav button small { color: var(--muted); font-size: 12px; }
-
 .market-report-main {
   min-width: 0;
-  padding: 24px 0 0;
 }
 
 .report-hero {
@@ -686,6 +609,9 @@
 
 .report-news-list article {
   display: grid;
+  /* One shrinkable column: a long headline must not widen the card past the grid cell. */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   min-width: 0;
   padding: 20px;
   gap: 8px;
@@ -694,14 +620,18 @@
   border-radius: 10px;
 }
 
-.report-news-list article > div { display: flex; gap: 8px; align-items: center; }
-.report-news-list article > div span { padding: 4px 8px; color: var(--accent-strong); font-size: 12px; background: var(--tm-primary-soft); border-radius: 6px; }
+.report-news-list article > div { display: flex; min-width: 0; gap: 8px; align-items: center; }
+.report-news-list article > div span { flex: none; padding: 4px 8px; color: var(--accent-strong); font-size: 12px; background: var(--tm-primary-soft); border-radius: 6px; }
+.report-news-list article > div small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .report-news-list article small,
 .report-news-list p { color: var(--muted); }
-.report-news-list a { display: flex; width: max-content; max-width: 100%; align-items: center; gap: 8px; color: var(--text); text-decoration: none; }
+.report-news-list a { display: flex; min-width: 0; align-items: flex-start; gap: 8px; color: var(--text); text-decoration: none; }
 .report-news-list a:hover { color: var(--accent-strong); }
-.report-news-list a strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report-news-list a svg { flex: none; margin-top: 3px; }
+/* Headlines wrap to two lines instead of running past the card. */
+.report-news-list a strong { display: -webkit-box; min-width: 0; overflow: hidden; line-height: 1.45; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .report-news-list p { margin: 0; font-size: 12px; line-height: 1.6; }
+.report-news-more { margin: 0; padding: 0 20px 20px; font-size: 13px; font-weight: 700; text-align: right; }
 .report-price-check { padding: 8px 8px; color: var(--accent-strong) !important; background: var(--tm-surface-muted); border-radius: 6px; }
 
 .report-empty { padding: 32px !important; color: var(--muted); text-align: center; }
@@ -715,7 +645,6 @@
 }
 
 @media (max-width: 1080px) {
-  .market-report-layout { grid-template-columns: 190px minmax(0, 1fr); gap: 20px; }
   .report-hero { grid-template-columns: 1fr; }
   .report-kpis { grid-template-columns: repeat(2, 1fr); }
   .report-two-column { grid-template-columns: 1fr; }
@@ -723,14 +652,6 @@
 }
 
 @media (max-width: 720px) {
-  .market-report-layout { display: block; width: min(100% - 28px, 1500px); }
-  .report-sidebar { position: static; max-height: none; margin-top: 16px; padding: 12px; }
-  .report-sidebar__head { padding: 0 2px 8px; }
-  .report-sidebar__head > span,
-  .report-sidebar__head p { display: none; }
-  .report-sidebar nav { display: flex; overflow-x: auto; }
-  .report-sidebar nav button { min-width: 165px; }
-  .market-report-main { padding-top: 16px; }
   .report-hero { gap: 24px; }
   .report-hero h1 { font-size: 24px; }
   .report-date-card { grid-template-columns: 1fr 1fr; }
@@ -745,7 +666,6 @@
   .report-kpis,
   .report-axis-grid,
   .report-news-list { grid-template-columns: 1fr; }
-  .report-news-list a strong { white-space: normal; }
   .report-conclusion { border-radius: 10px; }
   .report-conclusion__copy { padding: 24px 20px; }
   .report-dashboard-figure { padding: 12px; }

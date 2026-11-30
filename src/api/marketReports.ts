@@ -1,3 +1,4 @@
+import { displayBundle, displayIndexItem } from "../lib/marketTerms";
 import { reportJson as fetchJson } from "./reportTransport";
 
 export interface MarketReportIndexItem {
@@ -74,24 +75,25 @@ function assertBundle(value: MarketReportBundle): MarketReportBundle {
 }
 
 export async function loadMarketReportIndex(): Promise<MarketReportIndex> {
-  return assertIndex(
+  const index = assertIndex(
     await fetchJson<MarketReportIndex>(
       "/api/market-reports",
       "/data/market-reports/index.json",
     ),
   );
+  return { ...index, reports: index.reports.map(displayIndexItem) };
 }
 
 export async function loadMarketReport(displayDate: string, releaseId?: string): Promise<MarketReportBundle> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(displayDate)) {
     throw new Error("잘못된 리포트 날짜입니다.");
   }
-  return assertBundle(
+  return displayBundle(assertBundle(
     await fetchJson<MarketReportBundle>(
       `/api/market-reports/${displayDate}${releaseId ? `?release=${encodeURIComponent(releaseId)}` : ""}`,
       `/data/market-reports/${displayDate}.json`,
     ),
-  );
+  ));
 }
 
 export function koreaCalendarDate(now = new Date()): string {

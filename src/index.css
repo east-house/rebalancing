@@ -182,3 +182,75 @@
   .table-stack td:first-child::before, .table-stack td[colspan]::before, .table-stack td[data-label=""]::before { content: none; }
   .table-stack td[colspan] { grid-column: 1 / -1; }
 }
+
+/*
+ * Section sidebar (SectionSidebar.tsx). Phones/tablets: a bar above the content that opens the
+ * links. Desktop (>=1024px): a sticky left column; html[data-sidebar="collapsed"] (set before the
+ * first paint by index.html) folds it to a rail.
+ */
+[id] { scroll-margin-top: 4.5rem; }
+.shell-layout { display: flex; flex-direction: column; gap: 1rem; }
+.shell-content { display: flex; min-width: 0; flex-direction: column; gap: 1rem; }
+.section-sidebar { border: 1px solid var(--tm-border); border-radius: 10px; background: var(--tm-surface); }
+.section-sidebar__toggle {
+  display: flex; width: 100%; min-height: 44px; align-items: center; gap: 8px; padding: 8px 12px;
+  color: var(--tm-text); font-size: 14px; font-weight: 700; text-align: left; background: none; border: 0; border-radius: 10px;
+}
+.section-sidebar__toggle:hover { background: var(--tm-surface-muted); }
+.section-sidebar__title { flex: 1; min-width: 0; }
+.section-sidebar__chevron { transition: transform 150ms; }
+.section-sidebar[data-open] .section-sidebar__chevron { transform: rotate(180deg); }
+.section-sidebar__fold, .section-sidebar__unfold { display: none; }
+.section-sidebar__body { display: none; flex-direction: column; gap: 8px; padding: 0 8px 12px; }
+.section-sidebar[data-open] .section-sidebar__body { display: flex; }
+/* Sub-menu: a bold heading button over smaller, indented links that fold away. */
+.section-sidebar__group { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; border-top: 1px solid var(--tm-border); }
+.section-sidebar__group:first-child { padding-top: 0; border-top: 0; }
+.section-sidebar__group-toggle {
+  display: flex; width: 100%; min-height: 36px; align-items: center; gap: 6px; padding: 6px 10px;
+  color: var(--tm-text); font-size: 14px; font-weight: 700; text-align: left; background: none; border: 0; border-radius: 6px; cursor: pointer;
+}
+.section-sidebar__group-toggle:hover { background: var(--tm-surface-muted); }
+.section-sidebar__group-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.section-sidebar__group-chevron { color: var(--color-muted-foreground); transition: transform 150ms; }
+.section-sidebar__group[data-folded] .section-sidebar__group-chevron { transform: rotate(-90deg); }
+.section-sidebar__sublist { display: flex; flex-direction: column; gap: 1px; margin: 0 0 4px 14px; padding: 0 0 0 6px; list-style: none; border-left: 1px solid var(--tm-border); }
+.section-sidebar__sublist[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .section-sidebar__group-chevron { transition: none; } }
+
+@media (min-width: 768px) {
+  .shell-layout, .shell-content { gap: 1.5rem; }
+}
+
+@media (min-width: 1024px) {
+  .shell-layout { display: grid; grid-template-columns: 14rem minmax(0, 1fr); align-items: start; }
+  .section-sidebar {
+    position: sticky; top: 4.5rem; max-height: calc(100vh - 5.5rem); overflow-y: auto; overscroll-behavior: contain;
+    border: 0; border-right: 1px solid var(--tm-border); border-radius: 0; background: none;
+  }
+  /* Desktop: no title (the top menu names the section). The fold icon sits in the corner of the
+     first row instead of taking a row of its own. */
+  .section-sidebar__title { display: none; }
+  .section-sidebar__toggle {
+    position: absolute; top: 2px; right: 8px; z-index: 1; width: 32px; height: 32px; min-height: 0;
+    justify-content: center; padding: 0; color: var(--tm-text-muted); border-radius: 6px;
+  }
+  .section-sidebar__body > :first-child { margin-right: 36px; }
+  .section-sidebar__chevron { display: none; }
+  .section-sidebar__fold { display: block; color: var(--color-muted-foreground); }
+  .section-sidebar__body, .section-sidebar[data-open] .section-sidebar__body { display: flex; padding: 0 8px 16px 0; }
+
+  html[data-sidebar="collapsed"] .shell-layout { grid-template-columns: 2.75rem minmax(0, 1fr); }
+  html[data-sidebar="collapsed"] .section-sidebar { overflow: visible; }
+  html[data-sidebar="collapsed"] .section-sidebar__title,
+  html[data-sidebar="collapsed"] .section-sidebar__fold,
+  html[data-sidebar="collapsed"] .section-sidebar__body { display: none; }
+  html[data-sidebar="collapsed"] .section-sidebar__unfold { display: block; color: var(--color-muted-foreground); }
+  html[data-sidebar="collapsed"] .section-sidebar__toggle { position: static; width: 100%; height: 36px; }
+}
+
+/* Bottom tab bar on phones (AppShell). The page keeps room for it at the bottom. */
+.bottom-tabs { padding-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 767px) {
+  .has-bottom-tabs { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom)); }
+}

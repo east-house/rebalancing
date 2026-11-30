@@ -84,7 +84,7 @@ export const MORE_GUIDES: Guide[] = [
         heading: "지수와 시장 폭이 엇갈릴 때",
         paragraphs: [
           "지수는 신고가 부근인데 시장 폭이 계속 줄어든다면 상승을 떠받치는 종목 수가 줄고 있다는 뜻입니다. 이런 상태가 곧바로 하락으로 이어지는 것은 아니지만, 소수 종목에 문제가 생기면 지수가 크게 흔들릴 수 있습니다.",
-          "반대로 지수는 아직 약한데 시장 폭이 먼저 회복되면 하락에서 벗어나려는 초기 신호로 해석하기도 합니다. 리포트에서는 지수가 50일선을 되찾으면 '반등 시도'나 '회복 시도'로 이 구간을 표시합니다.",
+          "반대로 지수는 아직 약한데 시장 폭이 먼저 회복되면 하락에서 벗어나려는 초기 신호로 해석하기도 합니다. 리포트에서는 지수가 50일선을 되찾으면 '기술적 반등'나 '기술적 반등'로 이 구간을 표시합니다.",
         ],
       },
       {
@@ -95,9 +95,9 @@ export const MORE_GUIDES: Guide[] = [
       },
     ],
     related: [
-      { href: "/guide/sector-theme-strength", label: "섹터·테마 강도 읽기" },
+      { href: "/guide/sector-theme-strength", label: "섹터·테마 상대강도 읽기" },
       { href: "/guide/equal-weight-index", label: "시가총액 가중과 동일가중 지수" },
-      { href: "/guide/moving-averages-and-chart-phase", label: "이동평균선과 차트 단계" },
+      { href: "/guide/moving-averages-and-chart-phase", label: "이동평균선과 추세 국면" },
       { href: "/stocks", label: "섹터·테마 순위" },
     ],
   },
@@ -118,7 +118,7 @@ export const MORE_GUIDES: Guide[] = [
       {
         heading: "차이를 읽는 법",
         paragraphs: [
-          "시가총액 가중 지수가 동일가중 지수보다 많이 오르면 소수 대형주가 상승을 이끌고 있다는 뜻입니다. 리포트는 지수가 고점 근처일 때 이 20일 수익률 차이가 3%포인트 이상이면 시장 상태를 '상승 확산' 대신 '상승 집중'으로 분류합니다.",
+          "시가총액 가중 지수가 동일가중 지수보다 많이 오르면 소수 대형주가 상승을 이끌고 있다는 뜻입니다. 리포트는 지수가 고점 근처일 때 이 20일 수익률 차이가 3%포인트 이상이면 시장 국면을 '상승 확산' 대신 '상승 집중'으로 분류합니다.",
           "동일가중 지수가 더 강하면 중소형·비주도 종목까지 상승이 퍼졌다는 뜻으로, 시장 폭 지표가 함께 개선되는 경우가 많습니다.",
         ],
       },
@@ -231,7 +231,7 @@ export const MORE_GUIDES: Guide[] = [
     ],
     related: [
       { href: "/stocks", label: "오늘의 섹터 순위" },
-      { href: "/guide/sector-theme-strength", label: "섹터·테마 강도 읽기" },
+      { href: "/guide/sector-theme-strength", label: "섹터·테마 상대강도 읽기" },
       { href: "/guide/macro-indicators", label: "금리·물가·고용 지표" },
       { href: "/guide/glossary", label: "투자 용어사전" },
     ],
@@ -267,12 +267,12 @@ export const MORE_GUIDES: Guide[] = [
       {
         heading: "주의할 점",
         paragraphs: [
-          "RSI는 과거 14일 가격만으로 계산되므로 실적 발표나 정책 변화 같은 새 정보를 알지 못합니다. 리포트의 차트 단계와 위험 메모, 섹터 흐름과 함께 보조 정보로 쓰세요.",
+          "RSI는 과거 14일 가격만으로 계산되므로 실적 발표나 정책 변화 같은 새 정보를 알지 못합니다. 리포트의 추세 국면과 위험 메모, 섹터 흐름과 함께 보조 정보로 쓰세요.",
         ],
       },
     ],
     related: [
-      { href: "/guide/moving-averages-and-chart-phase", label: "이동평균선과 차트 단계" },
+      { href: "/guide/moving-averages-and-chart-phase", label: "이동평균선과 추세 국면" },
       { href: "/guide/week52-range-volume", label: "52주 범위와 거래량" },
       { href: "/stocks?sort=recent", label: "최근 기록 종목" },
       { href: "/guide/glossary", label: "투자 용어사전" },
@@ -312,12 +312,12 @@ export const MORE_GUIDES: Guide[] = [
       {
         heading: "주의할 점",
         paragraphs: [
-          "상대 수익률이 높은 섹터가 앞으로도 계속 강하다는 보장은 없습니다. 추세가 이어지는 경향(모멘텀)이 알려져 있지만, 급격한 반전도 자주 일어납니다. 순위 변화와 시장 상태를 함께 확인하세요.",
+          "상대 수익률이 높은 섹터가 앞으로도 계속 강하다는 보장은 없습니다. 추세가 이어지는 경향(모멘텀)이 알려져 있지만, 급격한 반전도 자주 일어납니다. 순위 변화와 시장 국면을 함께 확인하세요.",
         ],
       },
     ],
     related: [
-      { href: "/guide/sector-theme-strength", label: "섹터·테마 강도 읽기" },
+      { href: "/guide/sector-theme-strength", label: "섹터·테마 상대강도 읽기" },
       { href: "/guide/us-sectors-overview", label: "S&P 500 11개 섹터" },
       { href: "/stocks", label: "섹터·테마 순위" },
       { href: "/guide/market-breadth", label: "시장 폭 읽기" },
@@ -347,7 +347,7 @@ export const MORE_GUIDES: Guide[] = [
       {
         heading: "대장주 선정에서의 쓰임",
         paragraphs: [
-          "리포트는 각 섹터·테마 안에서 최근 수익률, 거래량, 52주 범위 위치가 가장 강한 종목을 대장주로 고릅니다. 그 종목의 20일 수익률이 마이너스이거나 하락 추세이면 '강세 종목 없음'으로 비워 둡니다. 즉 대장주는 '그 묶음 안에서 지금 가장 강하게 움직이는 종목'이지 가장 좋은 회사나 사야 할 종목이라는 뜻이 아닙니다.",
+          "리포트는 각 섹터·테마 안에서 최근 수익률, 거래량, 52주 범위 위치가 가장 강한 종목을 대장주로 고릅니다. 그 종목의 20일 수익률이 마이너스이거나 하락 추세이면 '조건 충족 종목 없음'으로 비워 둡니다. 즉 대장주는 '그 묶음 안에서 지금 가장 강하게 움직이는 종목'이지 가장 좋은 회사나 사야 할 종목이라는 뜻이 아닙니다.",
           "종목 페이지의 선정 흐름 띠에서 한 종목이 얼마나 자주, 얼마나 꾸준히 대장주로 뽑혔는지 볼 수 있습니다. 하루만 뽑힌 종목과 수십 번 뽑힌 종목은 의미가 다릅니다.",
         ],
       },
@@ -361,7 +361,7 @@ export const MORE_GUIDES: Guide[] = [
     related: [
       { href: "/stocks", label: "대장주 선정 기록" },
       { href: "/guide/rsi-overbought-oversold", label: "RSI로 과열과 침체 읽기" },
-      { href: "/guide/moving-averages-and-chart-phase", label: "이동평균선과 차트 단계" },
+      { href: "/guide/moving-averages-and-chart-phase", label: "이동평균선과 추세 국면" },
       { href: "/guide/glossary", label: "투자 용어사전" },
     ],
   },
@@ -395,7 +395,7 @@ export const MORE_GUIDES: Guide[] = [
         heading: "좋은 실적에도 주가가 내리는 이유",
         paragraphs: [
           "주가는 이미 기대를 반영하고 있습니다. 예상보다 좋은 실적이 나와도 시장이 그보다 더 큰 기대를 하고 있었거나, 가이던스가 기대에 못 미치면 주가가 내릴 수 있습니다.",
-          "이 사이트의 리포트가 뉴스 옆에 가격 확인을 붙이는 이유도 같습니다. 소식 자체보다 관련 자산의 가격이 실제로 어떻게 반응했는지가 시장의 해석을 보여 줍니다.",
+          "이 사이트의 리포트가 뉴스 옆에 주가 반영 여부를 붙이는 이유도 같습니다. 소식 자체보다 관련 자산의 가격이 실제로 어떻게 반응했는지가 시장의 해석을 보여 줍니다.",
         ],
       },
       {

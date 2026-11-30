@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "../../app/navigation";
 import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import SectionSidebar from "../../components/SectionSidebar";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert } from "../../components/ui/feedback";
 import { Field, Input } from "../../components/ui/form";
@@ -11,9 +12,26 @@ import { findGuide, GUIDES, type Guide } from "../../content/guides";
 
 const CATEGORIES = [...new Set(GUIDES.map((guide) => guide.category))];
 
+const sectionId = (index: number) => `section-${index + 1}`;
+
+/** Every guide by category; the open article also lists its own sections. */
+function GuideSidebar({ current }: { current?: Guide }) {
+  return <SectionSidebar label="투자 가이드" groups={[
+    { items: [{ href: "/guide", label: "전체 가이드" }, { href: "/guide/glossary", label: "용어사전" }] },
+    ...CATEGORIES.map((category) => ({
+      title: category,
+      items: GUIDES.filter((guide) => guide.category === category).map((guide) => ({
+        href: `/guide/${guide.slug}`,
+        label: guide.title,
+        children: guide.slug === current?.slug ? guide.sections.map((section, index) => ({ href: `#${sectionId(index)}`, label: section.heading })) : undefined,
+      })),
+    })),
+  ]} />;
+}
+
 export function GuideIndexPage() {
   return (
-    <AppShell current="guide" footerNote="투자 가이드">
+    <AppShell current="guide" footerNote="투자 가이드" sidebar={<GuideSidebar />}>
       <PageHeader eyebrow="투자 가이드" title="투자 가이드" description="시장 리포트와 투자 도구를 제대로 쓰기 위한 개념을 쉬운 말로 정리했습니다. 특정 종목을 추천하지 않습니다." />
       {CATEGORIES.map((category) => (
         <section key={category} aria-labelledby={`guide-${category}`} className="flex flex-col gap-3">
@@ -38,7 +56,7 @@ function Article({ guide }: { guide: Guide }) {
   return (
     <article className="flex flex-col gap-6">
       {guide.sections.map((section, index) => (
-        <section key={section.heading} className="flex flex-col gap-3">
+        <section key={section.heading} id={sectionId(index)} className="flex flex-col gap-3">
           <h2 className="m-0 text-lg font-bold tracking-tight">{section.heading}</h2>
           {section.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 40)} className="m-0 text-base leading-7 text-subtle-foreground">{paragraph}</p>)}
           {section.bullets && <ul className="m-0 flex list-disc flex-col gap-2 pl-5 text-base leading-7 text-subtle-foreground">{section.bullets.map((bullet) => <li key={bullet.slice(0, 40)}>{bullet}</li>)}</ul>}
@@ -65,7 +83,7 @@ function GuideSequence({ slug }: { slug: string }) {
 export function GuidePage({ slug }: { slug: string }) {
   const guide = findGuide(slug);
   return (
-    <AppShell current="guide" footerNote="투자 가이드">
+    <AppShell current="guide" footerNote="투자 가이드" sidebar={<GuideSidebar current={guide} />}>
       {guide ? <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
         <PageHeader eyebrow={<Link href="/guide" className="no-underline">투자 가이드 · {guide.category}</Link>} title={guide.title} description={guide.description} />
         <p className="m-0 text-xs text-muted-foreground">작성·갱신 {guide.updated} · 정보 제공 목적이며 투자 권유가 아닙니다.</p>
@@ -84,7 +102,7 @@ export function GlossaryPage() {
   const terms = GLOSSARY.filter((term) => !q || `${term.term} ${term.english ?? ""} ${term.definition}`.toLowerCase().includes(q));
   const groups = [...new Set(GLOSSARY.map((term) => term.group))] as GlossaryTerm["group"][];
   return (
-    <AppShell current="guide" footerNote="투자 용어사전">
+    <AppShell current="guide" footerNote="투자 용어사전" sidebar={<GuideSidebar />}>
       <PageHeader eyebrow={<Link href="/guide" className="no-underline">투자 가이드</Link>} title="투자 용어사전" description="시장 리포트와 투자 도구에 나오는 용어를 쉬운 말로 풀이했습니다." />
       <Field className="w-full sm:w-72">용어 검색<Input aria-label="용어 검색" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="예: 이동평균선" /></Field>
       {groups.map((group) => {

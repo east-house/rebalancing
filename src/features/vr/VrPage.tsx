@@ -16,6 +16,7 @@ import { fetchCloseBefore, fetchPriceHistory, todayLocal, type ReferenceClose } 
 import { VrPriceBandChart, countFills } from "./VrCharts";
 import { calibrateBacktest, estimatePrincipal, mergeHistory, week0DateFor, type CalibratedBacktest } from "./vrBacktest";
 import { deleteVrAccount, exportVrAccount, loadVrAccount, parseVrAccount, saveVrAccount } from "./vrStorage";
+import { ToolsSidebar } from "../tools/ToolsPage";
 import "./vr.css";
 
 interface Props {
@@ -703,7 +704,7 @@ export default function VrPage(props: Props) {
     update(parsed); setStorageNote("백업을 불러왔습니다.");
   }
 
-  return <AppShell current="tools" {...props} mainClassName="vr-page">
+  return <AppShell current="tools" {...props} mainClassName="vr-page" sidebar={<ToolsSidebar />}>
       <PageHeader title="라오어 VR 적립식" actions={<><span className="self-center text-xs text-muted-foreground">기록은 이 브라우저에만 저장</span>
         {account && <Button variant="outline" onClick={reset}><RotateCcw /> 지우고 새로 시작</Button>}</>} />
       {storageNote && <Alert variant="primary" role="status">{storageNote}</Alert>}

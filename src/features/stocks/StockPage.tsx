@@ -5,6 +5,7 @@ import { Link } from "../../app/navigation";
 import { robotsContent } from "../../app/routes";
 import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import StocksSidebar from "./StocksSidebar";
 import { Button } from "../../components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
@@ -62,7 +63,7 @@ export default function StockPage({ ticker }: { ticker: string }) {
   }, [item, snapshot]);
 
   return (
-    <AppShell current="stocks" footerNote="종목별 리포트 기록">
+    <AppShell current="stocks" footerNote="종목별 리포트 기록" sidebar={<StocksSidebar />}>
       <PageHeader eyebrow={<Link href="/stocks" className="no-underline">종목·ETF</Link>}
         title={item ? `${item.name && item.name !== item.ticker ? `${item.name} ` : ""}(${ticker})` : ticker}
         description={item && snapshot ? instrumentSummary(item, snapshot) : undefined}
@@ -76,7 +77,7 @@ export default function StockPage({ ticker }: { ticker: string }) {
         <SnapshotNote date={snapshot.latestReportDate} count={snapshot.reports.length} />
 
         {item.leaderships.length > 0 && <Card>
-          <CardHeader><CardTitle>선정 흐름</CardTitle><CardDescription>최근 {snapshot.reports.length}개 시장 리포트 중 대장주로 선정된 날입니다. 선정이 이어지면 해당 그룹 안에서 강세가 유지되고 있다는 뜻입니다.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>대장주 선정 추이</CardTitle><CardDescription>최근 {snapshot.reports.length}개 시장 리포트 중 대장주로 선정된 날입니다. 선정이 이어지면 해당 그룹 안에서 강세가 유지되고 있다는 뜻입니다.</CardDescription></CardHeader>
           <SelectionStrip reports={snapshot.reports} leaderships={item.leaderships} />
         </Card>}
 
@@ -92,9 +93,9 @@ export default function StockPage({ ticker }: { ticker: string }) {
         </Card>}
 
         {item.leaderships.length > 0 && <Card>
-          <CardHeader><CardTitle>대장주 선정 기록</CardTitle><CardDescription>섹터·테마 안에서 20일·60일 수익률, 거래량, 52주 범위 위치가 가장 강해 선정된 날의 지표입니다.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>선정일별 지표</CardTitle><CardDescription>섹터·테마 안에서 20일·60일 수익률, 거래량, 52주 범위 위치가 가장 강해 선정된 날의 지표입니다.</CardDescription></CardHeader>
           <Table minWidth={860}>
-            <THead><Tr><Th>보고일</Th><Th>미국장 기준일</Th><Th>구분</Th><Th className="text-right">선정 점수</Th><Th className="text-right">20일</Th><Th className="text-right">60일</Th><Th className="text-right">RSI</Th><Th className="text-right">거래량 비율</Th><Th>차트 단계</Th><Th>확인할 위험</Th></Tr></THead>
+            <THead><Tr><Th>보고일</Th><Th>미국장 기준일</Th><Th>구분</Th><Th className="text-right">모멘텀 점수</Th><Th className="text-right">20일</Th><Th className="text-right">60일</Th><Th className="text-right">RSI</Th><Th className="text-right">거래량 비율</Th><Th>추세 국면</Th><Th>리스크 요인</Th></Tr></THead>
             <TBody>{item.leaderships.map((entry) => <Tr key={`${entry.date}-${entry.scope}-${entry.slug}`}>
               <Td><Link href={`/market/${entry.date}`}>{entry.date}</Link></Td><Td>{entry.marketDate}</Td>
               <Td><Link href={`/${entry.scope === "sector" ? "sectors" : "themes"}/${encodeURIComponent(entry.slug)}`}>{entry.group}</Link></Td>
@@ -109,7 +110,7 @@ export default function StockPage({ ticker }: { ticker: string }) {
           <CardHeader><CardTitle>종가와 추세 기록</CardTitle><CardDescription>리포트의 지수·위험자산 표에 실린 값입니다.</CardDescription></CardHeader>
           <CloseTrend quotes={item.quotes} />
           <Table minWidth={760}>
-            <THead><Tr><Th>보고일</Th><Th>미국장 기준일</Th><Th className="text-right">종가</Th><Th className="text-right">1일</Th><Th className="text-right">20일</Th><Th className="text-right">60일</Th><Th className="text-right">200일선 이격</Th><Th>차트 단계</Th></Tr></THead>
+            <THead><Tr><Th>보고일</Th><Th>미국장 기준일</Th><Th className="text-right">종가</Th><Th className="text-right">1일</Th><Th className="text-right">20일</Th><Th className="text-right">60일</Th><Th className="text-right">200일선 이격도</Th><Th>추세 국면</Th></Tr></THead>
             <TBody>{item.quotes.map((entry) => <Tr key={entry.date}>
               <Td><Link href={`/market/${entry.date}`}>{entry.date}</Link></Td><Td>{entry.marketDate}</Td><Td className="text-right">{fixed(entry.close)}</Td>
               <Td className={`text-right ${toneClass(entry.return1d)}`}>{signedPct(entry.return1d)}</Td><Td className={`text-right ${toneClass(entry.return20d)}`}>{signedPct(entry.return20d)}</Td>
@@ -118,7 +119,7 @@ export default function StockPage({ ticker }: { ticker: string }) {
           </Table>
         </Card>}
         <AdSlot />
-        <p className="m-0 text-sm text-muted-foreground">차트 단계와 지표의 의미는 <Link href="/guide/moving-averages-and-chart-phase">이동평균선과 차트 단계 가이드</Link>를 참고하세요. 이 기록은 정보 제공용이며 매수·매도 추천이 아닙니다.</p>
+        <p className="m-0 text-sm text-muted-foreground">추세 국면과 지표의 의미는 <Link href="/guide/moving-averages-and-chart-phase">이동평균선과 추세 국면 가이드</Link>를 참고하세요. 이 기록은 정보 제공용이며 매수·매도 추천이 아닙니다.</p>
       </>}
     </AppShell>
   );

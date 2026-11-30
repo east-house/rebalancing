@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 
 import { Link } from "../../app/navigation";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import StocksSidebar from "./StocksSidebar";
 import { Button } from "../../components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert } from "../../components/ui/feedback";
@@ -26,7 +27,7 @@ export default function WatchlistPage() {
     setTicker(""); setMessage("");
   };
   return (
-    <AppShell current="stocks" footerNote="이 브라우저에만 저장되는 관심 종목">
+    <AppShell current="stocks" footerNote="이 브라우저에만 저장되는 관심 종목" sidebar={<StocksSidebar />}>
       <PageHeader eyebrow="종목·ETF" title="관심 종목" description="관심 종목은 이 브라우저에만 저장됩니다. 종목 페이지의 '관심 종목 추가' 버튼이나 아래 입력칸으로 추가하세요." />
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       <Card className="flex flex-col gap-3">
@@ -40,7 +41,7 @@ export default function WatchlistPage() {
         <CardHeader><CardTitle>저장한 종목 {watchlist.length}개</CardTitle>{snapshot && <CardDescription>최신 {snapshot.latestReportDate} 보고일까지의 리포트 기록 기준</CardDescription>}</CardHeader>
         {watchlist.length === 0 ? <p className="m-0 text-sm text-muted-foreground">아직 저장한 종목이 없습니다. <Link href="/stocks">종목 목록</Link>에서 찾아보세요.</p> :
           <Table minWidth={640} stack>
-            <THead><Tr><Th>종목</Th><Th>최근 기록</Th><Th className="text-right">20일 수익률</Th><Th>차트 단계</Th><Th><span className="sr-only">삭제</span></Th></Tr></THead>
+            <THead><Tr><Th>종목</Th><Th>최근 기록</Th><Th className="text-right">20일 수익률</Th><Th>추세 국면</Th><Th><span className="sr-only">삭제</span></Th></Tr></THead>
             <TBody>{watchlist.map((code) => {
               const item = snapshot?.instruments.find((entry) => entry.ticker === code);
               const lead = item?.leaderships[0], quote = item?.quotes[0];

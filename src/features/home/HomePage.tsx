@@ -49,10 +49,10 @@ function ChangesCard({ changes }: { changes: ReportChanges | null }) {
   return <Card className="flex flex-col gap-3">
     <CardHeader className="mb-0"><CardTitle>직전 리포트 대비</CardTitle>
       <CardDescription>{changes.previousDate ? `${changes.previousDate} 리포트와 비교 · ` : ""}순위 변화는 직전 거래일 기준</CardDescription></CardHeader>
-    {(changes.state || changes.risk) && <ul className="m-0 flex list-none flex-col gap-1.5 p-0">{transition("시장 상태", changes.state)}{transition("위험 수준", changes.risk)}</ul>}
+    {(changes.state || changes.risk) && <ul className="m-0 flex list-none flex-col gap-1.5 p-0">{transition("시장 국면", changes.state)}{transition("위험 수준", changes.risk)}</ul>}
     {changes.newLeaders.length > 0 && <p className="m-0 rounded-md bg-primary-soft px-3 py-2 text-sm">새 1위: {changes.newLeaders.map((move) => `${KIND_LABEL[move.kind]} ${move.name}`).join(", ")}</p>}
-    <MoveList title="순위가 오른 곳" items={changes.risers} tone="up" />
-    <MoveList title="순위가 내린 곳" items={changes.fallers} tone="down" />
+    <MoveList title="순위 상승" items={changes.risers} tone="up" />
+    <MoveList title="순위 하락" items={changes.fallers} tone="down" />
     {quiet && <p className="m-0 text-sm text-muted-foreground">직전과 비교할 변화 자료가 없습니다.</p>}
   </Card>;
 }
@@ -81,17 +81,17 @@ export default function HomePage({ now }: { now?: Date }) {
       {report && state && <>
         <section aria-labelledby="home-conclusion" className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="flex flex-col gap-4 rounded-xl border border-primary bg-primary p-5 text-primary-foreground md:p-6">
-            <h2 id="home-conclusion" className="m-0 text-xs font-semibold opacity-80">오늘의 결론</h2>
+            <h2 id="home-conclusion" className="m-0 text-xs font-semibold opacity-80">시황 요약</h2>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <strong className="text-2xl leading-tight font-bold md:text-3xl">{rowText(state, "state")}</strong>
               <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", risk === "높음" ? "bg-white text-destructive" : "bg-white/20")}>위험 {risk}</span>
             </div>
             <p className="m-0 text-sm leading-6 opacity-90">{rowText(state, "interpretation", "")}</p>
             <dl className="m-0 grid grid-cols-2 gap-3 border-t border-white/25 pt-3 text-sm sm:grid-cols-4">
-              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">S&amp;P 500 고점 대비</dt><dd className="m-0 font-bold tabular-nums">{signedPct(rowNumber(state, "sp500_drawdown_52w"))}</dd></div>
-              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">S&amp;P 500 하루</dt><dd className="m-0 font-bold tabular-nums">{signedPct(rowNumber(state, "sp500_return_1d"))}</dd></div>
+              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">S&amp;P 500 52주 고점 대비</dt><dd className="m-0 font-bold tabular-nums">{signedPct(rowNumber(state, "sp500_drawdown_52w"))}</dd></div>
+              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">S&amp;P 500 전일 대비</dt><dd className="m-0 font-bold tabular-nums">{signedPct(rowNumber(state, "sp500_return_1d"))}</dd></div>
               <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">VIX</dt><dd className="m-0 font-bold tabular-nums">{fixed(rowNumber(state, "vix"), 1)}</dd></div>
-              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">50일선 위 종목</dt><dd className="m-0 font-bold tabular-nums">{plainPct(rowNumber(state, "breadth_above_ma50"))}</dd></div>
+              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">50일선 위 종목 비율</dt><dd className="m-0 font-bold tabular-nums">{plainPct(rowNumber(state, "breadth_above_ma50"))}</dd></div>
             </dl>
           </div>
           <ChangesCard changes={changes} />
@@ -104,7 +104,7 @@ export default function HomePage({ now }: { now?: Date }) {
         </Card>}
 
         <Card>
-          <CardHeader><CardTitle>주요 지수</CardTitle><CardDescription>미국장 {report.marketDate} 종가 · 1일 / 20일 수익률과 차트 단계</CardDescription></CardHeader>
+          <CardHeader><CardTitle>주요 지수</CardTitle><CardDescription>미국장 {report.marketDate} 종가 · 1일·20일 수익률과 추세 국면</CardDescription></CardHeader>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
             {report.indices.map((row) => {
               const ticker = standardTicker(rowText(row, "ticker", ""));
@@ -119,9 +119,9 @@ export default function HomePage({ now }: { now?: Date }) {
         </Card>
 
         <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-2">
-          {([["sector", "강한 섹터", report.sectors, "sector_display", "sector_score"], ["theme", "강한 테마", report.themes, "theme", "theme_score"]] as const).map(([kind, title, rows, nameKey, scoreKey]) => (
+          {([["sector", "섹터 상대강도", report.sectors, "sector_display", "sector_score"], ["theme", "테마 상대강도", report.themes, "theme", "theme_score"]] as const).map(([kind, title, rows, nameKey, scoreKey]) => (
             <Card key={kind}>
-              <CardHeader><CardTitle>{title} 상위 3</CardTitle><CardDescription>S&amp;P 500 대비 상대 수익률과 50일선 위 종목 비율로 매긴 점수</CardDescription></CardHeader>
+              <CardHeader><CardTitle>{title} 상위 3</CardTitle><CardDescription>상대강도(RS) 점수: S&amp;P 500 대비 수익률과 50일선 위 종목 비율 기준</CardDescription></CardHeader>
               <ol className="m-0 flex list-none flex-col gap-2 p-0">
                 {rows.slice(0, 3).map((row, i) => {
                   const name = rowText(row, nameKey);
@@ -139,7 +139,7 @@ export default function HomePage({ now }: { now?: Date }) {
         <AdSlot />
 
         <Card>
-          <CardHeader><CardTitle>오늘의 대장주</CardTitle><CardDescription>섹터·테마별 대장주 중 선정 점수가 높은 5종목 · 매수 추천이 아닙니다</CardDescription></CardHeader>
+          <CardHeader><CardTitle>오늘의 대장주</CardTitle><CardDescription>섹터·테마별 대장주 중 모멘텀 점수 상위 5종목 · 매수 추천이 아닙니다</CardDescription></CardHeader>
           <div className="flex flex-wrap gap-2">
             {leaders.map((row) => {
               const ticker = standardTicker(rowText(row, "ticker", ""));
@@ -152,7 +152,7 @@ export default function HomePage({ now }: { now?: Date }) {
 
         <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><Newspaper className="size-4 text-primary" />주요 뉴스와 가격 확인</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="flex items-center gap-2"><Newspaper className="size-4 text-primary" />주요 뉴스와 시장 반응</CardTitle></CardHeader>
             <ul className="m-0 flex list-none flex-col gap-3 p-0">
               {news.map((row) => <li key={rowText(row, "url")} className="flex flex-col gap-1 border-b pb-3 last:border-0 last:pb-0">
                 <a href={rowText(row, "url", "#")} target="_blank" rel="noreferrer" className="text-sm font-semibold text-foreground no-underline hover:text-primary">{rowText(row, "headline", rowText(row, "title"))}</a>
@@ -161,7 +161,7 @@ export default function HomePage({ now }: { now?: Date }) {
             </ul>
           </Card>
           <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><CalendarDays className="size-4 text-primary" />경제 발표 일정</CardTitle><CardDescription>미 동부시간 기준 · 리포트에 수집된 공식 일정</CardDescription></CardHeader>
+            <CardHeader><CardTitle className="flex items-center gap-2"><CalendarDays className="size-4 text-primary" />경제지표 발표 일정</CardTitle><CardDescription>미 동부시간 기준 · 리포트에 수집된 공식 일정</CardDescription></CardHeader>
             {events.length ? <ul className="m-0 flex list-none flex-col gap-2 p-0">
               {events.map((row) => <li key={`${eventTimeText(row)}-${rowText(row, "event")}`} className="flex flex-col gap-0.5 text-sm"><span className="text-xs font-semibold text-primary tabular-nums">{eventTimeText(row)}</span><span>{rowText(row, "event")}</span></li>)}
             </ul> : <p className="m-0 text-sm text-muted-foreground">수집된 공식 일정이 없습니다.</p>}

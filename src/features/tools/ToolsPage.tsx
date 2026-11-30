@@ -3,6 +3,7 @@ import { Calculator, Scale, WalletCards } from "lucide-react";
 import { Link } from "../../app/navigation";
 import { CALCULATOR_META, type CalculatorKind } from "../../app/routes";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import SectionSidebar from "../../components/SectionSidebar";
 
 export const TOOL_LIST: Array<{ href: string; name: string; description: string; icon: typeof Scale; guide?: string }> = [
   { href: "/vr", name: "VR 적립식 계산기", description: "2주 사이클의 목표 평가금 V, ±15% 밴드, 1주 단위 예약 매수·매도 주문표를 계산하고 브라우저에 원장을 이어서 기록합니다.", icon: Scale, guide: "/guide/vr-method" },
@@ -13,9 +14,17 @@ export const TOOL_LIST: Array<{ href: string; name: string; description: string;
   })),
 ];
 
+/** Sub-navigation shared by every page in the tools section. */
+export function ToolsSidebar() {
+  return <SectionSidebar label="투자 도구" groups={[
+    { items: [{ href: "/tools", label: "전체 도구" }, ...TOOL_LIST.slice(0, 2).map(({ href, name }) => ({ href, label: name }))] },
+    { title: "계산기", items: TOOL_LIST.slice(2).map(({ href, name }) => ({ href, label: name })) },
+  ]} />;
+}
+
 export default function ToolsPage() {
   return (
-    <AppShell current="tools" footerNote="투자 계산 도구">
+    <AppShell current="tools" footerNote="투자 계산 도구" sidebar={<ToolsSidebar />}>
       <PageHeader eyebrow="투자 도구" title="투자 도구" description="계산 결과는 입력한 가정에 따른 참고값이며, 기록은 모두 이 브라우저에만 저장됩니다. 실제 주문은 실행하지 않습니다." />
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {TOOL_LIST.map(({ href, name, description, icon: Icon, guide }) => (

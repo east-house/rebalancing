@@ -14,8 +14,15 @@ export function navigate(path: string, options: { replace?: boolean } = {}): voi
   if (!options.replace && !navigator.userAgent.includes("jsdom")) window.scrollTo({ top: 0 });
 }
 
+let serverPath = "/";
+
+/** Prerender only (no window): the path of the page being rendered, for active-link marks. */
+export function setServerPath(path: string): void {
+  serverPath = path;
+}
+
 export function useLocationPath(): string {
-  const [path, setPath] = useState(() => window.location.pathname);
+  const [path, setPath] = useState(() => typeof window === "undefined" ? serverPath : window.location.pathname);
   useEffect(() => {
     const update = () => setPath(window.location.pathname);
     window.addEventListener("popstate", update);

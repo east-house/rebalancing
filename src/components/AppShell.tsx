@@ -4,7 +4,7 @@ import { LineChart } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Link } from "../app/navigation";
 import type { Section } from "../app/routes";
-import SiteNav from "./SiteNav";
+import SiteNav, { BottomTabs } from "./SiteNav";
 import SiteFooter from "./SiteFooter";
 
 /** Legacy tab names still passed by older pages; mapped onto the new sections. */
@@ -26,27 +26,30 @@ interface AppShellProps extends ProductNavigation {
   wide?: boolean;
   footerNote?: string;
   mainClassName?: string;
+  /** Section sub-navigation (a SectionSidebar). Pages with one use the wide container. */
+  sidebar?: ReactNode;
 }
 
 /** One header, container and footer for every product page so switching tabs never moves the chrome. */
-export default function AppShell({ current, children, wide = false, footerNote, mainClassName }: AppShellProps) {
+export default function AppShell({ current, children, wide = false, footerNote, mainClassName, sidebar }: AppShellProps) {
   const section = current && current in LEGACY ? LEGACY[current as ProductTab] : current as Section | undefined;
-  const width = wide ? "max-w-page-wide" : "max-w-page";
+  const width = wide || sidebar ? "max-w-page-wide" : "max-w-page";
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="has-bottom-tabs flex min-h-screen flex-col bg-background">
       <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur">
         <div className={cn("mx-auto flex h-14 items-center justify-between gap-3 px-4 md:px-6", width)}>
           <Link href="/" className="flex shrink-0 items-center gap-2 text-sm font-bold text-foreground no-underline" aria-label="TM Reports 홈">
             <LineChart aria-hidden className="size-5 text-primary" />
-            <span className="hidden lg:inline">TM Reports</span>
+            <span className="md:hidden lg:inline">TM Reports</span>
           </Link>
           <SiteNav current={section} />
         </div>
       </header>
       <main className={cn("mx-auto flex w-full flex-1 flex-col gap-4 px-4 pt-4 pb-8 md:gap-6 md:px-6 md:pt-6 md:pb-12", width, mainClassName)}>
-        {children}
+        {sidebar ? <div className="shell-layout">{sidebar}<div className="shell-content">{children}</div></div> : children}
       </main>
-      <SiteFooter note={footerNote} wide={wide} />
+      <SiteFooter note={footerNote} wide={wide || Boolean(sidebar)} />
+      <BottomTabs current={section} />
     </div>
   );
 }

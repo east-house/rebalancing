@@ -11,12 +11,12 @@ export const FEATURED_GUIDES: GuideSummary[] = [
     slug: "read-market-report",
     category: "시장 읽기",
     title: "미국 시장 데일리 리포트 읽는 법",
-    description: "시장 상태와 위험 수준, 지수·위험자산, 시장 폭, 섹터·테마 순위를 어떤 순서로 읽으면 좋은지 설명합니다.",
+    description: "시장 국면과 위험 수준, 지수·위험자산, 시장 폭, 섹터·테마 순위를 어떤 순서로 읽으면 좋은지 설명합니다.",
   },
   {
     slug: "sector-theme-strength",
     category: "시장 읽기",
-    title: "섹터·테마 강도 읽기 — 점수, 순위, 상승 확산",
+    title: "섹터·테마 상대강도 읽기 — 점수, 순위, 상승 확산",
     description: "리포트의 섹터·테마 점수가 어떻게 계산되는지, 순위 변화와 상승 확산·집중을 어떻게 해석하는지 설명합니다.",
   },
   {

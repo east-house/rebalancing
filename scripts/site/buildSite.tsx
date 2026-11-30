@@ -16,16 +16,20 @@ import type { ReactElement } from "react";
 
 import { reportsAvailableForKoreaDate, type MarketReportBundle, type MarketReportIndex, type MarketReportRow } from "../../src/api/marketReports";
 import { canonicalUrl, pathOf, robotsContent, routeMeta, slugify, SITE_ORIGIN, type CalculatorKind, type Route } from "../../src/app/routes";
+import { setServerPath } from "../../src/app/navigation";
 import { GLOSSARY } from "../../src/content/glossary";
 import { GUIDES } from "../../src/content/guides";
 import { GlossaryPage, GuideIndexPage, GuidePage } from "../../src/features/guide/GuidePages";
 import { eventTimeText, rowNumber, rowText } from "../../src/features/market-report/rowValues";
+import NewsPage from "../../src/features/news/NewsPage";
+import { buildNewsDigest, primeNewsDigest, type NewsDigest } from "../../src/features/news/newsDigest";
 import SiteInfoPage from "../../src/features/site-info/SiteInfoPage";
 import GroupPage, { groupSummary } from "../../src/features/stocks/GroupPage";
 import StockPage, { instrumentSummary } from "../../src/features/stocks/StockPage";
 import StocksPage from "../../src/features/stocks/StocksPage";
 import { INDEX_POLICY, indexDecision } from "../../src/features/stocks/indexPolicy";
 import { buildSnapshot, primeSiteSnapshot, type SiteSnapshot } from "../../src/features/stocks/siteSnapshot";
+import { displayBundle, displayIndexItem } from "../../src/lib/marketTerms";
 import { standardTicker } from "../../src/lib/ticker";
 import CalculatorPage from "../../src/features/tools/CalculatorPage";
 import ToolsPage from "../../src/features/tools/ToolsPage";
@@ -61,10 +65,10 @@ async function loadReports(): Promise<{ index: MarketReportIndex; reports: Marke
     await Promise.all(Array.from({ length: 6 }, async () => {
       while (next < available.length) {
         const i = next++;
-        reports[i] = await getJson<MarketReportBundle>(`${SOURCE}/api/market-reports/${available[i].displayDate}`);
+        reports[i] = displayBundle(await getJson<MarketReportBundle>(`${SOURCE}/api/market-reports/${available[i].displayDate}`));
       }
     }));
-    return { index: { ...index, reports: available }, reports };
+    return { index: { ...index, reports: available.map(displayIndexItem) }, reports };
   } catch (error) {
     const message = `report data unavailable from ${SOURCE}: ${error instanceof Error ? error.message : error}`;
     if (REQUIRE_DATA) throw new Error(message);
@@ -151,7 +155,8 @@ function fileFor(route: Route): string {
   return p === "/" ? "index.html" : `${decodeURIComponent(p.slice(1))}.html`;
 }
 
-const render = (element: ReactElement) => renderToString(element);
+/** Renders one page with its own path, so section sidebars mark the current link. */
+const renderAt = (route: Route, element: ReactElement) => { setServerPath(pathOf(route)); return renderToString(element); };
 
 async function main() {
   const data = await loadReports();
@@ -161,30 +166,37 @@ async function main() {
     write("data/site/snapshot.json", JSON.stringify(snapshot));
     console.log(`[site] snapshot: ${snapshot.reports.length} reports, ${snapshot.instruments.length} instruments, ${snapshot.groups.length} sectors/themes`);
   }
+  const news: NewsDigest | null = data ? buildNewsDigest(data.reports, builtAt) : null;
+  if (news) {
+    write("data/site/news.json", JSON.stringify(news));
+    console.log(`[site] news flow: ${news.items.length} items from ${news.reports.length} reports`);
+  }
   if (SNAPSHOT_ONLY) return;
   if (snapshot) primeSiteSnapshot(snapshot);
+  if (news) primeNewsDigest(news);
 
   const latest = data?.reports[0];
   const today = latest?.displayDate;
   const pages: PageOut[] = [
     { route: { page: "home" }, body: homeHtml(latest), lastmod: today },
     { route: { page: "calendar" }, body: calendarHtml(latest), lastmod: today },
-    { route: { page: "tools" }, body: render(<ToolsPage />) },
-    ...(["dca", "dividend", "fx-return"] as CalculatorKind[]).map((kind) => ({ route: { page: "calculator", kind } as Route, body: render(<CalculatorPage kind={kind} />) })),
+    { route: { page: "tools" }, body: renderAt({ page: "tools" }, <ToolsPage />) },
+    ...(["dca", "dividend", "fx-return"] as CalculatorKind[]).map((kind) => ({ route: { page: "calculator", kind } as Route, body: renderAt({ page: "calculator", kind } as Route, <CalculatorPage kind={kind} />) })),
     { route: { page: "vr" }, body: shell(`<h1>라오어 VR 적립식</h1><p>${esc(routeMeta({ page: "vr" }).description)}</p><p>${link("/guide/vr-method", "VR 적립식의 원리 알아보기")}</p>`) },
     { route: { page: "portfolio" }, body: shell(`<h1>매매법 모의투자</h1><p>${esc(routeMeta({ page: "portfolio" }).description)}</p><p>${link("/guide/strategy-mock-portfolio", "네 가지 매매법 이해하기")}</p>`) },
-    { route: { page: "guides" }, body: render(<GuideIndexPage />) },
-    { route: { page: "glossary" }, body: render(<GlossaryPage />), jsonLd: { "@context": "https://schema.org", "@type": "DefinedTermSet", name: "투자 용어사전", hasDefinedTerm: GLOSSARY.map((t) => ({ "@type": "DefinedTerm", name: t.term, description: t.definition })) } },
+    { route: { page: "guides" }, body: renderAt({ page: "guides" }, <GuideIndexPage />) },
+    { route: { page: "glossary" }, body: renderAt({ page: "glossary" }, <GlossaryPage />), jsonLd: { "@context": "https://schema.org", "@type": "DefinedTermSet", name: "투자 용어사전", hasDefinedTerm: GLOSSARY.map((t) => ({ "@type": "DefinedTerm", name: t.term, description: t.definition })) } },
     ...GUIDES.map((guide) => ({
-      route: { page: "guide", slug: guide.slug } as Route, body: render(<GuidePage slug={guide.slug} />), lastmod: guide.updated,
+      route: { page: "guide", slug: guide.slug } as Route, body: renderAt({ page: "guide", slug: guide.slug } as Route, <GuidePage slug={guide.slug} />), lastmod: guide.updated,
       meta: routeMeta({ page: "guide", slug: guide.slug }, { title: guide.title, description: guide.description }),
       jsonLd: { "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.description, dateModified: guide.updated, inLanguage: "ko", mainEntityOfPage: `${SITE_ORIGIN}/guide/${guide.slug}`, publisher: { "@type": "Organization", name: "TM Reports" } },
     })),
-    ...(["about", "privacy", "terms", "contact"] as const).map((kind) => ({ route: { page: "info", kind } as Route, body: render(<SiteInfoPage kind={kind} />) })),
+    ...(["about", "privacy", "terms", "contact"] as const).map((kind) => ({ route: { page: "info", kind } as Route, body: renderAt({ page: "info", kind } as Route, <SiteInfoPage kind={kind} />) })),
     { route: { page: "watchlist" }, body: shell("<h1>관심 종목</h1><p>이 브라우저에 저장한 관심 종목을 모아 봅니다.</p>") },
   ];
   if (data && snapshot) {
     pages.push({ route: { page: "market" }, body: marketHubHtml(data.index), lastmod: today });
+    if (news) pages.push({ route: { page: "news" }, body: renderAt({ page: "news" }, <NewsPage />), lastmod: today });
     for (const report of data.reports) {
       const route: Route = { page: "market", date: report.displayDate };
       const state = report.summary.state;
@@ -194,20 +206,20 @@ async function main() {
         jsonLd: { "@context": "https://schema.org", "@type": "Article", headline: `${report.displayDate} 미국 시장 리포트`, inLanguage: "ko", mainEntityOfPage: canonicalUrl(route), publisher: { "@type": "Organization", name: "TM Reports" } },
       });
     }
-    pages.push({ route: { page: "stocks" }, body: render(<StocksPage />), lastmod: today });
+    pages.push({ route: { page: "stocks" }, body: renderAt({ page: "stocks" }, <StocksPage />), lastmod: today });
     const excluded: string[] = [];
     for (const item of snapshot.instruments) {
       const route: Route = { page: "stock", ticker: item.ticker };
       const decision = indexDecision(item, snapshot);
       if (!decision.indexable) excluded.push(`${item.ticker}(${decision.reason})`);
-      pages.push({ route, body: render(<StockPage ticker={item.ticker} />), lastmod: item.leaderships[0]?.date ?? item.quotes[0]?.date,
+      pages.push({ route, body: renderAt(route, <StockPage ticker={item.ticker} />), lastmod: item.leaderships[0]?.date ?? item.quotes[0]?.date,
         meta: { ...routeMeta(route, { name: item.name !== item.ticker ? item.name : undefined, description: instrumentSummary(item, snapshot).slice(0, 160) }), noindex: !decision.indexable } });
     }
     console.log(`[site] search-exposure filter ${JSON.stringify(INDEX_POLICY)}: ${snapshot.instruments.length - excluded.length} ticker pages indexed, ${excluded.length} noindex`);
     if (excluded.length) console.log(`[site] noindex: ${excluded.join(", ")}`);
     for (const group of snapshot.groups) {
       const route: Route = { page: group.kind, slug: group.slug };
-      pages.push({ route, body: render(<GroupPage kind={group.kind} slug={group.slug} />), lastmod: group.history[0]?.date,
+      pages.push({ route, body: renderAt(route, <GroupPage kind={group.kind} slug={group.slug} />), lastmod: group.history[0]?.date,
         meta: routeMeta(route, { name: group.name, description: groupSummary(group, snapshot).slice(0, 160) }) });
     }
   }

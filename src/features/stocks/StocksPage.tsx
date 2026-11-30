@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { Link } from "../../app/navigation";
 import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import StocksSidebar from "./StocksSidebar";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
 import { Button } from "../../components/ui/button";
@@ -58,7 +59,7 @@ export function filterInstruments(items: InstrumentRecord[], state: ListState): 
 
 function GroupTable({ groups, kind }: { groups: GroupRecord[]; kind: "sector" | "theme" }) {
   return <Table minWidth={560} stack>
-    <THead><Tr><Th>순위 · {kind === "sector" ? "섹터" : "테마"}</Th><Th className="text-right">점수</Th><Th className="text-right">20일 수익률</Th><Th>대장주</Th><Th>흐름</Th></Tr></THead>
+    <THead><Tr><Th>순위 · {kind === "sector" ? "섹터" : "테마"}</Th><Th className="text-right">RS 점수</Th><Th className="text-right">20일 수익률</Th><Th>대장주</Th><Th>확산 여부</Th></Tr></THead>
     <TBody>{groups.map((group) => {
       const latest = group.history[0];
       return <Tr key={group.slug}>
@@ -88,16 +89,16 @@ export default function StocksPage() {
   const instruments = useMemo(() => filterInstruments([...(snapshot?.instruments ?? [])], list), [snapshot, list]);
 
   return (
-    <AppShell current="stocks" footerNote="섹터·테마·종목 흐름 기록">
-      <PageHeader eyebrow="종목·ETF" title="섹터·테마·종목 흐름"
+    <AppShell current="stocks" footerNote="섹터·테마 순위와 대장주 기록" sidebar={<StocksSidebar />}>
+      <PageHeader eyebrow="종목·ETF" title="섹터·테마 순위와 대장주 기록"
         description="매일 시장 리포트에서 매긴 섹터·테마 순위와 대장주 선정 기록을 종목별로 모았습니다. 특정 종목의 매수·매도를 권유하지 않습니다." />
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       {!snapshot && !error && <p role="status" className="m-0 text-sm text-muted-foreground">종목 자료를 불러오는 중입니다.</p>}
       {snapshot && <>
         <SnapshotNote date={snapshot.latestReportDate} count={snapshot.reports.length} />
         <div className="grid grid-cols-1 gap-4 md:gap-6 xl:grid-cols-2">
-          <Card><CardHeader><CardTitle>섹터 순위</CardTitle><CardDescription>{latestDate} 리포트 · S&amp;P 500 11개 섹터</CardDescription></CardHeader><GroupTable groups={groups.sectors} kind="sector" /></Card>
-          <Card><CardHeader><CardTitle>테마 순위</CardTitle><CardDescription>{latestDate} 리포트 · 테마별 대표 종목 묶음</CardDescription></CardHeader><GroupTable groups={groups.themes} kind="theme" /></Card>
+          <Card><CardHeader><CardTitle>섹터 상대강도 순위</CardTitle><CardDescription>{latestDate} 리포트 · S&amp;P 500 11개 섹터</CardDescription></CardHeader><GroupTable groups={groups.sectors} kind="sector" /></Card>
+          <Card><CardHeader><CardTitle>테마 상대강도 순위</CardTitle><CardDescription>{latestDate} 리포트 · 테마별 대표 종목 묶음</CardDescription></CardHeader><GroupTable groups={groups.themes} kind="theme" /></Card>
         </div>
         <AdSlot />
         <Card className="flex flex-col gap-3">
@@ -110,7 +111,7 @@ export default function StocksPage() {
           </div>
           <p className="m-0 text-xs text-muted-foreground" aria-live="polite">{instruments.length}개 중 {Math.min(shown, instruments.length)}개 표시</p>
           <Table minWidth={640} stack>
-            <THead><Tr><Th>종목</Th><Th className="text-right">대장주 선정</Th><Th>최근 기록</Th><Th>최근 차트 단계</Th></Tr></THead>
+            <THead><Tr><Th>종목</Th><Th className="text-right">대장주 선정</Th><Th>최근 기록</Th><Th>최근 추세 국면</Th></Tr></THead>
             <TBody>{instruments.slice(0, shown).map((item) => {
               const lead = item.leaderships[0], quote = item.quotes[0];
               return <Tr key={item.ticker}>
