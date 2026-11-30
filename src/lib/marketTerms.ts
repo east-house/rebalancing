@@ -31,14 +31,18 @@ export const REFLECTION_TERMS: Record<string, string> = {
   "시장 반응": "지수 반응",
 };
 
-/** Macro driver → asset reaction (transmissions.confirmation). */
+/**
+ * Macro driver → asset reaction (transmissions.confirmation), said against the "통상 패턴" line
+ * shown beside it, so the reader knows what was compared with what.
+ */
 const REACTION_TERMS: Record<string, string> = {
-  "일치": "예상대로 반응",
-  "반대 반응": "예상과 반대",
-  "부분 확인": "일부 반응",
+  "일치": "통상 패턴과 같음",
+  "반대 반응": "통상 패턴과 반대",
+  "부분 확인": "일부만 같음",
   "확산 없음": "확산 안 됨",
-  "가격 반응 미약": "반응 미미",
-  "변화 미미": "변수 변화 미미",
+  "가격 반응 미약": "반응 거의 없음",
+  "변화 미미": "판정 안 함(변화 작음)",
+  "시점 불일치": "판정 안 함(날짜 다름)",
 };
 
 export const phaseTerm = (value: string): string => PHASE_TERMS[value] ?? value;

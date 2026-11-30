@@ -135,10 +135,8 @@ macro:
   fred_series:
     DGS10: "미국 10년물 국채금리"
     DGS2: "미국 2년물 국채금리"
-    FEDFUNDS: "연방기금금리"
     CPIAUCSL: "소비자물가지수"
     CPILFESL: "근원 소비자물가지수"
-    PPIACO: "광범위 상품 생산자물가지수"
     PCEPI: "PCE 물가지수"
     UNRATE: "실업률"
     PAYEMS: "비농업 고용"

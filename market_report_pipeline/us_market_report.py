@@ -48,6 +48,7 @@ from .us_market_html_report import (
     render_market_html,
 )
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
+from .same_day_inputs import collect_earnings_calendar, collect_treasury_yields, overlay_treasury_yields
 from .market_state import (
     CLASSIFICATION_VERSION,
     NO_LEADER,
@@ -1122,17 +1123,8 @@ def build_macro_dashboard(frame: pd.DataFrame, market_date: pd.Timestamp) -> pd.
 
     add("미국 10년물 국채금리", "DGS10", "%", "장기 할인율과 경기 기대", scale=1)
     add("미국 2년물 국채금리", "DGS2", "%", "연준 정책금리 기대", scale=1)
-    add("연방기금금리", "FEDFUNDS", "%", "현재 통화정책 수준", scale=1)
     add("CPI 전년비", "CPIAUCSL", "%", "소비자 물가 압력", yoy=True, scale=100)
     add("근원 CPI 전년비", "CPILFESL", "%", "기조적인 물가 압력", yoy=True, scale=100)
-    add(
-        "광범위 상품 생산자물가 전년비",
-        "PPIACO",
-        "%",
-        "상품 생산자물가 압력; 최종수요 PPI와 다른 계열",
-        yoy=True,
-        scale=100,
-    )
     add("PCE 물가 전년비", "PCEPI", "%", "연준이 중시하는 물가 방향", yoy=True, scale=100)
     add("실업률", "UNRATE", "%", "고용시장 여건", scale=1)
     add("비농업 고용", "PAYEMS", "천 명", "고용 총량; 변화는 전월 대비", scale=1)
@@ -1142,6 +1134,8 @@ def build_macro_dashboard(frame: pd.DataFrame, market_date: pd.Timestamp) -> pd.
     result = pd.DataFrame(rows)
     ten = result.loc[result["series"].eq("DGS10"), "value"]
     two = result.loc[result["series"].eq("DGS2"), "value"]
+    # The spread is as old as the older of its two yields, not the market date.
+    spread_date = result.loc[result["series"].isin(["DGS10", "DGS2"]), "observation_date"].min()
     if not ten.empty and not two.empty:
         result = pd.concat(
             [
@@ -1151,7 +1145,7 @@ def build_macro_dashboard(frame: pd.DataFrame, market_date: pd.Timestamp) -> pd.
                         {
                             "indicator": "10년-2년 금리차",
                             "series": "DGS10-DGS2",
-                            "observation_date": market_date,
+                            "observation_date": spread_date,
                             "value": float(ten.iloc[0] - two.iloc[0]),
                             "change": np.nan,
                             "unit": "%p",
@@ -1283,7 +1277,6 @@ def _event_latest_value(event: str, macro: pd.DataFrame) -> str:
     lower = event.lower()
     mappings = [
         (("consumer price", "cpi"), "CPI 전년비"),
-        (("producer price", "ppi"), "광범위 상품 생산자물가 전년비"),
         (("employment situation", "unemployment"), "실업률"),
         (("personal income", "pce"), "PCE 물가 전년비"),
         (("retail",), "소매판매 전년비"),
@@ -1925,20 +1918,23 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
         themes,
     )
 
-    LOGGER.info("6/10 Collecting FRED macro dashboard")
+    LOGGER.info("6/10 Collecting FRED macro dashboard and same-session Treasury yields")
     fred, fred_audit = collect_fred_market_macro(settings, config)
+    treasury, treasury_audit = collect_treasury_yields(market_date)
+    fred = overlay_treasury_yields(fred, treasury)
     macro = build_macro_dashboard(fred, market_date)
 
     LOGGER.info("7/10 Collecting official BLS/BEA release calendars")
     bls, bls_audit = collect_bls_calendar(settings, config)
     bea, bea_audit = collect_bea_calendar(settings, config)
     today_events, upcoming_events = build_economic_events([bls, bea], macro, market_date)
+    earnings, earnings_audit = collect_earnings_calendar(market_date, symbols)
 
     LOGGER.info("8/10 Collecting sourced market news")
     news, news_audit = collect_market_news(settings, market_date, config)
     macro_axes = build_macro_axes(macro, risks, market_state)
     news_clusters = build_news_clusters(news, themes, indices)
-    transmissions = build_transmission_signals(macro, risks, sectors, indices, market_state)
+    transmissions = build_transmission_signals(macro, risks, sectors, indices, market_state, market_date)
 
     validation = {
         "price_duplicates": int(prices.duplicated(["ticker", "date"]).sum()),
@@ -1972,6 +1968,8 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
         "market_date": market_date,
         "prices": price_audit,
         "fred": fred_audit,
+        "treasury_yields": treasury_audit,
+        "earnings": earnings_audit,
         "calendars": {"bls": bls_audit, "bea": bea_audit},
         "news": news_audit,
         "rotation_history": rotation_audit,
@@ -2003,6 +2001,7 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     atomic_write_csv(macro, settings.output_dir / "macro_dashboard.csv")
     atomic_write_csv(today_events, settings.output_dir / "economic_events_today.csv")
     atomic_write_csv(upcoming_events, settings.output_dir / "economic_events_upcoming.csv")
+    atomic_write_csv(earnings, settings.output_dir / "earnings_upcoming.csv")
     atomic_write_csv(news, settings.output_dir / "market_news.csv")
     atomic_write_csv(macro_axes, settings.output_dir / "macro_axes.csv")
     atomic_write_csv(news_clusters, settings.output_dir / "news_clusters.csv")
@@ -2109,7 +2108,9 @@ def rerender_market_html(output_dir: Path, as_of: pd.Timestamp) -> dict[str, Any
     indices = overview.loc[overview["category"].eq("주가지수")].copy()
     risks = overview.loc[overview["category"].eq("위험·자산")].copy()
     macro_axes = build_macro_axes(macro, risks, market_state)
-    transmissions = build_transmission_signals(macro, risks, sectors, indices, market_state)
+    transmissions = build_transmission_signals(
+        macro, risks, sectors, indices, market_state, pd.Timestamp(quality["market_date"]).normalize()
+    )
     atomic_write_csv(macro_axes, output_dir / "macro_axes.csv")
     atomic_write_csv(transmissions, output_dir / "transmission_signals.csv")
 

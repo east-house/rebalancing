@@ -111,6 +111,9 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
     macro_axes = _records(source / "macro_axes.csv")
     news_clusters = _records(source / "news_clusters.csv")
     transmissions = _records(source / "transmission_signals.csv")
+    # Earnings calendar (added 2026-11): optional so reports built before it still publish.
+    earnings_path = source / "earnings_upcoming.csv"
+    earnings = _records(earnings_path) if earnings_path.exists() else []
 
     market_date = pd.Timestamp(state["market_date"]).normalize()
     display_date = report_display_date(manifest)
@@ -146,6 +149,7 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
             "macroAxes": macro_axes,
             "newsClusters": news_clusters,
             "transmissions": transmissions,
+            "earnings": earnings,
             "quality": quality,
         }
     )

@@ -51,6 +51,8 @@ export interface MarketReportBundle {
   news: MarketReportRow[];
   macroAxes?: MarketReportRow[];
   newsClusters?: MarketReportRow[];
+  /** Scheduled earnings of covered companies over the next US business days (reports from 2026-11 on). */
+  earnings?: MarketReportRow[];
   transmissions?: MarketReportRow[];
   quality: Record<string, unknown>;
 }

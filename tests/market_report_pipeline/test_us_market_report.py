@@ -419,16 +419,30 @@ def test_market_state_detects_broad_advance() -> None:
     assert result["breadth_above_ma50"] == 0.6
 
 
-def test_macro_dashboard_names_ppiaco_without_implying_final_demand() -> None:
+def test_macro_dashboard_drops_series_that_are_not_the_released_or_current_figure() -> None:
     dates = pd.date_range("2025-06-01", periods=15, freq="MS")
-    frame = pd.DataFrame({"date": dates, "PPIACO": range(100, 115)})
+    frame = pd.DataFrame({"date": dates, "PPIACO": range(100, 115), "FEDFUNDS": [4.0] * 15})
 
     result = build_macro_dashboard(frame, pd.Timestamp("2026-08-14"))
-    row = result.loc[result["series"].eq("PPIACO")].iloc[0]
 
-    assert row["indicator"] == "광범위 상품 생산자물가 전년비"
-    assert "최종수요 PPI와 다른 계열" in row["interpretation"]
-    assert _event_latest_value("Producer Price Index", result).endswith("(관측 2026-08-01)")
+    # PPIACO is not the final-demand PPI that is released; FEDFUNDS is a lagging monthly average.
+    assert not result["series"].isin(["PPIACO", "FEDFUNDS"]).any()
+    assert _event_latest_value("Producer Price Index", result) == "공식 일정 확인; 정형 실제값 매핑 없음"
+
+
+def test_yield_spread_is_dated_by_its_older_yield_not_the_market_date() -> None:
+    frame = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-11-24", "2026-11-25", "2026-11-27"]),
+            "DGS10": [4.91, 4.85, 4.94],
+            "DGS2": [4.63, 4.61, None],
+        }
+    )
+
+    result = build_macro_dashboard(frame, pd.Timestamp("2026-11-27"))
+    spread = result.loc[result["series"].eq("DGS10-DGS2")].iloc[0]
+
+    assert pd.Timestamp(spread["observation_date"]) == pd.Timestamp("2026-11-25")
 
 
 def test_sector_display_names_are_bilingual() -> None:

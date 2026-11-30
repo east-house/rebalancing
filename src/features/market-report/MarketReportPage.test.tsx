@@ -77,7 +77,12 @@ const reportJson: MarketReportBundle = {
   todayEvents: [],
   upcomingEvents: [],
   news: [],
-  macroAxes: [{ axis: "금리", status: "완화 방향", tone: "positive", evidence: "10년물 -0.05%p", market_read: "금리 민감 자산의 반응 확인" }],
+  macroAxes: [
+    { axis: "성장", status: "개선", tone: "positive", evidence: "소매판매 6.82%", market_read: "경기민감 업종 확인" },
+    { axis: "물가", status: "재가속", tone: "caution", evidence: "CPI·근원 CPI·PCE 전년비의 직전 발표 대비 변화로 판정", market_read: "2년물 금리 확인" },
+    { axis: "금리·유동성", status: "완화 방향", tone: "positive", evidence: "10년물 -0.05%p", market_read: "금리 민감 자산의 반응 확인" },
+    { axis: "위험선호", status: "혼조·중립", tone: "neutral", evidence: "VIX 23.81, 중기 상승 참여도 63.3%", market_read: "참여 확인" },
+  ],
   newsClusters: [],
   transmissions: [{
     driver: "장기금리",
@@ -130,15 +135,32 @@ describe("시장 리포트 화면", () => {
     loadMarketReport.mockResolvedValue(reportJson);
   });
 
-  it("시황 요약과 시장 차트를 함께 표시한다", async () => {
+  it("요약 → 전일 시장 → 움직임 배경 → 주도 업종 → 추세·위험 → 경제 배경 → 다음 일정 → 원자료 순서로 명사형 제목을 보여 준다", async () => {
     render(<MarketReportPage onOpenReport={vi.fn()} onOpenPortfolioReport={vi.fn()} now={new Date("2026-08-17T01:00:00Z")} />);
 
-    expect(await screen.findByRole("heading", { name: "시황 요약" })).toBeTruthy();
-    expect(screen.getByText("전일·직전 발표 대비")).toBeTruthy();
-    expect(screen.getAllByLabelText(/^하락 /).length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { name: "주요 지수·자산" })).toBeTruthy();
-    expect(screen.getByText("지표 읽기")).toBeTruthy();
-    expect(screen.getAllByText("과열").length).toBeGreaterThan(0);
+    expect(await screen.findByRole("heading", { name: "핵심 요약" })).toBeTruthy();
+    expect(document.querySelectorAll(".report-section__head > div > span, .report-section-label").length).toBe(0); // no one-word step labels above titles
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((node) => node.textContent);
+    expect(headings).toEqual(["핵심 요약", "전일 시장", "움직임 배경", "주도 업종과 대장주", "지수 추세와 위험", "경제 배경", "다음 일정", "경제지표·대장주 원자료"]);
+    const toc = screen.getAllByRole("link").map((link) => link.textContent);
+    expect(toc).toEqual(expect.arrayContaining(["1 · 핵심 요약", "2 · 전일 시장", "3 · 움직임 배경", "4 · 주도 업종과 대장주", "5 · 지수 추세와 위험", "6 · 경제 배경", "7 · 다음 일정", "8 · 원자료"]));
+    // Every summary line links down to its section.
+    const summaryLinks = [...document.querySelectorAll(".report-summary a")].map((link) => link.getAttribute("href"));
+    expect(summaryLinks).toEqual(expect.arrayContaining(["#day", "#drivers", "#structure", "#leadership", "#macro-axes", "#watch"]));
+    expect(summaryLinks.every((href) => href && document.querySelector(href))).toBe(true);
+    // Removed duplicates: the change tiles and the separate macro-reaction section.
+    expect(screen.queryByText("전일·직전 발표 대비")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "매크로 변수와 시장 반응" })).toBeNull();
+    // Explanations sit behind the "!" next to each title and open on demand.
+    const readingTip = screen.getByRole("button", { name: "지수 추세와 위험 읽기 설명" });
+    expect(readingTip.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(readingTip);
+    expect(readingTip.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(readingTip.getAttribute("aria-controls") ?? "")?.hidden).toBe(false);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(readingTip.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelectorAll(".report-section-help").length).toBe(0);
+    expect(screen.getByText("과열 상승").className).toContain("is-caution"); // raw pipeline name still coloured
     expect(screen.getByAltText(/미국 시장 차트/)).toBeTruthy();
     expect(screen.getByText(/종가가 50일 이동평균선 위에 있는 종목 비율/)).toBeTruthy();
     expect(screen.getByText(/현재 계산 2026.06.04~2026.08.14 · 502\/503종목 · 원자료 검증 통과/)).toBeTruthy();
@@ -147,11 +169,20 @@ describe("시장 리포트 화면", () => {
     const expandedImage = screen.getByAltText(/시장 차트 확대 이미지/);
     fireEvent.error(expandedImage);
     expect(expandedImage.getAttribute("src")).toBe("/data/market-reports/2026-08-17.png");
-    expect(screen.getByRole("heading", { name: "경기·물가·금리·투자심리" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "매크로 변수와 시장 반응" })).toBeTruthy();
-    expect(screen.getByText("반응 미미")).toBeTruthy();
-    expect(screen.getByText("통상적 반응")).toBeTruthy();
-    expect(screen.getByText("실제 반응")).toBeTruthy();
+    // 경제 배경 holds only the slow-moving axes; same-day reactions are in 움직임 배경.
+    const axisNames = [...document.querySelectorAll(".report-axis-grid article > div > span")].map((node) => node.textContent);
+    expect(axisNames).toEqual(["경기", "물가", "금리·달러", "투자심리"]);
+    expect(screen.getByText(/전년비 CPI 3\.00%\(직전 대비 −0\.10%p\)/)).toBeTruthy(); // inflation card shows its numbers
+    const rateCard = screen.getByText("금리·달러").closest("article");
+    expect(rateCard?.textContent).not.toContain("확인할 점");
+    expect(rateCard?.querySelector(".report-axis-reaction")).toBeNull();
+    const reaction = screen.getByText("금리 → 성장주·부동산").closest("li");
+    expect(reaction?.textContent).toContain("반응 거의 없음"); // yield observed on the market date, so it is judged
+    expect(document.body.textContent).not.toMatch(/예상대로|예상과 반대/);
+    expect(rateCard?.textContent).toContain("10년물 −0.05%p"); // pipeline hyphen shown as a minus sign
+    expect(reaction?.textContent).toContain("정보기술·부동산 평균 1일 상대 0.0%");
+    // Raw data: every change carries its sign as text.
+    expect(screen.getAllByText("−0.05%p").length).toBeGreaterThan(0);
     expect(screen.queryByText("화면 기준일")).toBeNull();
     expect(screen.queryByText("미국 거래일")).toBeNull();
     const menu = screen.getByRole("navigation", { name: "주요 메뉴" });
@@ -162,5 +193,42 @@ describe("시장 리포트 화면", () => {
     expect(screen.queryByRole("button", { name: "매매테스트 보고서" })).toBeNull();
     expect(screen.queryByRole("button", { name: "SOXL LOC" })).toBeNull();
     expect(screen.queryByRole("button", { name: "한국 종목 후보" })).toBeNull();
+  });
+
+  it("위험·자산은 주가지수와 나눠 읽는 법을 붙이고, 기준이 다른 값은 이름으로 구분한다", async () => {
+    loadMarketReport.mockResolvedValue({
+      ...reportJson,
+      indices: [{ ...reportJson.indices[0], chart_phase: "상승 추세" }],
+      risks: [
+        { category: "위험·자산", name: "VIX", ticker: "^VIX", return_1d: -0.1, return_20d: 0.22, ma200_gap: 0.26, chart_phase: "눌림목" },
+        { category: "위험·자산", name: "High Yield Bonds", ticker: "HYG", return_1d: 0.001, return_20d: -0.01, ma200_gap: -0.02, chart_phase: "하락 추세" },
+      ],
+      summary: { ...reportJson.summary, state: { ...reportJson.summary.state, cap_vs_equal_weight_20d_gap: -0.047, ndx_drawdown_52w: -0.144, sp500_drawdown_52w: -0.067 } },
+      leaders: [{ scope: "sector", group: "Health Care", group_display: "건강관리", company_ticker: "LLY", return_20d: 0.05, return_60d: 0.1, chart_phase: "상승 추세", risk_note: "20일선 이탈 여부 확인" }],
+    });
+    render(<MarketReportPage onOpenReport={vi.fn()} onOpenPortfolioReport={vi.fn()} now={new Date("2026-08-17T01:00:00Z")} />);
+
+    expect(await screen.findByRole("heading", { name: "미국 증시 시황" })).toBeTruthy();
+    expect(screen.getByText(/한국 보고일 · 미국장 2026\.08\.14/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "위험 지표" })).toBeTruthy();
+    expect(screen.getByText("오르면 시장 불안 확대")).toBeTruthy();
+    const vixRow = screen.getByText("오르면 시장 불안 확대").closest("tr");
+    expect(vixRow?.textContent).not.toContain("눌림목"); // VIX gets no stock trend phase
+    const hyPhase = screen.getAllByText("하락 추세").find((node) => node.closest("tr")?.textContent?.includes("HYG"));
+    expect(hyPhase?.className).not.toContain("is-caution"); // risk assets are not coloured good/bad
+    const indexPhase = screen.getAllByText("상승 추세").find((node) => node.closest("tr")?.textContent?.includes("S&P 500"));
+    expect(indexPhase?.className).toContain("is-positive");
+    expect(screen.getByText("20일 수익률")).toBeTruthy();
+    // One conclusion that reads the index together with breadth.
+    const outlook = screen.getByRole("region", { name: "핵심 요약" });
+    expect(within(outlook).getByRole("heading", { name: "대응 원칙" })).toBeTruthy();
+    expect(within(outlook).getByText("전일 보합 · 지수와 다수 종목 모두 상승 추세")).toBeTruthy();
+    expect(within(outlook).getByText(/나스닥100 고점 대비 −14\.4%/)).toBeTruthy();
+    expect(within(outlook).getByText(/20일간 4\.7%p 덜 올랐습니다/)).toBeTruthy();
+    expect(within(outlook).getByText(/10년물 금리 4\.10%\(−0\.05%p\)/)).toBeTruthy(); // same-day yield is a driver
+    expect(screen.queryByText("시장 국면")).toBeNull(); // the hero no longer repeats the state
+    expect(screen.getByText(/50일선 위 종목 비율 63\.3%/)).toBeTruthy(); // same term as the rest of the page
+    expect(screen.getByText("2026년 8월분")).toBeTruthy(); // monthly CPI
+    expect(within(document.getElementById("macro") as HTMLElement).getByText("2026.08.14")).toBeTruthy(); // daily 10-year yield keeps its date
   });
 });

@@ -285,15 +285,32 @@ def _confirmation(expected_positive: bool, observed: float) -> str:
     return "일치" if (observed > 0) == expected_positive else "반대 반응"
 
 
+def _same_session(macro: pd.DataFrame, series: str, market_date: pd.Timestamp | None) -> bool:
+    """True when the series was observed on the market date (a reaction needs both on one session)."""
+    row = _macro_row(macro, series)
+    if market_date is None or row is None or pd.isna(row.get("observation_date")):
+        return False
+    return pd.Timestamp(row["observation_date"]).normalize() == pd.Timestamp(market_date).normalize()
+
+
 def build_transmission_signals(
     macro: pd.DataFrame,
     risks: pd.DataFrame,
     sectors: pd.DataFrame,
     indices: pd.DataFrame,
     market_state: dict[str, Any],
+    market_date: pd.Timestamp | None = None,
 ) -> pd.DataFrame:
     sector_map = sectors.set_index("sector")
     ten_change = _macro_number(macro, "DGS10", "change")
+    # Sector moves are from the market date; a yield change from another day is not their cause.
+    rate_same_session = _same_session(macro, "DGS10", market_date)
+    ten_row = _macro_row(macro, "DGS10")
+    ten_date = (
+        f" ({pd.Timestamp(ten_row['observation_date']):%Y-%m-%d} 관측)"
+        if ten_row is not None and pd.notna(ten_row.get("observation_date")) and not rate_same_session
+        else ""
+    )
     rate_observed = np.nanmean(
         [
             sector_map.loc[name, "relative_1d"]
@@ -315,11 +332,15 @@ def build_transmission_signals(
         [
             {
                 "driver": "장기금리",
-                "change": f"미 10년물 직전 변화 {_num(ten_change)}%p",
+                "change": f"미 10년물 1일 변화 {_num(ten_change)}%p{ten_date}",
                 "expected": "하락 시 성장주·부동산 우호, 상승 시 부담 가능",
                 "observed": f"정보기술·부동산 평균 1일 상대 {_pct(rate_observed)}",
                 # Falling yields are expected to help growth and real estate, hence the sign flip.
-                "confirmation": _driver_confirmation(-ten_change, MIN_RATE_CHANGE_PP, rate_observed) if pd.notna(ten_change) else "자료 부족",
+                "confirmation": (
+                    "시점 불일치"
+                    if pd.notna(ten_change) and not rate_same_session
+                    else _driver_confirmation(-ten_change, MIN_RATE_CHANGE_PP, rate_observed) if pd.notna(ten_change) else "자료 부족"
+                ),
             },
             {
                 "driver": "유가",
