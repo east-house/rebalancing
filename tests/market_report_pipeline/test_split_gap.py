@@ -89,24 +89,30 @@ def test_fills_empty_post_split_sessions_from_a_short_yahoo_window(monkeypatch):
     assert "yahoo.com" in calls[1] and len(calls) == 2  # Nasdaq not needed.
 
 
+def test_tries_the_other_yahoo_host_before_nasdaq(monkeypatch):
+    calls = install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, yahoo_window(NASDAQ_AFTER_SPLIT)])
+    assert download().attrs["split_gap_filled"] == ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25"]
+    assert "query2" in calls[1] and "query1" in calls[2] and len(calls) == 3
+
+
 def test_falls_back_to_nasdaq_when_the_short_window_is_empty(monkeypatch):
-    calls = install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, nasdaq(NASDAQ_AFTER_SPLIT)])
+    calls = install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, STILL_EMPTY, nasdaq(NASDAQ_AFTER_SPLIT)])
     result = download()
     assert result["date"].max() == pd.Timestamp("2026-11-25")
     assert result.set_index("date").loc[pd.Timestamp("2026-11-20"), "close"] == pytest.approx(79.24)
     assert result.attrs["split_gap_filled"] == ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25"]
-    assert "nasdaq.com" in calls[2]
+    assert "query1" in calls[2] and "nasdaq.com" in calls[3]
 
 
 def test_refuses_nasdaq_rows_on_a_different_price_basis(monkeypatch):
     unadjusted = [(day, close * 8 if day == "2026-11-19" else close) for day, close in NASDAQ_AFTER_SPLIT]
-    install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, nasdaq(unadjusted)])
+    install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, STILL_EMPTY, nasdaq(unadjusted)])
     with pytest.raises(RuntimeError, match="Price data not ready"):
         download()
 
 
 def test_refuses_when_no_source_covers_every_gap_session(monkeypatch):
-    install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), yahoo_window(NASDAQ_AFTER_SPLIT[:-1]), nasdaq(NASDAQ_AFTER_SPLIT[:-1])])
+    install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), yahoo_window(NASDAQ_AFTER_SPLIT[:-1]), yahoo_window(NASDAQ_AFTER_SPLIT[:-1]), nasdaq(NASDAQ_AFTER_SPLIT[:-1])])
     with pytest.raises(RuntimeError, match="Price data not ready"):
         download()
 

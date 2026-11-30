@@ -31,7 +31,12 @@ import requests
 LOGGER = logging.getLogger(__name__)
 
 NASDAQ_HISTORY_URL = "https://api.nasdaq.com/api/quote/{symbol}/historical"
-YAHOO_CHART_URL = "https://query2.finance.yahoo.com/v8/finance/chart/{symbol}"
+# Both Yahoo hosts: they can serve different copies of the same chart (query2 was complete
+# locally while it still had the post-split rows empty for the GitHub runner).
+YAHOO_CHART_URLS = (
+    "https://query2.finance.yahoo.com/v8/finance/chart/{symbol}",
+    "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}",
+)
 HEADERS = {"Accept": "application/json", "User-Agent": "rebalancing-market-report/1.0 data-pipeline"}
 # Overlapping closes may differ by a dividend adjustment, never by a split ratio.
 ANCHOR_TOLERANCE = 0.02
@@ -82,13 +87,13 @@ def fetch_nasdaq_history(symbol: str, start: pd.Timestamp, end: pd.Timestamp, *,
     return pd.DataFrame(records, columns=["date", *FILL_COLUMNS])
 
 
-def fetch_yahoo_window(symbol: str, start: pd.Timestamp, end: pd.Timestamp, *, timeout: int) -> pd.DataFrame:
+def fetch_yahoo_window(symbol: str, start: pd.Timestamp, end: pd.Timestamp, *, timeout: int, url: str = YAHOO_CHART_URLS[0]) -> pd.DataFrame:
     """Adjusted daily OHLCV from Yahoo for a short window (start and end inclusive)."""
 
     start_utc = pd.Timestamp(start).tz_localize("UTC")
     end_utc = (pd.Timestamp(end) + pd.Timedelta(days=1)).tz_localize("UTC")
     response = requests.get(
-        YAHOO_CHART_URL.format(symbol=symbol),
+        url.format(symbol=symbol),
         params={"period1": int(start_utc.timestamp()), "period2": int(end_utc.timestamp()), "interval": "1d", "includeAdjustedClose": "true"},
         headers=HEADERS,
         timeout=timeout,
@@ -144,10 +149,13 @@ def fill_split_gap(
         return frame, []
     anchor = complete_before.sort_values("date").iloc[-1]
     gap_dates = frame.loc[empty, "date"]
-    sources = (
-        ("Yahoo short window", lambda: fetch_yahoo_window(provider_symbol or symbol, anchor["date"], gap_dates.max(), timeout=timeout)),
-        ("Nasdaq history", lambda: fetch_nasdaq_history(symbol, anchor["date"], gap_dates.max(), timeout=timeout)),
-    )
+    yahoo_symbol = provider_symbol or symbol
+    sources = [
+        (f"Yahoo short window ({url.split('/')[2]})",
+         lambda url=url: fetch_yahoo_window(yahoo_symbol, anchor["date"], gap_dates.max(), timeout=timeout, url=url))
+        for url in YAHOO_CHART_URLS
+    ]
+    sources.append(("Nasdaq history", lambda: fetch_nasdaq_history(symbol, anchor["date"], gap_dates.max(), timeout=timeout)))
     by_date = None
     for source, fetch in sources:
         try:
