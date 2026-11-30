@@ -3,7 +3,7 @@ import copy
 import pandas as pd
 import pytest
 
-from market_report_pipeline import support
+from market_report_pipeline import split_gap, support
 
 # SNDK 2026-11: Yahoo carried the 8:1 split (2026-11-20) and the rebased history but left
 # every session after the split empty.
@@ -54,7 +54,31 @@ def install(monkeypatch, responses):
 
     monkeypatch.setattr(support.requests, "get", get)
     monkeypatch.setattr(support.time, "sleep", lambda *_: None)
+    monkeypatch.delenv("MERITZ_APP_KEY", raising=False)
+    monkeypatch.delenv("MERITZ_APP_SECRET", raising=False)
     return calls
+
+
+def with_meritz(monkeypatch):
+    monkeypatch.setenv("MERITZ_APP_KEY", "test-key")
+    monkeypatch.setenv("MERITZ_APP_SECRET", "test-secret")
+    split_gap._meritz_token.clear()
+    posts = []
+
+    def post(url, **kwargs):
+        posts.append(url)
+        return Response({"access_token": "test-token", "expires_in": 43200})
+
+    monkeypatch.setattr(support.requests, "post", post)
+    return posts
+
+
+def meritz(rows, code="0000"):
+    return Response({"rsp_cd": code, "data": [
+        {"date": pd.Timestamp(day).strftime("%Y%m%d"), "prpr": f"{close:.4f}", "oprc": f"{close:.4f}",
+         "hprc": f"{close:.4f}", "lprc": f"{close:.4f}", "acml_vol": "1000", "dcpn_cnt": 4}
+        for day, close in reversed(rows)  # newest first, as Meritz returns them
+    ]})
 
 
 def download():
@@ -122,3 +146,36 @@ def test_without_a_split_event_the_gap_is_not_filled(monkeypatch):
     with pytest.raises(RuntimeError, match="Price data not ready"):
         download()
     assert len(calls) == 1  # No fallback request.
+
+
+NASDAQ_LAGGING = nasdaq(NASDAQ_AFTER_SPLIT[:-1])  # the latest session not posted yet
+
+
+def test_falls_back_to_meritz_when_yahoo_and_nasdaq_miss_a_session(monkeypatch):
+    calls = install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, STILL_EMPTY, NASDAQ_LAGGING, meritz(NASDAQ_AFTER_SPLIT)])
+    posts = with_meritz(monkeypatch)
+    result = download()
+    assert result.set_index("date").loc[pd.Timestamp("2026-11-25"), "close"] == pytest.approx(73.61)
+    assert result.attrs["split_gap_filled"] == ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25"]
+    assert "imeritz.com" in calls[4] and len(posts) == 1
+
+
+def test_meritz_tries_the_next_exchange_when_one_has_no_rows(monkeypatch):
+    calls = install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, STILL_EMPTY, NASDAQ_LAGGING, meritz([]), meritz(NASDAQ_AFTER_SPLIT)])
+    with_meritz(monkeypatch)
+    assert download().attrs["split_gap_filled"] == ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25"]
+    assert len(calls) == 6
+
+
+def test_meritz_error_code_leaves_the_gap_to_the_readiness_check(monkeypatch):
+    install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, STILL_EMPTY, NASDAQ_LAGGING, meritz([], code="0760")])
+    with_meritz(monkeypatch)
+    with pytest.raises(RuntimeError, match="Price data not ready"):
+        download()
+
+
+def test_meritz_is_not_called_without_credentials(monkeypatch):
+    calls = install(monkeypatch, [yahoo(EMPTY_AFTER_SPLIT), STILL_EMPTY, STILL_EMPTY, NASDAQ_LAGGING])
+    with pytest.raises(RuntimeError, match="Price data not ready"):
+        download()
+    assert not any("imeritz.com" in url for url in calls)

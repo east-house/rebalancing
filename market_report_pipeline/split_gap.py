@@ -6,7 +6,9 @@ for a week). Those sessions are filled from, in order:
 
 1. Yahoo again, asked only for the days from the last pre-split session (a short window came back
    complete while the long history request still had the post-split rows empty), then
-2. Nasdaq's daily history (it can lag a session or two behind),
+2. Nasdaq's daily history (it can lag a session or two behind), then
+3. Meritz Securities' overseas daily candles, split-adjusted (only when MERITZ_APP_KEY and
+   MERITZ_APP_SECRET are set; read-only quote calls),
 
 only when:
 
@@ -23,6 +25,9 @@ Yahoo window converts row timestamps exactly as the main download does.
 from __future__ import annotations
 
 import logging
+import os
+import time
+import uuid
 from typing import Any
 
 import pandas as pd
@@ -41,6 +46,75 @@ HEADERS = {"Accept": "application/json", "User-Agent": "rebalancing-market-repor
 # Overlapping closes may differ by a dividend adjustment, never by a split ratio.
 ANCHOR_TOLERANCE = 0.02
 FILL_COLUMNS = ["open", "high", "low", "close", "volume"]
+
+MERITZ_BASE_URL = "https://openapi.imeritz.com:9443"
+# Nasdaq, NYSE Arca/American (sector ETFs), NYSE. A wrong exchange answers "0000" with no rows,
+# so each is tried until one returns rows.
+MERITZ_EXCHANGES = ("OQ", "AX", "NY")
+MERITZ_OK_CODES = {"0000", "0001", "5820", "5822"}
+_meritz_token: dict[str, Any] = {}
+
+
+def _meritz_credentials() -> tuple[str, str] | None:
+    key, secret = os.environ.get("MERITZ_APP_KEY", "").strip(), os.environ.get("MERITZ_APP_SECRET", "").strip()
+    return (key, secret) if key and secret else None
+
+
+def _meritz_access_token(key: str, secret: str, *, timeout: int) -> str:
+    """Access token reused until shortly before it expires (Meritz asks not to issue one per call)."""
+
+    if _meritz_token.get("key") == key and time.time() < _meritz_token.get("expires", 0):
+        return _meritz_token["token"]
+    response = requests.post(
+        f"{MERITZ_BASE_URL}/oauth2/token",
+        data={"grant_type": "client_credentials", "client_id": key, "client_secret": secret, "scope": "login"},
+        headers={"content-type": "application/x-www-form-urlencoded"},
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    body = response.json()
+    _meritz_token.update(key=key, token=body["access_token"], expires=time.time() + int(body.get("expires_in", 43200)) - 60)
+    return _meritz_token["token"]
+
+
+def _mac_address() -> str:
+    """Header the Meritz gateway requires on every request."""
+
+    node = uuid.getnode()
+    return "".join(f"{(node >> shift) & 0xFF:02X}" for shift in range(40, -1, -8))
+
+
+def fetch_meritz_history(symbol: str, start: pd.Timestamp, end: pd.Timestamp, *, timeout: int) -> pd.DataFrame:
+    """Split-adjusted daily OHLCV from Meritz between two US session dates (inclusive)."""
+
+    credentials = _meritz_credentials()
+    if credentials is None:
+        return pd.DataFrame(columns=["date", *FILL_COLUMNS])
+    headers = {"authorization": f"Bearer {_meritz_access_token(*credentials, timeout=timeout)}", "mac_address": _mac_address()}
+    for exchange in MERITZ_EXCHANGES:
+        response = requests.get(
+            f"{MERITZ_BASE_URL}/market/v1/overseas/candles/days",
+            params={"mrkt_div_code": "OV", "mrkt_cls_code": exchange, "iscd": symbol.upper(), "dely_rltm_cls_code": "1",
+                    "mod_stpr_cls_code": "0", "from": f"{start:%Y%m%d}", "to": f"{end:%Y%m%d}"},
+            headers=headers,
+            timeout=timeout,
+        )
+        # The gateway reports every error as HTTP 500 with rsp_cd, so the body decides.
+        body = response.json() or {}
+        code = str(body.get("rsp_cd") or "")
+        if code not in MERITZ_OK_CODES:
+            raise RuntimeError(f"Meritz rsp_cd {code or 'missing'} (HTTP {response.status_code})")
+        records = []
+        for row in body.get("data") or []:
+            date = pd.to_datetime(row.get("date"), format="%Y%m%d", errors="coerce")
+            values = {"open": _number(row.get("oprc")), "high": _number(row.get("hprc")), "low": _number(row.get("lprc")),
+                      "close": _number(row.get("prpr")), "volume": _number(row.get("acml_vol"))}
+            if pd.isna(date) or any(values[column] is None for column in ("open", "high", "low", "close")):
+                continue
+            records.append({"date": date.normalize(), **values})
+        if records:
+            return pd.DataFrame(records, columns=["date", *FILL_COLUMNS])
+    return pd.DataFrame(columns=["date", *FILL_COLUMNS])
 
 
 def split_dates(payload: dict[str, Any]) -> list[pd.Timestamp]:
@@ -156,6 +230,8 @@ def fill_split_gap(
         for url in YAHOO_CHART_URLS
     ]
     sources.append(("Nasdaq history", lambda: fetch_nasdaq_history(symbol, anchor["date"], gap_dates.max(), timeout=timeout)))
+    if _meritz_credentials() is not None:
+        sources.append(("Meritz daily candles", lambda: fetch_meritz_history(symbol, anchor["date"], gap_dates.max(), timeout=timeout)))
     by_date = None
     for source, fetch in sources:
         try:
