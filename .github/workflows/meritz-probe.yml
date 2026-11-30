@@ -1,0 +1,71 @@
+name: Meritz API probe (temporary)
+
+# One-off connectivity check from a GitHub runner. Read-only quote calls; prints dates and
+# closes only, never the key, secret or token. Removed after the check.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query overseas daily candles
+        env:
+          MERITZ_APP_KEY: ${{ secrets.MERITZ_APP_KEY }}
+          MERITZ_APP_SECRET: ${{ secrets.MERITZ_APP_SECRET }}
+        shell: python
+        run: |
+          import json, os, urllib.error, urllib.parse, urllib.request, uuid
+
+          BASE = "https://openapi.imeritz.com:9443"
+          key, secret = os.environ["MERITZ_APP_KEY"], os.environ["MERITZ_APP_SECRET"]
+          node = uuid.getnode()
+          mac = "".join(f"{(node >> s) & 0xFF:02X}" for s in range(40, -1, -8))
+
+          def read(opener):
+              try:
+                  with opener() as r:
+                      return r.status, json.load(r)
+              except urllib.error.HTTPError as e:
+                  try:
+                      return e.code, json.load(e)
+                  except ValueError:
+                      return e.code, {}
+              except (urllib.error.URLError, TimeoutError) as e:
+                  return None, {"error": f"connection failed: {type(e).__name__} {getattr(e, 'reason', '')}"}
+
+          def post_form(path, fields):
+              req = urllib.request.Request(BASE + path, data=urllib.parse.urlencode(fields).encode(),
+                                           headers={"content-type": "application/x-www-form-urlencoded"})
+              return read(lambda: urllib.request.urlopen(req, timeout=20))
+
+          status, body = post_form("/oauth2/token", {"grant_type": "client_credentials", "client_id": key,
+                                                     "client_secret": secret, "scope": "login"})
+          token = body.get("access_token")
+          print("token:", status, "issued" if token else f"failed {body.get('rsp_cd') or body.get('error')} {body.get('rsp_msg') or body.get('error_description') or ''}")
+          if not token:
+              raise SystemExit(1)
+
+          def candles(exchange, symbol, adjusted):
+              query = {"mrkt_div_code": "OV", "mrkt_cls_code": exchange, "iscd": symbol, "dely_rltm_cls_code": "1",
+                       "mod_stpr_cls_code": "0" if adjusted else "1", "from": "20261117", "to": "20261130"}
+              req = urllib.request.Request(f"{BASE}/market/v1/overseas/candles/days?{urllib.parse.urlencode(query)}",
+                                           headers={"authorization": f"Bearer {token}", "mac_address": mac})
+              status, data = read(lambda: urllib.request.urlopen(req, timeout=20))
+              rows = data.get("data") or []
+              closes = [(row.get("date"), row.get("prpr"), row.get("dcpn_cnt")) for row in rows]
+              print(f"{symbol} {exchange} {'adjusted' if adjusted else 'raw'}: http={status} rsp_cd={data.get('rsp_cd')} "
+                    f"{data.get('rsp_msg') or data.get('error') or ''} {data.get('rsp_sub_msg') or ''} rows={len(rows)} {closes}")
+
+          try:
+              for exchange, symbol in (("OQ", "SNDK"), ("OQ", "AAPL"), ("AX", "XLK"), ("NY", "XLK"), ("AX", "ITA"), ("NY", "ITA")):
+                  candles(exchange, symbol, True)
+              candles("OQ", "SNDK", False)
+          finally:
+              status, _ = post_form("/oauth2/revoke", {"client_id": key, "client_secret": secret,
+                                                       "token_type_hint": "access_token", "token": token})
+              print("revoke:", status)
