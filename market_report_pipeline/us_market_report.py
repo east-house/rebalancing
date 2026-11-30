@@ -226,6 +226,8 @@ def collect_context_prices(
         raise ValueError("Invalid price collection retry limits")
     deadline = time.monotonic() + time_budget
     STOCK_CACHE.mkdir(parents=True, exist_ok=True)
+    # Sessions filled from Nasdaq after a split left Yahoo rows empty (see split_gap.py).
+    split_gap_fills: dict[str, list[str]] = {}
 
     def one(symbol: str, attempt: int) -> tuple[str, pd.DataFrame, bool, str | None]:
         if time.monotonic() >= deadline:
@@ -251,7 +253,7 @@ def collect_context_prices(
                 - pd.offsets.Day(int(data_cfg["cache_overlap_days"])),
             )
         def download(start: pd.Timestamp) -> pd.DataFrame:
-            return _completed_price_rows(_download_yahoo_frame(
+            frame = _download_yahoo_frame(
                 symbol,
                 start,
                 expected_latest + pd.offsets.Day(1),
@@ -259,7 +261,10 @@ def collect_context_prices(
                 max_retries=max_attempts,
                 expected_latest=expected_latest,
                 single_attempt=attempt,
-            ))
+            )
+            if frame.attrs.get("split_gap_filled"):
+                split_gap_fills[symbol] = list(frame.attrs["split_gap_filled"])
+            return _completed_price_rows(frame)
 
         rebased = False
         try:
@@ -342,6 +347,7 @@ def collect_context_prices(
                               "fresh": bool(latest is not None and latest == expected_latest),
                               "collection_passes": passes.get(symbol, 0), "error": errors.get(symbol, {}).get("error")})
     retry_audit = {"rounds": rounds, "symbol_checks": symbol_checks,
+                   "split_gap_fills": dict(sorted(split_gap_fills.items())),
                    "collection_time_budget_seconds": time_budget,
                    "time_budget_exhausted": time.monotonic() >= deadline}
     if not frames:
@@ -1732,7 +1738,7 @@ def write_market_report(
 
 VIX는 향후 약 30일 S&P 500 기대 변동성을 반영한다. 원유·달러·채권은 주식시장 원인을 단정하는 값이 아니라 주식 움직임과 일치하는지 확인하는 교차검증 자료다.
 
-## 3. 섹터 리더십
+## 3. 섹터 강도 순위
 
 섹터 점수는 S&P 500 대비 5·20·60일 상대강도와 섹터 구성종목의 50일선 상회 비율을 결합한다. ETF는 섹터 비교 프록시일 뿐 매수 제안이 아니다.
 
@@ -1740,7 +1746,7 @@ VIX는 향후 약 30일 S&P 500 기대 변동성을 반영한다. 원유·달러
 |---:|---|---:|---:|---:|---:|---:|---|---|---|
 {sector_lines}
 
-## 4. 테마 리더십
+## 4. 테마 강도 순위
 
 우주·위성 등 테마는 공식 GICS 섹터가 아니므로 대표 ETF를 비교 프록시로, 유동성 필터를 통과한 개별 종목을 대장주 후보로 사용한다.
 

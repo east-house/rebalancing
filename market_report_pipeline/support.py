@@ -14,6 +14,7 @@ import requests
 
 from .io_utils import atomic_write_parquet
 from .price_observation import save_observation, utc_stamp
+from .split_gap import fill_split_gap
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -182,8 +183,10 @@ def _download_yahoo_frame(
             for column in [*PRICE_COLUMNS, "adj_close"]:
                 frame[column] = pd.to_numeric(frame[column], errors="coerce")
             frame = _apply_adjusted_ohlc(frame)
+            split_filled: list[str] = []
             if expected_latest is not None:
                 expected = pd.Timestamp(expected_latest).normalize()
+                frame, split_filled = fill_split_gap(frame, payload, symbol, expected, timeout=timeout)
                 required = ["open", "high", "low", "close"]
                 complete = frame.dropna(subset=["date", *required])
                 target = frame.loc[frame["date"].eq(expected)]
@@ -200,6 +203,8 @@ def _download_yahoo_frame(
                 ["date", "ticker", "provider_symbol", "open", "high", "low", "close", "volume"]
             ].sort_values("date").drop_duplicates("date", keep="last")
             result.attrs["collection_attempts"] = attempt
+            if split_filled:
+                result.attrs["split_gap_filled"] = split_filled
             ready = True
             return result
         except Exception as error:  # noqa: BLE001
