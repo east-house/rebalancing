@@ -5,7 +5,7 @@ import { Link } from "../../app/navigation";
 import { topicLabel } from "../news/newsDigest";
 import { TitleWithInfo } from "./InfoTip";
 import { koreanDate, minusSigns, number, pct, signedChange, text } from "./reportFormat";
-import { rateIsSameSession } from "./summaryRules";
+import { eventClock, eventLabel, rateIsSameSession } from "./summaryRules";
 
 /** The report shows the strongest few; the news tab (/news) has the rest by topic. */
 export const REPORT_NEWS_LIMIT = 3;
@@ -113,6 +113,11 @@ export default function DriversSection({ report }: { report: MarketReportBundle 
       </div>
       {stale.length > 0 && (
         <p className="report-section__note">관측일이 미국장 {koreanDate(report.marketDate)}과 다른 값({stale.map((row) => row.name).join(", ")})은 그날 주가의 원인으로 판정하지 않았습니다.</p>
+      )}
+      {report.todayEvents.length > 0 && (
+        <p className="report-section__note">
+          미국장 {koreanDate(report.marketDate)} 발표(미 동부시간): {report.todayEvents.map((row) => `${eventClock(text(row, "event_time"))} ${eventLabel(text(row, "event"))}`).join(", ")}. 이 거래일 주가에 이미 반영된 발표입니다.
+        </p>
       )}
       {(report.transmissions ?? []).length > 0 && (
         <>

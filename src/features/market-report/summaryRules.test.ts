@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { MarketReportBundle } from "../../api/marketReports";
-import { eventClock, eventLabel, rateIsSameSession, reportSummary } from "./summaryRules";
+import {
+  eventClock, eventLabel, isTradeDay, rateIsSameSession, reportSummary, scheduledEarnings, scheduledEvents, scheduleStart,
+} from "./summaryRules";
 
 // Shaped on the 2026-11-30 report (US session 2026-11-27).
 const report = {
@@ -77,6 +79,36 @@ describe("핵심 요약", () => {
     expect(summary.actions.some((line) => line.startsWith("물가: "))).toBe(true);
     expect(summary.actions).toContain("일정: 12/04 08:30(미 동부시간) 고용보고서 전후로 변동성이 커질 수 있어 신규 매수는 나눠서 합니다.");
     expect(point(report, "#macro-axes")).toContain("CPI 3.10%(10월분, 월간 자료)");
+  });
+
+  it("일정은 리포트를 활용하는 미국 거래일부터 보여 주고, 시장일 발표는 지난 일정으로 뺀다", () => {
+    // 한국 12/02 리포트: 미국장 12/01을 다루고 미국 12/02 거래에 쓰인다.
+    const dec2 = {
+      ...report,
+      displayDate: "2026-12-02",
+      marketDate: "2026-12-01",
+      tradeDate: "2026-12-02",
+      todayEvents: [{ event: "Job Openings and Labor Turnover Survey for October 2026", event_time: "2026-12-01 10:00:00" }],
+      upcomingEvents: [
+        { event: "News | GDP by County and Personal Income by County, 2025", event_time: "2026-12-02 08:30:00" },
+        { event: "Employment Situation for November 2026", event_time: "2026-12-04 08:30:00" },
+      ],
+      earnings: [
+        { report_date: "2026-12-01", symbol: "OLD", market_cap: 9e11 },
+        { report_date: "2026-12-02", symbol: "CRM", market_cap: 2.5e11 },
+      ],
+    } as unknown as MarketReportBundle;
+
+    expect(scheduleStart(dec2)).toBe("2026-12-02");
+    expect(scheduledEvents(dec2).map((row) => row.event_time)).toEqual(["2026-12-02 08:30:00", "2026-12-04 08:30:00"]);
+    expect(scheduledEarnings(dec2).map((row) => row.symbol)).toEqual(["CRM"]);
+    expect(isTradeDay(dec2, "2026-12-02 08:30:00")).toBe(true);
+    expect(isTradeDay(dec2, "2026-12-04")).toBe(false);
+    expect(point(dec2, "#watch")).not.toContain("JOLTS");
+    expect(point(dec2, "#watch")).toContain("12/02 08:30 지역별 GDP·소득");
+
+    // tradeDate가 없는 이전 리포트는 시장일 다음 날부터.
+    expect(scheduleStart({ ...dec2, tradeDate: undefined })).toBe("2026-12-02");
   });
 
   it("발표명과 시각은 변환 없이 표시용으로만 다듬는다", () => {

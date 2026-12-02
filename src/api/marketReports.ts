@@ -31,6 +31,8 @@ export interface MarketReportBundle {
   schemaVersion: number;
   displayDate: string;
   marketDate: string;
+  /** US session the report is read for (first XNYS session on/after displayDate). Reports from 2026-12-03 on. */
+  tradeDate?: string;
   generatedAt: string;
   purpose: string;
   dashboardImage?: string;

@@ -98,6 +98,8 @@ def test_group_without_a_rising_top_stock_shows_no_leader() -> None:
     sectors, leaders = build_sector_leadership(stocks, benchmark)
     assert sectors.iloc[0]["leader"] == NO_LEADER
     assert leaders.empty and "leader_score" in leaders.columns
+    # The leader's own day move is published so the stock pages can show it next to the group's.
+    assert "return_1d" in leaders.columns
 
 
 def _bundle() -> dict:

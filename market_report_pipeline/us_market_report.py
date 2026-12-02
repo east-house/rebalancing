@@ -724,7 +724,7 @@ def build_index_overview(
 
 LEADER_COLUMNS = [
     "scope", "group", "group_display", "name", "ticker", "company_ticker", "leader_score",
-    "return_20d", "return_60d", "volume_ratio_20", "chart_phase", "rsi14", "ma20_gap", "risk_note",
+    "return_1d", "return_20d", "return_60d", "volume_ratio_20", "chart_phase", "rsi14", "ma20_gap", "risk_note",
 ]
 
 
@@ -764,6 +764,7 @@ def build_sector_leadership(
             "ticker": leader["ticker"],
             "company_ticker": f"{leader['name']} ({leader['ticker']})",
             "leader_score": leader["leader_score"],
+            "return_1d": leader.get("return_1d"),
             "return_20d": leader["return_20d"],
             "return_60d": leader["return_60d"],
             "volume_ratio_20": leader["volume_ratio_20"],
@@ -885,6 +886,7 @@ def build_theme_leadership(
             "ticker": leader["ticker"],
             "company_ticker": f"{leader['name']} ({leader['ticker']})",
             "leader_score": leader["leader_score"],
+            "return_1d": leader.get("return_1d"),
             "return_20d": leader["return_20d"],
             "return_60d": leader["return_60d"],
             "volume_ratio_20": leader["volume_ratio_20"],

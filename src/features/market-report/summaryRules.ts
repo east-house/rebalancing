@@ -57,6 +57,39 @@ export function eventClock(value: string): string {
   return match ? `${match[1]}/${match[2]} ${match[3]}` : value;
 }
 
+/** Next calendar day of a "YYYY-MM-DD" date, as text (no time zone involved). */
+function nextDay(date: string): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + 1);
+  return value.toISOString().slice(0, 10);
+}
+
+/**
+ * First US date the report's schedule covers: the session the reader acts on (tradeDate). Reports
+ * published before tradeDate existed fall back to the day after the market date, where their
+ * upcoming window already began. Releases on the market date itself are past, not upcoming.
+ */
+export function scheduleStart(report: MarketReportBundle): string {
+  return report.tradeDate ?? nextDay(report.marketDate);
+}
+
+/** Official releases from the schedule start on (US Eastern dates as written). */
+export function scheduledEvents(report: MarketReportBundle): MarketReportRow[] {
+  const start = scheduleStart(report);
+  return report.upcomingEvents.filter((row) => str(row, "event_time").slice(0, 10) >= start);
+}
+
+/** Earnings from the schedule start on (US dates as written). */
+export function scheduledEarnings(report: MarketReportBundle): MarketReportRow[] {
+  const start = scheduleStart(report);
+  return (report.earnings ?? []).filter((row) => str(row, "report_date").slice(0, 10) >= start);
+}
+
+/** True when a US date is the session this report is read for. */
+export function isTradeDay(report: MarketReportBundle, usDate: string): boolean {
+  return Boolean(report.tradeDate) && usDate.slice(0, 10) === report.tradeDate;
+}
+
 export interface SummaryPoint { label: string; text: string; href: string }
 export interface ReportSummary { headline: string; points: SummaryPoint[]; actions: string[] }
 
@@ -155,10 +188,10 @@ function background(report: MarketReportBundle): string {
 }
 
 function upcoming(report: MarketReportBundle): string {
-  const events = [...report.todayEvents, ...report.upcomingEvents]
+  const events = scheduledEvents(report)
     .slice(0, SUMMARY_EVENTS)
     .map((row) => `${eventClock(str(row, "event_time"))} ${eventLabel(str(row, "event"))}`);
-  const earnings = [...(report.earnings ?? [])]
+  const earnings = scheduledEarnings(report)
     .sort((a, b) => (num(b, "market_cap") ?? 0) - (num(a, "market_cap") ?? 0))
     .slice(0, SUMMARY_EARNINGS)
     .map((row) => `${str(row, "symbol")}(${str(row, "report_date").slice(5, 10).replace("-", "/")})`);
@@ -175,7 +208,7 @@ function actions(report: MarketReportBundle): string[] {
   if (str(inflation, "status") === "재가속") {
     extra.push("물가: 물가 상승률이 다시 오르는 구간이라 금리에 민감한 성장주 비중 확대는 서두르지 않습니다.");
   }
-  const big = [...report.todayEvents, ...report.upcomingEvents]
+  const big = scheduledEvents(report)
     .find((row) => /employment situation|consumer price index|fomc|federal open market/i.test(str(row, "event")));
   if (big) {
     extra.push(`일정: ${eventClock(str(big, "event_time"))}(미 동부시간) ${eventLabel(str(big, "event"))} 전후로 변동성이 커질 수 있어 신규 매수는 나눠서 합니다.`);

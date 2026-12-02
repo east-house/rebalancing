@@ -29,7 +29,7 @@ const snapshot: SiteSnapshot = {
   reports: [{ displayDate: "2026-11-20", marketDate: "2026-11-19", state: "반등·전환 시도", riskLevel: "높음", topSector: "유틸리티 (Utilities)", topTheme: "바이오테크" }],
   instruments: [{ ticker: "AMD", name: "Advanced Micro Devices", kind: "stock", quotes: [], leaderships: [{
     date: "2026-11-20", marketDate: "2026-11-19", scope: "theme", group: "AI 반도체", slug: "ai-반도체", score: 0.9, phase: "추세 진행",
-    return20d: 0.1, return60d: 0.2, rsi14: 60, ma20Gap: 0.02, volumeRatio: 1.1, riskNote: "20일선 이탈 여부 확인" }] }],
+    return1d: 0.031, return20d: 0.1, return60d: 0.2, rsi14: 60, ma20Gap: 0.02, volumeRatio: 1.1, riskNote: "20일선 이탈 여부 확인" }] }],
   groups: [],
 };
 

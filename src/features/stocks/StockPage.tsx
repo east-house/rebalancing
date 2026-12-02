@@ -95,11 +95,12 @@ export default function StockPage({ ticker }: { ticker: string }) {
         {item.leaderships.length > 0 && <Card>
           <CardHeader><CardTitle>선정일별 지표</CardTitle><CardDescription>섹터·테마 안에서 20일·60일 수익률, 거래량, 52주 범위 위치가 가장 강해 선정된 날의 지표입니다.</CardDescription></CardHeader>
           <Table minWidth={860}>
-            <THead><Tr><Th>보고일</Th><Th>미국장 기준일</Th><Th>구분</Th><Th className="text-right">모멘텀 점수</Th><Th className="text-right">20일</Th><Th className="text-right">60일</Th><Th className="text-right">RSI</Th><Th className="text-right">거래량 비율</Th><Th>추세 국면</Th><Th>리스크 요인</Th></Tr></THead>
+            <THead><Tr><Th>보고일</Th><Th>미국장 기준일</Th><Th>구분</Th><Th className="text-right">모멘텀 점수</Th><Th className="text-right">1일</Th><Th className="text-right">20일</Th><Th className="text-right">60일</Th><Th className="text-right">RSI</Th><Th className="text-right">거래량 비율</Th><Th>추세 국면</Th><Th>리스크 요인</Th></Tr></THead>
             <TBody>{item.leaderships.map((entry) => <Tr key={`${entry.date}-${entry.scope}-${entry.slug}`}>
               <Td><Link href={`/market/${entry.date}`}>{entry.date}</Link></Td><Td>{entry.marketDate}</Td>
               <Td><Link href={`/${entry.scope === "sector" ? "sectors" : "themes"}/${encodeURIComponent(entry.slug)}`}>{entry.group}</Link></Td>
               <Td className="text-right">{fixed(entry.score === null ? null : entry.score * 100, 1)}</Td>
+              <Td className={`text-right ${toneClass(entry.return1d)}`}>{signedPct(entry.return1d)}</Td>
               <Td className={`text-right ${toneClass(entry.return20d)}`}>{signedPct(entry.return20d)}</Td><Td className={`text-right ${toneClass(entry.return60d)}`}>{signedPct(entry.return60d)}</Td>
               <Td className="text-right">{fixed(entry.rsi14, 0)}</Td><Td className="text-right">{fixed(entry.volumeRatio, 2)}</Td><Td>{entry.phase}</Td><Td>{entry.riskNote}</Td>
             </Tr>)}</TBody>

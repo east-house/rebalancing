@@ -20,6 +20,8 @@ export interface LeaderEntry {
   slug: string;
   score: number | null;
   phase: string;
+  /** The leader's own move on the report's US session. Null for reports before 2026-12-03. */
+  return1d: number | null;
   return20d: number | null;
   return60d: number | null;
   rsi14: number | null;
@@ -60,6 +62,11 @@ export interface GroupEntry {
   leaderTicker: string;
   leaderPhase: string;
   quality: string;
+  /** Day move on the report's US session, and versus the S&P 500 (sectors only). */
+  return1d: number | null;
+  relative1d: number | null;
+  /** Rank places gained since the previous session (positive = moved up). */
+  rankChange1d: number | null;
   return5d: number | null;
   return20d: number | null;
   relative20d: number | null;
@@ -120,7 +127,7 @@ export function buildSnapshot(index: MarketReportIndexItem[], reports: MarketRep
       const group = str(row, "group_display") || str(row, "group");
       instrument(ticker, str(row, "name"), "stock").leaderships.push({
         date, marketDate, scope, group, slug: slugify(group), score: num(row, "leader_score"), phase: str(row, "chart_phase"),
-        return20d: num(row, "return_20d"), return60d: num(row, "return_60d"), rsi14: num(row, "rsi14"),
+        return1d: num(row, "return_1d"), return20d: num(row, "return_20d"), return60d: num(row, "return_60d"), rsi14: num(row, "rsi14"),
         ma20Gap: num(row, "ma20_gap"), volumeRatio: num(row, "volume_ratio_20"), riskNote: str(row, "risk_note"),
       });
     }
@@ -151,6 +158,7 @@ export function buildSnapshot(index: MarketReportIndexItem[], reports: MarketRep
         record.history.push({
           date, marketDate, rank: num(row, "rank"), score: num(row, kind === "sector" ? "sector_score" : "theme_score"),
           leader, leaderTicker: tickerOf(leader), leaderPhase: str(row, "leader_phase"), quality: str(row, "leadership_quality"),
+          return1d: num(row, "return_1d"), relative1d: num(row, "relative_1d"), rankChange1d: num(row, "rank_change_1d"),
           return5d: num(row, "return_5d"), return20d: num(row, "return_20d"), relative20d: num(row, "relative_20d"),
           breadth50: num(row, "above_ma50_breadth"), members: num(row, kind === "sector" ? "constituents" : "members_available"),
         });

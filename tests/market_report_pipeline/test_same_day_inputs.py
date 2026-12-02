@@ -32,10 +32,21 @@ class Response:
 
 
 def test_treasury_yields_reach_the_market_date(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(same_day_inputs.requests, "get", lambda *args, **kwargs: Response(TREASURY_CSV))
+    requested: list[str] = []
+
+    def fake_get(url: str, *args: object, **kwargs: object) -> Response:
+        requested.append(url)
+        return Response(TREASURY_CSV)
+
+    monkeypatch.setattr(same_day_inputs.requests, "get", fake_get)
 
     frame, audit = same_day_inputs.collect_treasury_yields(pd.Timestamp("2026-11-27"))
 
+    # Treasury's yearly archive file (the old daily-treasury-rates.csv address returns 404).
+    assert requested == [
+        "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
+        "daily-treasury-rate-archives/par-yield-curve-rates-2026.csv"
+    ]
     assert list(frame["date"].dt.strftime("%Y-%m-%d")) == ["2026-11-24", "2026-11-25", "2026-11-27"]
     assert frame.iloc[-1][["DGS10", "DGS2"]].tolist() == [4.94, 4.69]
     assert audit["matches_market_date"] is True

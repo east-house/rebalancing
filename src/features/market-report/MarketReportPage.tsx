@@ -22,7 +22,7 @@ import MarketSidebar from "./MarketSidebar";
 import MarketStructureSection, { DASHBOARD_HEIGHT, DASHBOARD_WIDTH, dashboardSrc, showStaticDashboard } from "./MarketStructureSection";
 import { leadersByRank } from "./outlookRules";
 import ReportOutlook from "./ReportOutlook";
-import { eventClock, eventLabel } from "./summaryRules";
+import { eventClock, eventLabel, isTradeDay, scheduledEarnings, scheduledEvents } from "./summaryRules";
 import { fixed, koreanDate, number, pct, phaseClass, signedChange, text } from "./reportFormat";
 import "./marketReportPage.css";
 
@@ -239,9 +239,9 @@ export default function MarketReportPage({
               <section className="report-section" id="watch">
                 <div className="report-section__head"><div><TitleWithInfo title="다음 일정" label="다음 일정" info="발표·실적 전후에는 변동성이 커질 수 있습니다. 일정은 방향 예측보다 신규 진입·주문 시점을 조절하는 데 사용하세요. 경제지표 시각은 미국 동부시간, 실적일은 미국 날짜이며 발표 시각은 회사 사정으로 바뀔 수 있습니다." /></div><CalendarDays size={19} /></div>
                 <h3 className="report-section__subtitle" id="calendar">경제지표 발표</h3>
-                <div className="report-table-wrap"><table><thead><tr><th>미 동부시간</th><th>발표</th><th>해석 기준</th></tr></thead><tbody>{[...report.todayEvents, ...report.upcomingEvents].map((row) => <tr key={`${text(row, "event_time")}-${text(row, "event")}`}><td>{eventClock(text(row, "event_time"))}</td><td>{eventLabel(text(row, "event"))}<small> · {text(row, "event")}</small></td><td>{text(row, "interpretation")}</td></tr>)}{report.todayEvents.length + report.upcomingEvents.length === 0 ? <EmptyRow columns={3}>수집된 공식 일정이 없습니다.</EmptyRow> : null}</tbody></table></div>
+                <div className="report-table-wrap"><table><thead><tr><th>미 동부시간</th><th>발표</th><th>해석 기준</th></tr></thead><tbody>{scheduledEvents(report).map((row) => <tr key={`${text(row, "event_time")}-${text(row, "event")}`}><td>{eventClock(text(row, "event_time"))}{isTradeDay(report, text(row, "event_time")) ? <small> · 이번 거래일</small> : null}</td><td>{eventLabel(text(row, "event"))}<small> · {text(row, "event")}</small></td><td>{text(row, "interpretation")}</td></tr>)}{scheduledEvents(report).length === 0 ? <EmptyRow columns={3}>수집된 공식 일정이 없습니다.</EmptyRow> : null}</tbody></table></div>
                 <h3 className="report-section__subtitle" id="earnings">주요 실적 발표</h3>
-                <div className="report-table-wrap"><table><thead><tr><th>미국 날짜</th><th>회사(티커)</th><th>발표 시점</th><th>EPS 예상</th></tr></thead><tbody>{(report.earnings ?? []).map((row) => <tr key={`${text(row, "report_date")}-${text(row, "symbol")}`}><td>{koreanDate(text(row, "report_date"))}</td><td>{text(row, "name")} ({text(row, "symbol")})</td><td>{text(row, "timing")}</td><td>{text(row, "eps_forecast")}</td></tr>)}{(report.earnings ?? []).length === 0 ? <EmptyRow columns={4}>{report.earnings ? "다음 5거래일 안에 예정된 대상 종목 실적 발표가 없습니다." : "이 리포트에는 실적 일정이 수집되지 않았습니다."}</EmptyRow> : null}</tbody></table></div>
+                <div className="report-table-wrap"><table><thead><tr><th>미국 날짜</th><th>회사(티커)</th><th>발표 시점</th><th>EPS 예상</th></tr></thead><tbody>{scheduledEarnings(report).map((row) => <tr key={`${text(row, "report_date")}-${text(row, "symbol")}`}><td>{koreanDate(text(row, "report_date"))}{isTradeDay(report, text(row, "report_date")) ? <small> · 이번 거래일</small> : null}</td><td>{text(row, "name")} ({text(row, "symbol")})</td><td>{text(row, "timing")}</td><td>{text(row, "eps_forecast")}</td></tr>)}{scheduledEarnings(report).length === 0 ? <EmptyRow columns={4}>{report.earnings ? "다음 5거래일 안에 예정된 대상 종목 실적 발표가 없습니다." : "이 리포트에는 실적 일정이 수집되지 않았습니다."}</EmptyRow> : null}</tbody></table></div>
               </section>
 
               <details className="report-section report-raw" id="raw-data">

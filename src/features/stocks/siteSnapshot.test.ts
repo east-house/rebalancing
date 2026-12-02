@@ -13,9 +13,9 @@ function report(displayDate: string, marketDate: string, rank: number): MarketRe
     summary: { state: {}, topSector: null, weakestSector: null, topTheme: null },
     indices: [{ ticker: "^GSPC", name: "S&P 500", category: "주가지수", close: 7000.123456, return_1d: 0.01, chart_phase: "추세 진행" }],
     risks: [],
-    sectors: [{ sector: "Utilities", sector_display: "유틸리티 (Utilities)", rank, sector_score: 90.4545, leader: "Consolidated Edison (ED)", leadership_quality: "상승 확산" }],
+    sectors: [{ sector: "Utilities", sector_display: "유틸리티 (Utilities)", rank, sector_score: 90.4545, leader: "Consolidated Edison (ED)", leadership_quality: "상승 확산", return_1d: -0.012, relative_1d: -0.02, rank_change_1d: 2 }],
     themes: [{ theme: "바이오테크", proxy: "IBB", rank: 1, theme_score: 80, leader: "Regeneron Pharmaceuticals (REGN)" }],
-    leaders: [{ ticker: "ED", name: "Consolidated Edison", scope: "sector", group_display: "유틸리티 (Utilities)", leader_score: 0.92783727, chart_phase: "추세 진행", return_20d: 0.05 }],
+    leaders: [{ ticker: "ED", name: "Consolidated Edison", scope: "sector", group_display: "유틸리티 (Utilities)", leader_score: 0.92783727, chart_phase: "추세 진행", return_1d: 0.031, return_20d: 0.05 }],
     macro: [], todayEvents: [], upcomingEvents: [], news: [], quality: {},
   };
 }
@@ -33,6 +33,9 @@ describe("site snapshot", () => {
     const sector = snapshot.groups.find((g) => g.kind === "sector")!;
     expect(sector).toMatchObject({ slug: "utilities", name: "유틸리티 (Utilities)" });
     expect(sector.history.map((h) => [h.date, h.rank, h.leaderTicker])).toEqual([["2026-11-20", 1, "ED"], ["2026-11-19", 3, "ED"]]);
+    // Each report's day move and rank change ride along, so the stock pages change with every report.
+    expect(sector.history[0]).toMatchObject({ return1d: -0.012, relative1d: -0.02, rankChange1d: 2 });
+    expect(ed.leaderships[0].return1d).toBe(0.031);
   });
 
   it("extracts tickers from report labels", () => {
@@ -43,7 +46,7 @@ describe("site snapshot", () => {
 
 describe("ticker page search-exposure filter", () => {
   const reports = Array.from({ length: 50 }, (_, index) => ({ displayDate: `2026-01-${String(50 - index).padStart(2, "0")}`, marketDate: "", state: "", riskLevel: "", topSector: "", topTheme: "" }));
-  const leader = (date: string) => ({ date, marketDate: date, scope: "sector" as const, group: "G", slug: "g", score: 1, phase: "", return20d: 0, return60d: 0, rsi14: 50, ma20Gap: 0, volumeRatio: 1, riskNote: "" });
+  const leader = (date: string) => ({ date, marketDate: date, scope: "sector" as const, group: "G", slug: "g", score: 1, phase: "", return1d: 0, return20d: 0, return60d: 0, rsi14: 50, ma20Gap: 0, volumeRatio: 1, riskNote: "" });
   const quote = (date: string) => ({ date, marketDate: date, close: 1, return1d: 0, return20d: 0, return60d: 0, ma200Gap: 0, rsi14: 50, phase: "" });
   const stock = (dates: string[]) => ({ ticker: "AAA", name: "A", kind: "stock" as const, leaderships: dates.map(leader), quotes: [] });
 
@@ -67,7 +70,7 @@ describe("ticker page search-exposure filter", () => {
 
 describe("stock list URL state", () => {
   const rec = (ticker: string, kind: "stock" | "etf", selections: number, last: string) => ({ ticker, name: `${ticker} Inc`, kind, quotes: [],
-    leaderships: Array.from({ length: selections }, () => ({ date: last, marketDate: last, scope: "sector" as const, group: "G", slug: "g", score: 1, phase: "", return20d: 0, return60d: 0, rsi14: 0, ma20Gap: 0, volumeRatio: 0, riskNote: "" })) });
+    leaderships: Array.from({ length: selections }, () => ({ date: last, marketDate: last, scope: "sector" as const, group: "G", slug: "g", score: 1, phase: "", return1d: 0, return20d: 0, return60d: 0, rsi14: 0, ma20Gap: 0, volumeRatio: 0, riskNote: "" })) });
   const items = [rec("BBB", "stock", 2, "2026-11-20"), rec("AAA", "stock", 5, "2026-10-01"), rec("CCC", "etf", 0, "")];
 
   it("round-trips filters through the query string and ignores unknown values", () => {

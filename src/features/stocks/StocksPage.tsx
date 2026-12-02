@@ -48,6 +48,14 @@ export function listSearch(state: ListState): string {
 
 const latestRecord = (item: InstrumentRecord) => [item.leaderships[0]?.date, item.quotes[0]?.date].filter(Boolean).sort().pop() ?? "";
 
+/** Most recent recorded day move of an instrument and its report date (null when none was recorded). */
+export function latestMove(item: InstrumentRecord): { value: number; date: string } | null {
+  const entries = [...item.quotes, ...item.leaderships]
+    .filter((entry): entry is typeof entry & { return1d: number } => typeof entry.return1d === "number")
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return entries[0] ? { value: entries[0].return1d, date: entries[0].date } : null;
+}
+
 export function filterInstruments(items: InstrumentRecord[], state: ListState): InstrumentRecord[] {
   const q = state.q.trim().toLowerCase();
   const rows = items.filter((item) => (state.kind === "all" || item.kind === state.kind) && (!q || item.ticker.toLowerCase().includes(q) || item.name.toLowerCase().includes(q)));
@@ -57,13 +65,22 @@ export function filterInstruments(items: InstrumentRecord[], state: ListState): 
   return rows.sort((a, b) => b.leaderships.length - a.leaderships.length || b.quotes.length - a.quotes.length || byTicker(a, b));
 }
 
+/** Rank places gained since the previous session: ▲ up, ▼ down, – unchanged. */
+export function RankMove({ value }: { value: number | null | undefined }) {
+  if (value === null || value === undefined) return null;
+  const label = value > 0 ? `▲${value}` : value < 0 ? `▼${Math.abs(value)}` : "–";
+  const title = value > 0 ? `전 거래일보다 ${value}계단 상승` : value < 0 ? `전 거래일보다 ${Math.abs(value)}계단 하락` : "전 거래일과 같은 순위";
+  return <small className={`ml-1 tabular-nums ${toneClass(value)}`} title={title} aria-label={title}>{label}</small>;
+}
+
 function GroupTable({ groups, kind }: { groups: GroupRecord[]; kind: "sector" | "theme" }) {
-  return <Table minWidth={560} stack>
-    <THead><Tr><Th>순위 · {kind === "sector" ? "섹터" : "테마"}</Th><Th className="text-right">RS 점수</Th><Th className="text-right">20일 수익률</Th><Th>대장주</Th><Th>확산 여부</Th></Tr></THead>
+  return <Table minWidth={640} stack>
+    <THead><Tr><Th>순위 · {kind === "sector" ? "섹터" : "테마"}</Th><Th className="text-right">1일</Th><Th className="text-right">RS 점수</Th><Th className="text-right">20일 수익률</Th><Th>대장주</Th><Th>확산 여부</Th></Tr></THead>
     <TBody>{groups.map((group) => {
       const latest = group.history[0];
       return <Tr key={group.slug}>
-        <Td><span className="mr-2 inline-block min-w-5 text-right text-muted-foreground tabular-nums">{latest?.rank ?? "—"}</span><Link href={`/${kind === "sector" ? "sectors" : "themes"}/${encodeURIComponent(group.slug)}`} className="font-semibold">{group.name}</Link></Td>
+        <Td><span className="mr-2 inline-block min-w-5 text-right text-muted-foreground tabular-nums">{latest?.rank ?? "—"}</span><Link href={`/${kind === "sector" ? "sectors" : "themes"}/${encodeURIComponent(group.slug)}`} className="font-semibold">{group.name}</Link><RankMove value={latest?.rankChange1d} /></Td>
+        <Td className={`text-right ${toneClass(latest?.return1d)}`}>{signedPct(latest?.return1d)}</Td>
         <Td className="text-right">{fixed(latest?.score, 1)}</Td>
         <Td className={`text-right ${toneClass(latest?.return20d)}`}>{signedPct(latest?.return20d)}</Td>
         <Td>{latest?.leaderTicker ? <Link href={`/stocks/${encodeURIComponent(latest.leaderTicker)}`}>{latest.leader}</Link> : latest?.leader ?? "—"}</Td>
@@ -82,6 +99,7 @@ export default function StocksPage() {
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${listSearch(list)}`);
   }, [list]);
   const latestDate = snapshot?.latestReportDate ?? "";
+  const latestMarketDate = snapshot?.reports.find((report) => report.displayDate === latestDate)?.marketDate ?? "";
   const groups = useMemo(() => {
     const current = (records: GroupRecord[]) => records.filter((g) => g.history[0]?.date === latestDate).sort((a, b) => (a.history[0]?.rank ?? 99) - (b.history[0]?.rank ?? 99));
     return { sectors: current(snapshot?.groups.filter((g) => g.kind === "sector") ?? []), themes: current(snapshot?.groups.filter((g) => g.kind === "theme") ?? []) };
@@ -97,8 +115,8 @@ export default function StocksPage() {
       {snapshot && <>
         <SnapshotNote date={snapshot.latestReportDate} count={snapshot.reports.length} />
         <div className="grid grid-cols-1 gap-4 md:gap-6 xl:grid-cols-2">
-          <Card><CardHeader><CardTitle>섹터 상대강도 순위</CardTitle><CardDescription>{latestDate} 리포트 · S&amp;P 500 11개 섹터</CardDescription></CardHeader><GroupTable groups={groups.sectors} kind="sector" /></Card>
-          <Card><CardHeader><CardTitle>테마 상대강도 순위</CardTitle><CardDescription>{latestDate} 리포트 · 테마별 대표 종목 묶음</CardDescription></CardHeader><GroupTable groups={groups.themes} kind="theme" /></Card>
+          <Card><CardHeader><CardTitle>섹터 상대강도 순위</CardTitle><CardDescription>{latestDate} 리포트(미국장 {latestMarketDate}) · S&amp;P 500 11개 섹터 · 1일은 그날 등락, ▲▼는 전 거래일 대비 순위 변화</CardDescription></CardHeader><GroupTable groups={groups.sectors} kind="sector" /></Card>
+          <Card><CardHeader><CardTitle>테마 상대강도 순위</CardTitle><CardDescription>{latestDate} 리포트(미국장 {latestMarketDate}) · 테마별 대표 종목 묶음 · 1일은 기준 ETF 등락</CardDescription></CardHeader><GroupTable groups={groups.themes} kind="theme" /></Card>
         </div>
         <AdSlot />
         <Card className="flex flex-col gap-3">
@@ -111,17 +129,19 @@ export default function StocksPage() {
           </div>
           <p className="m-0 text-xs text-muted-foreground" aria-live="polite">{instruments.length}개 중 {Math.min(shown, instruments.length)}개 표시</p>
           <Table minWidth={640} stack>
-            <THead><Tr><Th>종목</Th><Th className="text-right">대장주 선정</Th><Th>최근 기록</Th><Th>최근 추세 국면</Th></Tr></THead>
+            <THead><Tr><Th>종목</Th><Th className="text-right">최근 1일</Th><Th className="text-right">대장주 선정</Th><Th>최근 기록</Th><Th>최근 추세 국면</Th></Tr></THead>
             <TBody>{instruments.slice(0, shown).map((item) => {
               const lead = item.leaderships[0], quote = item.quotes[0];
+              const move = latestMove(item);
               return <Tr key={item.ticker}>
                 <Td className="min-w-44"><Link href={`/stocks/${encodeURIComponent(item.ticker)}`} className="font-semibold">{item.ticker}</Link>{item.kind !== "stock" && <Badge className="ml-2">{KIND_LABEL[item.kind]}</Badge>}<small>{item.name}</small></Td>
+                <Td className={`text-right ${toneClass(move?.value)}`}>{signedPct(move?.value)}{move ? <small>{move.date}</small> : null}</Td>
                 <Td className="text-right">{item.leaderships.length ? `${item.leaderships.length}회` : "—"}</Td>
                 <Td>{lead ? `${lead.date} · ${lead.group}` : quote ? `${quote.date} 리포트` : "—"}</Td>
                 <Td>{lead?.phase ?? quote?.phase ?? "—"}</Td>
               </Tr>;
             })}
-            {instruments.length === 0 && <Tr><Td colSpan={4} className="text-muted-foreground">조건에 맞는 종목이 없습니다.</Td></Tr>}</TBody>
+            {instruments.length === 0 && <Tr><Td colSpan={5} className="text-muted-foreground">조건에 맞는 종목이 없습니다.</Td></Tr>}</TBody>
           </Table>
           {shown < instruments.length && <Button variant="outline" className="self-center" onClick={() => setShown((count) => count + PAGE_SIZE)}>더 보기 ({instruments.length - shown}개 남음)</Button>}
         </Card>

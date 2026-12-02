@@ -10,6 +10,7 @@ import { FEATURED_GUIDES } from "../../content/featuredGuides";
 import { fixed, plainPct, signedPct, toneClass } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import { eventTimeText, rowNumber, rowText } from "../market-report/rowValues";
+import { scheduledEvents } from "../market-report/summaryRules";
 import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
 import { useWatchlist } from "../stocks/watchlist";
 import { reportChanges, type RankMove, type ReportChanges } from "./reportChanges";
@@ -62,7 +63,7 @@ export default function HomePage({ now }: { now?: Date }) {
   const watchlist = useWatchlist();
   const state = report?.summary.state;
   const news = (report?.newsClusters?.length ? report.newsClusters : report?.news ?? []).slice(0, 3);
-  const events = report ? [...report.todayEvents, ...report.upcomingEvents].slice(0, 4) : [];
+  const events = report ? scheduledEvents(report).slice(0, 4) : [];
   const risk = state ? rowText(state, "risk_level") : "";
   const changes = report ? reportChanges(report, previous) : null;
   const leaders = report ? [...report.leaders].sort((a, b) => (rowNumber(b, "leader_score") ?? 0) - (rowNumber(a, "leader_score") ?? 0)).slice(0, 5) : [];

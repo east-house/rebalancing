@@ -24,9 +24,12 @@ import requests
 
 LOGGER = logging.getLogger(__name__)
 
+# Yearly par yield curve file. Treasury moved it here in late 2026 (the old
+# daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve address now returns 404);
+# the columns and MM/DD/YYYY dates are unchanged.
 TREASURY_YIELD_URL = (
     "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
-    "daily-treasury-rates.csv/{year}/all"
+    "daily-treasury-rate-archives/par-yield-curve-rates-{year}.csv"
 )
 # Treasury column → the FRED series the rest of the pipeline already reads.
 TREASURY_COLUMNS = {"10 Yr": "DGS10", "2 Yr": "DGS2"}
@@ -68,7 +71,6 @@ def fetch_treasury_history(years: Iterable[int], *, timeout: float = 30.0) -> pd
     for year in sorted(set(years)):
         response = requests.get(
             TREASURY_YIELD_URL.format(year=year),
-            params={"type": "daily_treasury_yield_curve", "field_tdr_date_value": year, "_format": "csv"},
             headers=HTTP_HEADERS,
             timeout=timeout,
         )

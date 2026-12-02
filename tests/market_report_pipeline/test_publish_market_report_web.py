@@ -17,6 +17,18 @@ def test_report_display_date_uses_weekday_run_date() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("korean_date", "trade_date"),
+    [
+        ("2026-12-02", "2026-12-02"),  # Wednesday report → that day's US session
+        ("2026-11-30", "2026-11-30"),  # Monday report after a Friday session
+        ("2026-11-26", "2026-11-27"),  # Thanksgiving: the next XNYS session
+    ],
+)
+def test_trade_date_is_the_us_session_the_report_is_used_for(korean_date: str, trade_date: str) -> None:
+    assert MODULE.next_execution_date(pd.Timestamp(korean_date)).strftime("%Y-%m-%d") == trade_date
+
+
 def test_report_display_date_rejects_weekend() -> None:
     with pytest.raises(ValueError, match="Weekend reports are not published"):
         MODULE.report_display_date({"as_of": "2026-08-16 00:00:00"})

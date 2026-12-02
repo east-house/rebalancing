@@ -13,7 +13,7 @@ import { newsForTheme } from "../news/newsDigest";
 import { NewsRow } from "../news/NewsRow";
 import { useNewsDigest } from "../news/useNewsDigest";
 import type { GroupRecord, SiteSnapshot } from "./siteSnapshot";
-import { SnapshotNote } from "./StocksPage";
+import { RankMove, SnapshotNote } from "./StocksPage";
 import { useSiteSnapshot } from "./useSiteSnapshot";
 
 export function groupSummary(group: GroupRecord, snapshot: Pick<SiteSnapshot, "reports">): string {
@@ -61,9 +61,9 @@ export default function GroupPage({ kind, slug }: { kind: "sector" | "theme"; sl
         <Card>
           <CardHeader><CardTitle>날짜별 순위와 대장주</CardTitle><CardDescription>상대강도(RS) 점수는 {label}끼리 비교한 0~100 백분위입니다. 1위라도 그날 올랐다는 뜻은 아닙니다.</CardDescription></CardHeader>
           <Table minWidth={900} stack>
-            <THead><Tr><Th>보고일</Th><Th className="text-right">순위</Th><Th className="text-right">RS 점수</Th><Th className="text-right">5일</Th><Th className="text-right">20일</Th><Th className="text-right">S&amp;P 500 대비 20일</Th><Th className="text-right">50일선 위</Th><Th>확산 여부</Th><Th>대장주 / 추세 국면</Th></Tr></THead>
+            <THead><Tr><Th>보고일</Th><Th className="text-right">순위</Th><Th className="text-right">1일</Th><Th className="text-right">RS 점수</Th><Th className="text-right">5일</Th><Th className="text-right">20일</Th><Th className="text-right">S&amp;P 500 대비 20일</Th><Th className="text-right">50일선 위</Th><Th>확산 여부</Th><Th>대장주 / 추세 국면</Th></Tr></THead>
             <TBody>{group.history.map((entry) => <Tr key={entry.date}>
-              <Td><Link href={`/market/${entry.date}`}>{entry.date}</Link></Td><Td className="text-right">{entry.rank ?? "—"}</Td><Td className="text-right">{fixed(entry.score, 1)}</Td>
+              <Td><Link href={`/market/${entry.date}`}>{entry.date}</Link></Td><Td className="text-right">{entry.rank ?? "—"}<RankMove value={entry.rankChange1d} /></Td><Td className={`text-right ${toneClass(entry.return1d)}`}>{signedPct(entry.return1d)}</Td><Td className="text-right">{fixed(entry.score, 1)}</Td>
               <Td className={`text-right ${toneClass(entry.return5d)}`}>{signedPct(entry.return5d)}</Td><Td className={`text-right ${toneClass(entry.return20d)}`}>{signedPct(entry.return20d)}</Td>
               <Td className={`text-right ${toneClass(entry.relative20d)}`}>{signedPct(entry.relative20d)}</Td><Td className="text-right">{plainPct(entry.breadth50)}</Td><Td>{entry.quality}</Td>
               <Td>{entry.leaderTicker ? <Link href={`/stocks/${encodeURIComponent(entry.leaderTicker)}`}>{entry.leader}</Link> : entry.leader}<small>{entry.leaderPhase}</small></Td>
