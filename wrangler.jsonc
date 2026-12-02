@@ -3,6 +3,11 @@
   "name": "rebalancing",
   "compatibility_date": "2026-07-19",
   "main": "./worker/index.js",
+  // 22:30 UTC Sun–Thu = 07:30 KST Mon–Fri: asks GitHub to start the daily market report
+  // (worker/scheduledDispatch.js). Needs the GITHUB_DISPATCH_TOKEN secret.
+  "triggers": {
+    "crons": ["30 22 * * SUN-THU"]
+  },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",

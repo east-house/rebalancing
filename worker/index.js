@@ -1,3 +1,5 @@
+import { handleScheduled } from "./scheduledDispatch.js";
+
 const LATEST_QUOTES_PATH = "/api/market-data/latest";
 const LATEST_QUOTES_KEY = "market-data/latest/quotes/all.json.gz";
 const HISTORY_PATH_PREFIX = "/api/market-data/history/";
@@ -355,6 +357,9 @@ export async function handleEtfResearch(
 
 
 export default {
+  scheduled(controller, env, context) {
+    handleScheduled(controller, env, context);
+  },
   async fetch(request, env, context) {
     const published = await handlePublishedReport(request, env, context);
     if (published) return published;
