@@ -48,6 +48,7 @@ from .us_market_html_report import (
     render_market_html,
 )
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
+from .price_fallback import fill_from_meritz
 from .same_day_inputs import collect_earnings_calendar, collect_treasury_yields, overlay_treasury_yields
 from .market_state import (
     CLASSIFICATION_VERSION,
@@ -358,6 +359,18 @@ def collect_context_prices(
             write_json({"expected_latest": expected_latest, "rounds": rounds}, settings.output_dir / "price_collection_progress.json")
             if not pending or time.monotonic() >= deadline:
                 break
+    # Symbols Yahoo never completed: fill the missing sessions from Meritz (see price_fallback.py).
+    meritz_fills: dict[str, list[str]] = {}
+    meritz_misses: dict[str, str] = {}
+    for symbol in pending:
+        filled_frame, sessions, reason = fill_from_meritz(
+            symbol, frames_by_symbol.get(symbol), expected_latest, timeout=int(data_cfg.get("request_timeout_seconds", 30)))
+        if sessions:
+            frames_by_symbol[symbol] = filled_frame
+            meritz_fills[symbol] = sessions
+            errors.pop(symbol, None)
+        elif reason:
+            meritz_misses[symbol] = reason
     frames = [frames_by_symbol[symbol] for symbol in sorted(frames_by_symbol)]
     failures = [errors[symbol] for symbol in sorted(errors)]
     cache_hits = len(cached_symbols)
@@ -371,6 +384,8 @@ def collect_context_prices(
                               "collection_passes": passes.get(symbol, 0), "error": errors.get(symbol, {}).get("error")})
     retry_audit = {"rounds": rounds, "symbol_checks": symbol_checks,
                    "split_gap_fills": dict(sorted(split_gap_fills.items())),
+                   "meritz_fills": dict(sorted(meritz_fills.items())),
+                   "meritz_misses": dict(sorted(meritz_misses.items())),
                    "collection_time_budget_seconds": time_budget,
                    "time_budget_exhausted": time.monotonic() >= deadline}
     if not frames:
