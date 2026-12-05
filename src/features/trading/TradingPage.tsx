@@ -9,6 +9,7 @@ import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { koreanDate, pct } from "../market-report/reportFormat";
 import { marketStructure } from "../market-report/outlookRules";
 import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
+import MarketTabs from "../market-report/MarketTabs";
 import I1SignalCard, { useI1Reports } from "./I1SignalCard";
 import { i1Marks } from "./i1Signal";
 import {
@@ -192,6 +193,7 @@ export default function TradingPage({ now }: { now?: Date }) {
   const i1 = useI1Reports();
   return (
     <AppShell current="market" footerNote="규칙 기반 매매 조건 · 매수·매도 추천이 아닙니다">
+      <MarketTabs current="trading" />
       <PageHeader eyebrow="시장 · 매매 리포트" title="매매 리포트"
         description={<>시장 리포트의 국면·일정·대장주를 매매일의 진입 규모, 일정 대응, 스윙 후보 조건으로 정리합니다. 시장 상태 자체는 <Link href="/market">시장 리포트</Link>에서 봅니다.</>} />
       {loading && !report && <p role="status" className="m-0 text-sm text-muted-foreground">매매 리포트를 불러오는 중입니다.</p>}
