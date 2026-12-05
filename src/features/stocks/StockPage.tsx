@@ -1,12 +1,10 @@
 import { useEffect, useMemo } from "react";
-import { Star } from "lucide-react";
 
 import { Link } from "../../app/navigation";
 import { robotsContent } from "../../app/routes";
 import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import StocksSidebar from "./StocksSidebar";
-import { Button } from "../../components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
@@ -17,7 +15,6 @@ import type { InstrumentRecord, SiteSnapshot } from "./siteSnapshot";
 import { CloseTrend, SelectionStrip } from "./StockCharts";
 import { KIND_LABEL, SnapshotNote } from "./StocksPage";
 import { useSiteSnapshot } from "./useSiteSnapshot";
-import { toggleWatch, useWatchlist } from "./watchlist";
 
 /** One-paragraph plain-language summary; also used by the prerender script. */
 export function instrumentSummary(item: InstrumentRecord, snapshot: Pick<SiteSnapshot, "reports">): string {
@@ -36,9 +33,7 @@ export function instrumentSummary(item: InstrumentRecord, snapshot: Pick<SiteSna
 
 export default function StockPage({ ticker }: { ticker: string }) {
   const { snapshot, error } = useSiteSnapshot();
-  const watchlist = useWatchlist();
   const item = useMemo(() => snapshot?.instruments.find((entry) => entry.ticker === ticker), [snapshot, ticker]);
-  const watched = watchlist.includes(ticker);
   const indexable = item && snapshot ? indexDecision(item, snapshot).indexable : null;
   // The search-exposure filter decides robots for ticker pages (RootApp leaves them to this page).
   useEffect(() => {
@@ -66,11 +61,10 @@ export default function StockPage({ ticker }: { ticker: string }) {
     <AppShell current="themes" footerNote="종목별 리포트 기록" sidebar={<StocksSidebar />}>
       <PageHeader eyebrow={<Link href="/stocks" className="no-underline">테마 및 섹터 · 종목</Link>}
         title={item ? `${item.name && item.name !== item.ticker ? `${item.name} ` : ""}(${ticker})` : ticker}
-        description={item && snapshot ? instrumentSummary(item, snapshot) : undefined}
-        actions={item && <Button variant={watched ? "default" : "outline"} aria-pressed={watched} onClick={() => toggleWatch(ticker)}><Star className={cn(watched && "fill-current")} /> {watched ? "관심 종목 해제" : "관심 종목 추가"}</Button>} />
+        description={item && snapshot ? instrumentSummary(item, snapshot) : undefined} />
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       {!snapshot && !error && <p role="status" className="m-0 text-sm text-muted-foreground">종목 자료를 불러오는 중입니다.</p>}
-      {snapshot && !item && <Alert variant="warning">최근 리포트에 {ticker} 기록이 없습니다. <Link href="/stocks">종목 목록</Link>에서 다른 종목을 찾아보세요.</Alert>}
+      {snapshot && !item && <Alert variant="warning">최근 리포트에 {ticker} 기록이 없습니다. <Link href="/stocks">테마 및 섹터</Link>에서 다른 종목을 찾아보세요.</Alert>}
       {snapshot && item && <>
         <div className="flex flex-wrap items-center gap-2"><Badge>{KIND_LABEL[item.kind]}</Badge>{item.category && <Badge>{item.category}</Badge>}
           {groupLinks.map((link) => <Link key={link.href} href={link.href} className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary no-underline">{link.label}</Link>)}</div>

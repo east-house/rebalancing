@@ -130,9 +130,6 @@ describe("RootApp routes", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Advanced Micro Devices (AMD)" })).toBeTruthy();
     expect(screen.getByText(/최근 1개 시장 리포트 중 1번 AI 반도체의 대장주로 선정/)).toBeTruthy();
     expect(canonical()).toBe("https://tm-reports.com/stocks/AMD");
-    fireEvent.click(screen.getByRole("button", { name: /관심 종목 추가/ }));
-    expect(JSON.parse(localStorage.getItem("tm.watchlist.v1") ?? "[]")).toEqual(["AMD"]);
-    localStorage.removeItem("tm.watchlist.v1");
   });
 
   it("renders the public policy pages at stable URLs", () => {

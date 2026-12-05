@@ -193,7 +193,6 @@ async function main() {
     })),
     ...(["about", "privacy", "terms", "contact"] as const).map((kind) => ({ route: { page: "info", kind } as Route, body: renderAt({ page: "info", kind } as Route, <SiteInfoPage kind={kind} />) })),
     { route: { page: "myPortfolio" }, body: shell(`<h1>내 포트폴리오 점검</h1><p>${esc(routeMeta({ page: "myPortfolio" }).description)}</p><p>${link("/portfolio-report", "전략 모의계좌 보기")}</p>`) },
-    { route: { page: "watchlist" }, body: shell("<h1>관심 종목</h1><p>이 브라우저에 저장한 관심 종목을 모아 봅니다.</p>") },
   ];
   if (data && snapshot) {
     pages.push({ route: { page: "market" }, body: marketHubHtml(data.index), lastmod: today });

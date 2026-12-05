@@ -18,10 +18,8 @@ export default function StocksSidebar() {
   return <SectionSidebar label="테마 및 섹터" groups={[
     { items: [
       { href: "/stocks", label: "섹터·테마 순위" },
-      { href: "/stocks#news", label: "테마별 뉴스" },
-      { href: "/stocks#issues", label: "시장 이슈 뉴스" },
-      { href: "/stocks#instruments", label: "종목·ETF 목록" },
-      { href: "/watchlist", label: "관심 종목" },
+      { href: "/stocks#theme-news", label: "테마별 뉴스" },
+      { href: "/stocks#sector-news", label: "섹터별 뉴스" },
     ] },
     { title: "섹터", items: groupItems(snapshot, "sector") },
     { title: "테마", items: groupItems(snapshot, "theme") },

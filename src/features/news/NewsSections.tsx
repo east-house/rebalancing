@@ -30,18 +30,19 @@ function ConfirmationBar({ topic }: { topic: NewsTopic }) {
 const TOPIC_PREVIEW = 5;
 
 /** One theme's (or market issue's) news with the price check made the day each item appeared. */
-export function TopicSection({ topic, rank }: { topic: NewsTopic; rank?: number }) {
+export function TopicSection({ topic, rank, link }: { topic: NewsTopic; rank?: number; link?: { href: string; label: string } }) {
   const [expanded, setExpanded] = useState(false);
   const hidden = topic.items.length - TOPIC_PREVIEW;
   const shown = expanded ? topic.items : topic.items.slice(0, TOPIC_PREVIEW);
   return (
     <section id={`topic-${topic.slug}`} aria-labelledby={`topic-${topic.slug}-title`} className="flex scroll-mt-20 flex-col gap-3 rounded-[10px] border bg-card p-4 md:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id={`topic-${topic.slug}-title`} className="m-0 text-base font-bold">
+        <h4 id={`topic-${topic.slug}-title`} className="m-0 text-base font-bold">
           {rank !== undefined && <span className="mr-1.5 text-sm text-muted-foreground tabular-nums">{rank}위</span>}
           {topic.topic} <span className="text-sm font-normal text-muted-foreground">{topic.items.length}건</span>
-        </h3>
-        {topic.theme && <Link href={`/themes/${encodeURIComponent(slugify(topic.theme))}`} className="text-xs font-semibold">{topic.theme} 테마 흐름 보기 →</Link>}
+        </h4>
+        {link ? <Link href={link.href} className="text-xs font-semibold">{link.label}</Link>
+          : topic.theme && <Link href={`/themes/${encodeURIComponent(slugify(topic.theme))}`} className="text-xs font-semibold">{topic.theme} 테마 흐름 보기 →</Link>}
       </div>
       <ConfirmationBar topic={topic} />
       <ul className="m-0 flex list-none flex-col p-0">{shown.map((item) => <NewsRow key={`${item.date}-${item.url || item.headline}`} item={item} />)}</ul>
@@ -53,8 +54,11 @@ export function TopicSection({ topic, rank }: { topic: NewsTopic; rank?: number 
   );
 }
 
+/** Sector news is gathered from linked theme and industry topics; its price check stays the topic's own. */
+export const SECTOR_NEWS_HELP = "섹터 상대강도 순위 순서입니다. 섹터 구성 종목이 많이 속한 테마의 뉴스와 원유(에너지)·금융 뉴스를 모았고, 가격 반응은 뉴스가 나온 날 해당 테마(또는 지수) 기준입니다.";
+
 export const GROUP_HELP: Record<NewsGroupKind, string> = {
-  theme: "테마 상대강도 순위 순서로 놓았습니다. 뉴스가 나온 날 테마 ETF가 실제로 움직였는지 함께 확인합니다.",
+  theme: "테마 상대강도 순위 순서입니다. 뉴스가 나온 날 테마 ETF가 실제로 움직였는지 함께 확인합니다.",
   issue: "금리·물가·고용·유가·실적처럼 특정 테마가 아니라 시장 전체에 영향을 주는 뉴스입니다. S&P 500·나스닥100의 반응으로 확인합니다.",
 };
 

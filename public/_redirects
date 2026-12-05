@@ -9,3 +9,4 @@
 /stocks/GC%3DF /stocks/GC 301
 /news /stocks#news 301
 /market/news /stocks#news 301
+/watchlist /stocks 301

@@ -8,6 +8,7 @@
 import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
 import { slugify } from "../../app/routes";
 import { REFLECTION_TERMS } from "../../lib/marketTerms";
+import { themeSectorKeys } from "../market-report/themeLinks";
 
 export const NEWS_PATH = "/data/site/news.json";
 /** How many of the latest reports the news flow covers (about one month of trading days). */
@@ -152,6 +153,46 @@ export function groupByTopic(items: NewsItem[]): NewsTopic[] {
 }
 
 /** News whose topic is tied to the given theme name (for theme pages). */
+/** Non-theme topics that belong to one GICS sector (the pipeline's English sector keys). */
+export const TOPIC_SECTORS: Record<string, string[]> = { "원유": ["Energy"], "금융·보험": ["Financials"] };
+
+/**
+ * Sectors a topic's news belongs to: a theme's news goes to the sectors holding at least a third
+ * of its members (the market report's 관련 섹터 rule); oil and finance news to their own sector.
+ */
+export function topicSectorKeys(topic: NewsTopic): string[] {
+  return topic.theme ? themeSectorKeys(topic.theme) : TOPIC_SECTORS[topic.topic] ?? [];
+}
+
+/** Sector key → its news, newest report first, each article once. */
+export function sectorNews(topics: readonly NewsTopic[]): Map<string, NewsItem[]> {
+  const bySector = new Map<string, NewsItem[]>();
+  for (const topic of topics) {
+    for (const key of topicSectorKeys(topic)) bySector.set(key, [...(bySector.get(key) ?? []), ...topic.items]);
+  }
+  return new Map([...bySector].map(([key, items]) => {
+    const seen = new Set<string>();
+    const unique = items.filter((item) => {
+      const id = `${item.date}|${item.url || item.headline}`;
+      return seen.has(id) ? false : (seen.add(id), true);
+    });
+    return [key, unique.sort((a, b) => b.date.localeCompare(a.date))];
+  }));
+}
+
+/** A list of items as one card's worth of news (counts per price reaction). */
+export function topicOf(name: string, slug: string, items: NewsItem[], kind: NewsGroupKind = "theme"): NewsTopic {
+  const counts = emptyCounts();
+  for (const item of items) counts[item.confirmation] += 1;
+  return { topic: name, kind, slug, items, counts };
+}
+
+/** Market-wide issue news (rates, inflation, jobs, earnings) from reports up to `displayDate`. */
+export function issueTopics(digest: NewsDigest | null, displayDate: string): NewsTopic[] {
+  if (!digest) return [];
+  return groupByTopic(digest.items.filter((item) => item.date <= displayDate)).filter((topic) => topic.kind === "issue");
+}
+
 export function newsForTheme(digest: NewsDigest | null, theme: string): NewsItem[] {
   return (digest?.items ?? []).filter((item) => TOPIC_THEME[item.topic] === theme);
 }

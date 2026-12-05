@@ -67,6 +67,8 @@ export interface GroupEntry {
   relative1d: number | null;
   /** Rank places gained since the previous session (positive = moved up). */
   rankChange1d: number | null;
+  /** Rank places gained over five sessions (positive = moved up). */
+  rankChange5d: number | null;
   return5d: number | null;
   return20d: number | null;
   relative20d: number | null;
@@ -158,7 +160,7 @@ export function buildSnapshot(index: MarketReportIndexItem[], reports: MarketRep
         record.history.push({
           date, marketDate, rank: num(row, "rank"), score: num(row, kind === "sector" ? "sector_score" : "theme_score"),
           leader, leaderTicker: tickerOf(leader), leaderPhase: str(row, "leader_phase"), quality: str(row, "leadership_quality"),
-          return1d: num(row, "return_1d"), relative1d: num(row, "relative_1d"), rankChange1d: num(row, "rank_change_1d"),
+          return1d: num(row, "return_1d"), relative1d: num(row, "relative_1d"), rankChange1d: num(row, "rank_change_1d"), rankChange5d: num(row, "rank_change_5d"),
           return5d: num(row, "return_5d"), return20d: num(row, "return_20d"), relative20d: num(row, "relative_20d"),
           breadth50: num(row, "above_ma50_breadth"), members: num(row, kind === "sector" ? "constituents" : "members_available"),
         });

@@ -2,7 +2,9 @@ import { ExternalLink, Waves } from "lucide-react";
 
 import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
-import { topicLabel } from "../news/newsDigest";
+import { GROUP_HELP, TopicSection } from "../news/NewsSections";
+import { issueTopics, topicLabel } from "../news/newsDigest";
+import { useNewsDigest } from "../news/useNewsDigest";
 import { TitleWithInfo } from "./InfoTip";
 import { koreanDate, minusSigns, number, pct, signedChange, text } from "./reportFormat";
 import { eventClock, eventLabel, rateIsSameSession } from "./summaryRules";
@@ -163,7 +165,25 @@ export default function DriversSection({ report }: { report: MarketReportBundle 
           </article>
         ))}
       </div>
-      <p className="report-news-more"><Link href="/stocks#news">테마별 뉴스 전체 보기 →</Link></p>
+      <IssueNews report={report} />
+      <p className="report-news-more"><Link href="/stocks#news">섹터·테마별 뉴스 보기 →</Link></p>
     </section>
+  );
+}
+
+/**
+ * Market-wide issue news (rates, inflation, jobs, earnings) over the recent reports, up to the report
+ * on screen; sector and theme news is in 테마 및 섹터. Dates are compared as written.
+ */
+function IssueNews({ report }: { report: MarketReportBundle }) {
+  const { digest } = useNewsDigest();
+  const topics = issueTopics(digest, report.displayDate);
+  if (!topics.length) return null;
+  return (
+    <>
+      <h3 className="report-section__subtitle" id="issue-news">시장 이슈 뉴스 흐름</h3>
+      <p className="report-section__note">최근 {digest?.reports.length ?? 0}개 리포트의 뉴스 중 시장 전체 이슈만 모았습니다. {GROUP_HELP.issue}</p>
+      <div className="flex flex-col gap-3">{topics.map((topic) => <TopicSection key={topic.slug} topic={topic} />)}</div>
+    </>
   );
 }

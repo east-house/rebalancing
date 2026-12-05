@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, CalendarDays, Calculator, Newspaper, Scale, Star, WalletCards } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, Calculator, Newspaper, Scale, WalletCards } from "lucide-react";
 
 import { Link } from "../../app/navigation";
 import { slugify } from "../../app/routes";
@@ -12,7 +12,6 @@ import { cn } from "../../lib/utils";
 import { eventTimeText, rowNumber, rowText } from "../market-report/rowValues";
 import { scheduledEvents } from "../market-report/summaryRules";
 import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
-import { useWatchlist } from "../stocks/watchlist";
 import { reportChanges, type RankMove, type ReportChanges } from "./reportChanges";
 import { standardTicker } from "../../lib/ticker";
 
@@ -60,7 +59,6 @@ function ChangesCard({ changes }: { changes: ReportChanges | null }) {
 
 export default function HomePage({ now }: { now?: Date }) {
   const { report, previous, error, loading } = useLatestMarketReport(now);
-  const watchlist = useWatchlist();
   const state = report?.summary.state;
   const news = (report?.newsClusters?.length ? report.newsClusters : report?.news ?? []).slice(0, 3);
   const events = report ? scheduledEvents(report).slice(0, 4) : [];
@@ -97,12 +95,6 @@ export default function HomePage({ now }: { now?: Date }) {
           </div>
           <ChangesCard changes={changes} />
         </section>
-
-        {watchlist.length > 0 && <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><Star className="size-4 text-primary" />관심 종목</CardTitle></CardHeader>
-          <div className="flex flex-wrap gap-2">{watchlist.map((ticker) => <Link key={ticker} href={`/stocks/${encodeURIComponent(ticker)}`} className="rounded-md border px-3 py-1.5 text-sm font-semibold text-foreground no-underline hover:border-primary">{ticker}</Link>)}
-            <Link href="/watchlist" className="inline-flex items-center gap-1 px-2 text-sm font-semibold text-primary no-underline">모아 보기 <ArrowRight className="size-4" /></Link></div>
-        </Card>}
 
         <Card>
           <CardHeader><CardTitle>주요 지수</CardTitle><CardDescription>미국장 {report.marketDate} 종가 · 1일·20일 수익률과 추세 국면</CardDescription></CardHeader>

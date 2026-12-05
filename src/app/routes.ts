@@ -19,7 +19,6 @@ export type Route =
   | { page: "stock"; ticker: string }
   | { page: "sector"; slug: string }
   | { page: "theme"; slug: string }
-  | { page: "watchlist" }
   | { page: "tools" }
   | { page: "vr" }
   | { page: "portfolio" }
@@ -52,7 +51,7 @@ export function parseRoute(pathname: string): Route {
     if (first === "news") return { page: "stocks" }; // news merged into 테마 및 섹터
     if (first === "calendar") return { page: "calendar" };
     if (first === "stocks") return { page: "stocks" };
-    if (first === "watchlist") return { page: "watchlist" };
+    if (first === "watchlist") return { page: "stocks" }; // removed until sign-in exists
     if (first === "tools") return { page: "tools" };
     if (first === "vr") return { page: "vr" };
     if (first === "portfolio-report") return { page: "portfolio" };
@@ -86,7 +85,6 @@ export function pathOf(route: Route): string {
     case "stock": return `/stocks/${encodeURIComponent(route.ticker)}`;
     case "sector": return `/sectors/${encodeURIComponent(route.slug)}`;
     case "theme": return `/themes/${encodeURIComponent(route.slug)}`;
-    case "watchlist": return "/watchlist";
     case "tools": return "/tools";
     case "vr": return "/vr";
     case "portfolio": return "/portfolio-report";
@@ -105,7 +103,7 @@ export function sectionOf(route: Route): Section | undefined {
     case "market": case "calendar": return "market";
     case "trading": return "trading";
     case "portfolio": case "myPortfolio": return "portfolio";
-    case "stocks": case "stock": case "sector": case "theme": case "watchlist": return "themes";
+    case "stocks": case "stock": case "sector": case "theme": return "themes";
     case "tools": case "vr": case "calculator": return "tools";
     case "guides": case "glossary": case "guide": return "guide";
     case "info": return undefined;
@@ -133,7 +131,6 @@ const STATIC_META: Partial<Record<Route["page"], PageMeta>> = {
   trading: { title: `매매 리포트 — ${BRAND}`, description: "시장 리포트의 국면·일정·대장주를 매매일의 신규 진입 규모, 일정 대응, 스윙 후보(종목·ETF)의 진입·손절 조건으로 정리합니다." },
   calendar: { title: `미국 경제 발표 일정 — ${BRAND}`, description: "최신 시장 리포트에 수집된 미국 공식 경제 발표 일정과 해석 기준을 정리합니다." },
   stocks: { title: `테마 및 섹터 — ${BRAND}`, description: "섹터·테마 상대강도 순위와 대장주, 테마별 뉴스와 그날의 가격 반응, 리포트에 등장한 종목·ETF 기록을 한곳에서 봅니다." },
-  watchlist: { title: `관심 종목 — ${BRAND}`, description: "이 브라우저에 저장한 관심 종목의 최근 리포트 기록을 모아 봅니다.", noindex: true },
   tools: { title: `투자 도구 — ${BRAND}`, description: "VR 적립식 계산기와 적립식·배당·환율 수익률 계산기를 제공합니다." },
   vr: { title: `${BRAND} — 라오어 VR 적립식`, description: "VR 5.0 적립식의 2주 사이클 V·밴드와 예약 주문표를 계산하고 브라우저에 원장을 이어서 기록합니다." },
   portfolio: { title: `매매법 모의투자 — ${BRAND}`, description: "I1·I2·C1·H2b 매매법을 같은 조건의 가상계좌로 운용하며 매수·매도와 손익을 기록합니다." },

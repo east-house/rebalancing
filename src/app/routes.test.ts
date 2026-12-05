@@ -22,7 +22,7 @@ describe("site routes", () => {
   });
 
   it("round-trips paths and assigns sections", () => {
-    for (const path of ["/", "/market", "/market/2026-11-20", "/trading", "/calendar", "/stocks", "/stocks/AMD", "/watchlist", "/tools", "/vr", "/portfolio-report", "/portfolio-report/mine", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
+    for (const path of ["/", "/market", "/market/2026-11-20", "/trading", "/calendar", "/stocks", "/stocks/AMD", "/tools", "/vr", "/portfolio-report", "/portfolio-report/mine", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
       expect(pathOf(parseRoute(path))).toBe(path);
     }
     expect(sectionOf(parseRoute("/portfolio-report"))).toBe("portfolio");

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { MarketReportBundle, MarketReportIndexItem } from "../../api/marketReports";
 import { indexDecision } from "./indexPolicy";
 import { buildSnapshot, tickerOf } from "./siteSnapshot";
-import { filterInstruments, listSearch, readListState } from "./StocksPage";
 
 const item = (displayDate: string, marketDate: string): MarketReportIndexItem => ({ displayDate, marketDate, generatedAt: "", state: "상승 확산", riskLevel: "낮음", topSector: "", topTheme: "", publicationStatus: "published" });
 
@@ -65,26 +64,5 @@ describe("ticker page search-exposure filter", () => {
     expect(indexDecision(etf(20), { reports }).indexable).toBe(true);
     expect(indexDecision(etf(19), { reports }).reason).toBe("종가 기록 19일(기준 20일 미만)");
     expect(indexDecision({ ...etf(0), proxyFor: ["바이오테크"] }, { reports }).indexable).toBe(false);
-  });
-});
-
-describe("stock list URL state", () => {
-  const rec = (ticker: string, kind: "stock" | "etf", selections: number, last: string) => ({ ticker, name: `${ticker} Inc`, kind, quotes: [],
-    leaderships: Array.from({ length: selections }, () => ({ date: last, marketDate: last, scope: "sector" as const, group: "G", slug: "g", score: 1, phase: "", return1d: 0, return20d: 0, return60d: 0, rsi14: 0, ma20Gap: 0, volumeRatio: 0, riskNote: "" })) });
-  const items = [rec("BBB", "stock", 2, "2026-11-20"), rec("AAA", "stock", 5, "2026-10-01"), rec("CCC", "etf", 0, "")];
-
-  it("round-trips filters through the query string and ignores unknown values", () => {
-    expect(readListState("?q=nv&kind=etf&sort=recent")).toEqual({ q: "nv", kind: "etf", sort: "recent" });
-    expect(readListState("?kind=bogus&sort=x")).toEqual({ q: "", kind: "all", sort: "selections" });
-    expect(listSearch({ q: " amd ", kind: "stock", sort: "ticker" })).toBe("?q=amd&kind=stock&sort=ticker");
-    expect(listSearch({ q: "", kind: "all", sort: "selections" })).toBe("");
-  });
-
-  it("filters by kind and text and sorts by selections, recency or ticker", () => {
-    const tickers = (state: Parameters<typeof filterInstruments>[1]) => filterInstruments([...items], state).map((i) => i.ticker);
-    expect(tickers({ q: "", kind: "all", sort: "selections" })).toEqual(["AAA", "BBB", "CCC"]);
-    expect(tickers({ q: "", kind: "all", sort: "recent" })).toEqual(["BBB", "AAA", "CCC"]);
-    expect(tickers({ q: "", kind: "stock", sort: "ticker" })).toEqual(["AAA", "BBB"]);
-    expect(tickers({ q: "ccc", kind: "all", sort: "selections" })).toEqual(["CCC"]);
   });
 });
