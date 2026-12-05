@@ -4,7 +4,7 @@
  * the reader applies, never a buy or sell recommendation. No dates are read or converted — the
  * trade date is the bundle's existing `tradeDate`.
  */
-import type { MarketReportBundle, MarketReportRow, TradingContext } from "../../api/marketReports";
+import type { MarketReportBundle, MarketReportRow, TradeLevel, TradingContext } from "../../api/marketReports";
 import { phaseTerm } from "../../lib/marketTerms";
 
 const num = (row: MarketReportRow | null | undefined, key: string): number | null => {
@@ -133,6 +133,74 @@ export interface SwingCandidate {
   return20d: number | null;
   volumeRatio: number | null;
   warnings: string[];
+  plan: PricePlan | null;
+}
+
+/** Stop below the entry by two 14-session ATRs: the reference stop shown beside the chart stop. */
+export const ATR_STOP_MULTIPLE = 2;
+/** A breakout stop sits this many ATRs under the old high, so ordinary noise does not trigger it. */
+export const BREAKOUT_BUFFER_ATR = 0.5;
+/** A chart stop farther than this many ATRs is flagged: the position must be smaller to keep the same risk. */
+export const WIDE_STOP_ATR = 3;
+/** Same extension test as the pipeline's 과열 phase: 10% or 2.5 ATRs above the 20-day line. */
+const OVEREXTENDED_GAP = 0.1;
+const OVEREXTENDED_ATR = 2.5;
+
+/** Far above the 20-day line any setup is a chase; waiting for the pullback is the condition. */
+export function overextended(level: TradeLevel | undefined): boolean {
+  if (!level || !finite(level.close) || !finite(level.ma20) || level.ma20 <= 0) return false;
+  const gap = level.close / level.ma20 - 1;
+  const atrRatio = finite(level.atr14) ? level.atr14 / level.close : 0;
+  return gap > Math.max(OVEREXTENDED_GAP, OVEREXTENDED_ATR * atrRatio);
+}
+
+/**
+ * Prices for a setup: the entry reference (the close, or the 20-day line when the setup waits
+ * for a pullback), the chart stop (breakout level, 50-day line or swing low) and the ATR stop.
+ * A stop at or above the entry is dropped rather than shown as a negative distance.
+ */
+export interface PricePlan {
+  close: number;
+  entry: number;
+  entryBasis: "종가" | "20일선";
+  stop: number | null;
+  stopBasis: "돌파 전 고점" | "20일선" | "50일선" | "20일 저점" | null;
+  stopPct: number | null;
+  atrStop: number | null;
+  atrStopPct: number | null;
+  /** Chart stop more than WIDE_STOP_ATR ATRs away. */
+  wide: boolean;
+}
+
+const finite = (value: number | null | undefined): value is number => typeof value === "number" && Number.isFinite(value);
+
+export function pricePlan(setup: Setup, level: TradeLevel | undefined): PricePlan | null {
+  if (!level || !finite(level.close) || setup === "제외") return null;
+  const waitsForPullback = setup === "추세 추종" || setup === "추격 금지";
+  if (waitsForPullback && !finite(level.ma20)) return null;
+  const entry = waitsForPullback ? level.ma20! : level.close;
+  let stop: number | null = null;
+  let stopBasis: PricePlan["stopBasis"] = null;
+  if (setup === "돌파") {
+    // Half an ATR under the old high; just after a breakout the old high can still be above the
+    // close, and the 20-day line then holds the stop.
+    const buffer = finite(level.atr14) ? BREAKOUT_BUFFER_ATR * level.atr14 : 0;
+    const breakoutStop = finite(level.prior_high_55) ? level.prior_high_55 - buffer : null;
+    [stop, stopBasis] = breakoutStop !== null && breakoutStop < entry ? [breakoutStop, "돌파 전 고점"] : [level.ma20, "20일선"];
+  } else if (setup === "눌림 매수" || setup === "추세 추종") {
+    [stop, stopBasis] = [level.ma50, "50일선"];
+  } else if (setup === "전환 관찰") {
+    [stop, stopBasis] = [level.swing_low_20, "20일 저점"];
+  }
+  if (!finite(stop) || stop >= entry) [stop, stopBasis] = [null, null];
+  const atrStop = setup !== "추격 금지" && finite(level.atr14) ? entry - ATR_STOP_MULTIPLE * level.atr14 : null;
+  const wide = stop !== null && finite(level.atr14) && level.atr14 > 0 && (entry - stop) / level.atr14 > WIDE_STOP_ATR;
+  return {
+    wide,
+    close: level.close, entry, entryBasis: waitsForPullback ? "20일선" : "종가",
+    stop, stopBasis, stopPct: stop === null ? null : stop / entry - 1,
+    atrStop, atrStopPct: atrStop === null ? null : atrStop / entry - 1,
+  };
 }
 
 /** Top groups that supply candidates: the three strongest sectors and three strongest themes. */
@@ -143,6 +211,16 @@ function groupRanks(report: MarketReportBundle): (scope: string, group: string) 
   for (const row of report.sectors) ranks.set(`sector:${str(row, "sector")}`, num(row, "rank") ?? Infinity);
   for (const row of report.themes) ranks.set(`theme:${str(row, "theme")}`, num(row, "rank") ?? Infinity);
   return (scope, group) => ranks.get(`${scope}:${group}`) ?? Infinity;
+}
+
+/** Setup from the phase, turned into a chase when the price is far above its 20-day line. */
+function setupFor(phase: string, level: TradeLevel | undefined): { setup: Setup; entry: string; stop: string } {
+  const base = setupOf(phase);
+  return base.setup !== "제외" && base.setup !== "추격 금지" && overextended(level) ? SETUPS["과열"] : base;
+}
+
+function planWarnings(plan: PricePlan | null): string[] {
+  return plan?.wide && plan.stopPct !== null ? [`손절폭 큼(${(plan.stopPct * 100).toFixed(1).replace("-", "−")}%) · 규모 축소`] : [];
 }
 
 function warningsFor(report: MarketReportBundle, ticker: string, theme: string | null): string[] {
@@ -159,6 +237,7 @@ const SETUP_ORDER: Setup[] = ["돌파", "눌림 매수", "추세 추종", "전�
 /** Leaders of the top sectors and themes plus the top themes' proxy ETFs, best setups first. */
 export function swingCandidates(report: MarketReportBundle, topRanks = CANDIDATE_GROUP_RANKS): SwingCandidate[] {
   const rankOf = groupRanks(report);
+  const levels = new Map((report.tradeLevels ?? []).map((level) => [level.ticker, level]));
   const seen = new Set<string>();
   const stocks: SwingCandidate[] = [];
   for (const row of report.leaders) {
@@ -169,25 +248,47 @@ export function swingCandidates(report: MarketReportBundle, topRanks = CANDIDATE
     if (!ticker || rank > topRanks || seen.has(ticker)) continue;
     seen.add(ticker);
     const phase = str(row, "chart_phase");
+    const setup = setupFor(phase, levels.get(ticker));
+    const plan = pricePlan(setup.setup, levels.get(ticker));
     stocks.push({
       key: `stock-${ticker}`, kind: "종목", ticker, name: str(row, "name") || ticker,
-      group: str(row, "group_display") || group, groupRank: rank, phase, ...setupOf(phase),
+      group: str(row, "group_display") || group, groupRank: rank, phase, ...setup,
       return20d: num(row, "return_20d"), volumeRatio: num(row, "volume_ratio_20"),
-      warnings: warningsFor(report, ticker, scope === "theme" ? group : null),
+      warnings: [...warningsFor(report, ticker, scope === "theme" ? group : null), ...planWarnings(plan)],
+      plan,
     });
   }
   const etfs: SwingCandidate[] = report.themes
     .filter((row) => (num(row, "rank") ?? Infinity) <= topRanks && str(row, "proxy"))
     .map((row) => {
       const phase = str(row, "proxy_phase");
+      const setup = setupFor(phase, levels.get(str(row, "proxy")));
+      const plan = pricePlan(setup.setup, levels.get(str(row, "proxy")));
       return {
         key: `etf-${str(row, "proxy")}`, kind: "ETF" as const, ticker: str(row, "proxy"), name: `${str(row, "theme")} 대표 ETF`,
-        group: str(row, "theme"), groupRank: num(row, "rank") ?? Infinity, phase, ...setupOf(phase),
+        group: str(row, "theme"), groupRank: num(row, "rank") ?? Infinity, phase, ...setup,
         return20d: num(row, "return_20d"), volumeRatio: null,
-        warnings: warningsFor(report, str(row, "proxy"), str(row, "theme")),
+        warnings: [...warningsFor(report, str(row, "proxy"), str(row, "theme")), ...planWarnings(plan)],
+        plan,
       };
     });
-  return [...stocks, ...etfs].sort((a, b) => SETUP_ORDER.indexOf(a.setup) - SETUP_ORDER.indexOf(b.setup) || a.groupRank - b.groupRank);
+  // Sector ETFs of the top sectors; only reports with trade levels know their ETF and phase.
+  const sectorNames = new Map(report.sectors.map((row) => [str(row, "sector"), str(row, "sector_display")]));
+  const sectorEtfs: SwingCandidate[] = (report.tradeLevels ?? [])
+    .filter((level) => level.role === "sector_etf" && rankOf("sector", level.group) <= topRanks)
+    .map((level) => {
+      const phase = phaseTerm(level.chart_phase);
+      const setup = setupFor(phase, level);
+      const plan = pricePlan(setup.setup, level);
+      const display = sectorNames.get(level.group) || level.group;
+      return {
+        key: `etf-${level.ticker}`, kind: "ETF" as const, ticker: level.ticker, name: `${display.split(" (")[0]} 섹터 ETF`,
+        group: display, groupRank: rankOf("sector", level.group), phase, ...setup,
+        return20d: null, volumeRatio: null, warnings: [...warningsFor(report, level.ticker, null), ...planWarnings(plan)],
+        plan,
+      };
+    });
+  return [...stocks, ...etfs, ...sectorEtfs].sort((a, b) => SETUP_ORDER.indexOf(a.setup) - SETUP_ORDER.indexOf(b.setup) || a.groupRank - b.groupRank);
 }
 
 const QUALITY_TEXT: Record<string, string> = {

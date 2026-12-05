@@ -59,6 +59,25 @@ export interface MarketReportBundle {
   quality: Record<string, unknown>;
   /** Input for the trading report (reports from 2026-12 on); the market report itself stays descriptive. */
   tradingContext?: TradingContext;
+  /** Price levels per leader / theme ETF / sector ETF for entry and stop conditions (reports from 2026-12 on). */
+  tradeLevels?: TradeLevel[];
+}
+
+export interface TradeLevel {
+  ticker: string;
+  role: "sector_leader" | "theme_leader" | "theme_etf" | "sector_etf";
+  /** Sector (pipeline English name) or theme the ticker represents. */
+  group: string;
+  date: string;
+  close: number | null;
+  ma20: number | null;
+  ma50: number | null;
+  /** Highest close of the 55 sessions before the last one (the chart phase's breakout level). */
+  prior_high_55: number | null;
+  swing_low_20: number | null;
+  atr14: number | null;
+  atr_stop: number | null;
+  chart_phase: string;
 }
 
 export interface TradingContext {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import type { TradeLevel } from "../../api/marketReports";
 import { context, tradingReport } from "./tradingFixture";
 import {
-  eventGate, eventRisks, posture, principles, qualityText, setupOf, sizeGuide, stateChange, swingCandidates,
+  eventGate, eventRisks, overextended, posture, pricePlan, principles, qualityText, setupOf, sizeGuide, stateChange, swingCandidates,
 } from "./tradingRules";
 
 const report = tradingReport;
@@ -82,4 +83,73 @@ describe("스윙 후보", () => {
 it("names quality flags in Korean", () => {
   expect(qualityText({ code: "delisted_excluded", detail: "AES, TECH" })).toBe("거래가 끝난 종목 제외: AES, TECH");
   expect(qualityText({ code: "new_code", detail: "x" })).toBe("new_code: x");
+});
+
+describe("진입·손절 가격", () => {
+  const level = (overrides: Partial<TradeLevel> = {}): TradeLevel => ({
+    ticker: "AAA", role: "sector_leader", group: "Utilities", date: "2026-12-03", close: 100, ma20: 95, ma50: 90,
+    prior_high_55: 97, swing_low_20: 88, atr14: 2.5, atr_stop: 95, chart_phase: "돌파 초기", ...overrides,
+  });
+
+  it("breakout: stop half an ATR under the old high, or the 20-day line while the old high is still above the close", () => {
+    expect(pricePlan("돌파", level())).toMatchObject({ entry: 100, entryBasis: "종가", stop: 95.75, stopBasis: "돌파 전 고점", atrStop: 95, wide: false });
+    expect(pricePlan("돌파", level())!.stopPct).toBeCloseTo(-0.0425);
+    // IBB on 12/03: old high 226.34 just under the close 226.84 — the buffer keeps the stop off the noise.
+    expect(pricePlan("돌파", level({ close: 226.84, prior_high_55: 226.34, atr14: 5.69 }))!.stop).toBeCloseTo(223.495);
+    // DRI on 12/03: close 243.98 under the old high 244.79 (inside the 0.5% breakout band); the buffered stop still sits below.
+    expect(pricePlan("돌파", level({ close: 243.98, prior_high_55: 244.79, ma20: 234.57, atr14: 6.17 }))).toMatchObject({ stopBasis: "돌파 전 고점" });
+    expect(pricePlan("돌파", level({ prior_high_55: 102 }))).toMatchObject({ stop: 95, stopBasis: "20일선" });
+  });
+
+  it("pullback and trend: 50-day stop; trend and chase setups wait at the 20-day line", () => {
+    expect(pricePlan("눌림 매수", level())).toMatchObject({ entry: 100, stop: 90, stopBasis: "50일선" });
+    expect(pricePlan("추세 추종", level())).toMatchObject({ entry: 95, entryBasis: "20일선", stop: 90, atrStop: 90 });
+    expect(pricePlan("추격 금지", level())).toMatchObject({ entry: 95, stop: null, atrStop: null });
+    expect(pricePlan("전환 관찰", level())).toMatchObject({ stop: 88, stopBasis: "20일 저점" });
+  });
+
+  it("drops stops at or above the entry and plans nothing without levels", () => {
+    expect(pricePlan("눌림 매수", level({ ma50: 101 }))).toMatchObject({ stop: null, stopPct: null });
+    expect(pricePlan("제외", level())).toBeNull();
+    expect(pricePlan("돌파", undefined)).toBeNull();
+    expect(pricePlan("추세 추종", level({ ma20: null }))).toBeNull();
+  });
+
+  it("attaches plans to candidates and adds the top sectors' ETFs", () => {
+    const rows = swingCandidates(report({ tradeLevels: [
+      level({ ticker: "AVGO" }),
+      level({ ticker: "XLU", role: "sector_etf", group: "Utilities", chart_phase: "추세 진행" }),
+      level({ ticker: "XLE", role: "sector_etf", group: "Energy", chart_phase: "돌파 초기" }), // 9th sector
+    ] }));
+
+    expect(rows.find((row) => row.ticker === "AVGO")?.plan?.stop).toBe(95.75);
+    const xlu = rows.find((row) => row.ticker === "XLU");
+    expect(xlu).toMatchObject({ kind: "ETF", name: "유틸리티 섹터 ETF", phase: "상승 추세", setup: "추세 추종", groupRank: 1 });
+    expect(rows.some((row) => row.ticker === "XLE")).toBe(false);
+  });
+});
+
+describe("과열·넓은 손절", () => {
+  const level = (overrides: Partial<TradeLevel> = {}): TradeLevel => ({
+    ticker: "PANW", role: "sector_leader", group: "Information Technology", date: "2026-12-03", close: 461.91, ma20: 351.64,
+    ma50: 369.31, prior_high_55: 419.91, swing_low_20: 301.28, atr14: 26.51, atr_stop: 408.89, chart_phase: "상승 전환", ...overrides,
+  });
+
+  it("treats a price far above its 20-day line as a chase whatever the phase (PANW +31% on 12/03)", () => {
+    expect(overextended(level())).toBe(true);
+    expect(overextended(level({ close: 380 }))).toBe(false); // +8%, under 10% and 2.5 ATR
+    expect(overextended(undefined)).toBe(false);
+    const rows = swingCandidates(tradingReport({ leaders: [{ scope: "sector", group: "Utilities", group_display: "유틸리티", name: "PANW", ticker: "PANW", chart_phase: "추세 전환" }], tradeLevels: [level()] }));
+    const panw = rows.find((row) => row.ticker === "PANW")!;
+    expect(panw).toMatchObject({ setup: "추격 금지", entry: "20일선까지 되돌림 대기" });
+    expect(panw.plan).toMatchObject({ entry: 351.64, stop: null });
+  });
+
+  it("flags a chart stop more than three ATRs away", () => {
+    const near = level({ close: 380, ma20: 360, atr14: 20 }); // stop at the 20-day low 301.28: 3.9 ATRs
+    expect(pricePlan("전환 관찰", near)!.wide).toBe(true);
+    expect(pricePlan("전환 관찰", { ...near, atr14: 30 })!.wide).toBe(false); // 2.6 ATRs
+    const rows = swingCandidates(tradingReport({ leaders: [{ scope: "sector", group: "Utilities", group_display: "유틸리티", name: "PANW", ticker: "PANW", chart_phase: "추세 전환" }], tradeLevels: [near] }));
+    expect(rows.find((row) => row.ticker === "PANW")!.warnings).toEqual(["손절폭 큼(−20.7%) · 규모 축소"]);
+  });
 });

@@ -117,6 +117,9 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
     # Earnings calendar (added 2026-11): optional so reports built before it still publish.
     earnings_path = source / "earnings_upcoming.csv"
     earnings = _records(earnings_path) if earnings_path.exists() else []
+    # Trading levels (added 2026-12): optional so earlier reports still publish.
+    levels_path = source / "trade_levels.csv"
+    trade_levels = _records(levels_path) if levels_path.exists() else []
 
     market_date = pd.Timestamp(state["market_date"]).normalize()
     display_date = report_display_date(manifest)
@@ -157,6 +160,7 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
             "newsClusters": news_clusters,
             "transmissions": transmissions,
             "earnings": earnings,
+            "tradeLevels": trade_levels,
             "quality": quality,
             # Input for the trading report; the market report itself stays descriptive.
             "tradingContext": build_trading_context(

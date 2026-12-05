@@ -50,6 +50,7 @@ from .us_market_html_report import (
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
 from .price_fallback import fill_from_meritz
 from .universe_exclusions import exclude_delisted_members
+from .trade_levels import build_trade_levels
 from .theme_moves import (
     annotate_theme_moves,
     cause_text,
@@ -1963,6 +1964,8 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     sectors, sector_leaders = build_sector_leadership(stocks, benchmark)
     themes, theme_leaders = build_theme_leadership(prices, universe, benchmark, config)
     leaders = pd.concat([sector_leaders, theme_leaders], ignore_index=True)
+    # Entry and stop levels for the trading report, from sessions up to the market date only.
+    trade_levels = build_trade_levels(prices.loc[prices["date"].le(market_date)], leaders, config, _chart_phase)
     breadth_audit = audit_ma50_breadth(
         prices,
         universe,
@@ -2073,6 +2076,7 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     atomic_write_csv(sectors, settings.output_dir / "sector_leadership.csv")
     atomic_write_csv(themes, settings.output_dir / "theme_leadership.csv")
     atomic_write_csv(leaders, settings.output_dir / "market_leaders.csv")
+    atomic_write_csv(trade_levels, settings.output_dir / "trade_levels.csv")
     atomic_write_csv(macro, settings.output_dir / "macro_dashboard.csv")
     atomic_write_csv(today_events, settings.output_dir / "economic_events_today.csv")
     atomic_write_csv(upcoming_events, settings.output_dir / "economic_events_upcoming.csv")

@@ -111,6 +111,29 @@ function Changes({ report }: { report: MarketReportBundle }) {
   );
 }
 
+const price = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function EntryCell({ item }: { item: SwingCandidate }) {
+  const plan = item.plan;
+  return (
+    <Td className="whitespace-normal">
+      {item.entry}
+      {plan && <small className="block text-xs text-muted-foreground tabular-nums">참고 {price(plan.entry)} ({plan.entryBasis}{plan.entryBasis === "20일선" ? ` · 종가 ${price(plan.close)}` : ""})</small>}
+    </Td>
+  );
+}
+
+function StopCell({ item }: { item: SwingCandidate }) {
+  const plan = item.plan;
+  return (
+    <Td className="whitespace-normal">
+      {item.stop}
+      {plan?.stop != null && <small className="block text-xs tabular-nums">{price(plan.stop)} ({plan.stopBasis}, {pct(plan.stopPct)})</small>}
+      {plan?.atrStop != null && <small className="block text-xs text-muted-foreground tabular-nums">ATR 2배 {price(plan.atrStop)} ({pct(plan.atrStopPct)})</small>}
+    </Td>
+  );
+}
+
 function CandidateRow({ item }: { item: SwingCandidate }) {
   return (
     <Tr>
@@ -119,8 +142,8 @@ function CandidateRow({ item }: { item: SwingCandidate }) {
       <Td className="whitespace-normal">{item.group} <small className="text-muted-foreground">({item.groupRank}위)</small></Td>
       <Td>{item.phase || "—"}</Td>
       <Td><Badge variant={SETUP_BADGE[item.setup]}>{item.setup}</Badge></Td>
-      <Td className="whitespace-normal">{item.entry}</Td>
-      <Td className="whitespace-normal">{item.stop}</Td>
+      <EntryCell item={item} />
+      <StopCell item={item} />
       <Td className="tabular-nums">{pct(item.return20d)}</Td>
       <Td className="whitespace-normal">{item.warnings.length ? item.warnings.map((warning) => <Badge key={warning} variant="warning" className="mr-1">{warning}</Badge>) : "—"}</Td>
     </Tr>
@@ -133,7 +156,7 @@ function Candidates({ report }: { report: MarketReportBundle }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><Crosshair className="size-4 text-primary" />스윙 후보 (종목 · ETF)</CardTitle>
-        <CardDescription>상위 3개 섹터·테마의 대장주와 상위 테마 대표 ETF를 차트 단계에 따라 셋업으로 분류했습니다. 진입·손절은 조건이며, 규모는 위의 신규 진입 규모를 따릅니다.</CardDescription>
+        <CardDescription>상위 3개 섹터·테마의 대장주와 섹터·테마 대표 ETF를 차트 단계에 따라 셋업으로 분류했습니다. 가격은 미국장 종가 기준 참고값이며, 손절은 차트 기준(돌파 전 고점·50일선·20일 저점)을 먼저 보고 ATR 2배 손절을 함께 봅니다. 규모는 위의 신규 진입 규모를 따릅니다.</CardDescription>
       </CardHeader>
       <Table minWidth={980}>
         <THead><Tr><Th>구분</Th><Th>티커</Th><Th>그룹</Th><Th>차트 단계</Th><Th>셋업</Th><Th>진입 조건</Th><Th>손절 기준</Th><Th>20일</Th><Th>확인</Th></Tr></THead>
