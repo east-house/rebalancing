@@ -7,7 +7,7 @@ import pytest
 from market_report_pipeline import split_gap, support
 from market_report_pipeline import us_market_report as market
 
-# 2026-12-02: Yahoo kept TECH and AES without OHLC for the session through every retry.
+# A session Yahoo leaves without OHLC through every retry (shape seen for TECH and AES on 2026-12-02).
 EXPECTED = "2026-12-02"
 
 

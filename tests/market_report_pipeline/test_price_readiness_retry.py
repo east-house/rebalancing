@@ -189,9 +189,11 @@ def test_all_symbol_gate_rejects_partial_success_despite_minimum(tmp_path, monke
     assert audit["failures"][0]["ticker"] == "AAPL"
 
 
+# 553 symbols at minimum_fresh_ratio 0.99 need 548 fresh: five may be missing, six may not.
 @pytest.mark.parametrize("missing_count,missing_benchmark,passes", [
     (1, False, True),
-    (2, False, False),
+    (5, False, True),
+    (6, False, False),
     (1, True, False),
 ])
 def test_production_freshness_threshold_keeps_benchmark_required(
@@ -221,13 +223,13 @@ def test_production_freshness_threshold_keeps_benchmark_required(
     )
     if passes:
         result, _ = market.collect_context_prices(symbols, settings, config)
-        assert result.ticker.nunique() == 552
+        assert result.ticker.nunique() == 553 - missing_count
         assert result.date.max() == pd.Timestamp("2026-09-08")
     else:
         with pytest.raises(RuntimeError, match="freshness validation failed"):
             market.collect_context_prices(symbols, settings, config)
     audit = json.loads((settings.output_dir / "price_collection_audit.json").read_text(encoding="utf-8"))
-    assert audit["required_fresh_symbols"] == 552
+    assert audit["required_fresh_symbols"] == 548
     assert audit["fresh_symbols"] == 553 - missing_count
     assert audit["benchmark_is_fresh"] is (not missing_benchmark)
     assert {item["ticker"] for item in audit["failures"]} == missing

@@ -49,6 +49,7 @@ from .us_market_html_report import (
 )
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
 from .price_fallback import fill_from_meritz
+from .universe_exclusions import exclude_delisted_members
 from .same_day_inputs import collect_earnings_calendar, collect_treasury_yields, overlay_treasury_yields
 from .market_state import (
     CLASSIFICATION_VERSION,
@@ -230,6 +231,27 @@ def _has_split_like_jump(cached: pd.DataFrame) -> bool:
     return bool(ratio.lt(SPLIT_LIKE_DROP).any() or ratio.gt(SPLIT_LIKE_RISE).any())
 
 
+def required_fresh_symbol_count(data_cfg: dict[str, Any], symbol_count: int) -> int:
+    """Fresh symbols the collection needs: all, a share of the requested symbols, or a fixed count.
+
+    A share keeps a few unavailable members from stopping the report as the symbol count changes;
+    a fixed count equal to the symbol count silently allowed none.
+    """
+
+    if data_cfg.get("require_all_fresh_symbols", False):
+        return symbol_count
+    if "minimum_fresh_ratio" in data_cfg:
+        try:
+            ratio = float(data_cfg["minimum_fresh_ratio"])
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"minimum_fresh_ratio must be a number, got {data_cfg['minimum_fresh_ratio']!r}") from error
+        if not math.isfinite(ratio) or not 0 < ratio <= 1:
+            raise ValueError(f"minimum_fresh_ratio must be in (0, 1], got {ratio!r}")
+        # Rounded first so 0.99 * 500 needs 495, not 496 from float error.
+        return min(symbol_count, math.ceil(round(ratio * symbol_count, 9)))
+    return min(int(data_cfg.get("minimum_fresh_symbols", 490)), symbol_count)
+
+
 def collect_context_prices(
     symbols: list[str], settings: MarketRunSettings, config: dict[str, Any]
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
@@ -237,9 +259,7 @@ def collect_context_prices(
 
     data_cfg = config["data"]
     expected_latest = _expected_market_date(settings.as_of)
-    required_fresh_symbols = (
-        len(set(symbols)) if data_cfg.get("require_all_fresh_symbols", False)
-        else min(int(data_cfg.get("minimum_fresh_symbols", 490)), len(set(symbols))))
+    required_fresh_symbols = required_fresh_symbol_count(data_cfg, len(set(symbols)))
     max_attempts = int(data_cfg.get("max_retries", 4))
     delay = float(data_cfg.get("freshness_retry_delay_seconds", 30))
     time_budget = float(data_cfg.get("collection_time_budget_seconds", 900))
@@ -1887,6 +1907,10 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
 
     LOGGER.info("1/10 Loading current S&P 500 membership")
     universe = fetch_sp500_snapshot(settings.as_of, refresh=settings.refresh)
+    universe, delisted_excluded = exclude_delisted_members(
+        universe, config.get("delisted_symbols"), _expected_market_date(settings.as_of))
+    if delisted_excluded:
+        LOGGER.warning("Excluded members that no longer trade: %s", ", ".join(delisted_excluded))
     symbols: set[str] = set(universe["ticker"].astype(str))
     for key in ("indices", "risk_assets", "sector_proxies"):
         symbols.update(str(value) for value in config[key].values())
@@ -1897,7 +1921,8 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
 
     LOGGER.info("2/10 Collecting post-close market prices for %d symbols", len(symbols))
     prices, price_audit = collect_context_prices(sorted(symbols), settings, config)
-    benchmark_symbol = str(config["indices"]["S&P 500"])
+    price_audit = {**price_audit, "delisted_members_excluded": delisted_excluded}
+    benchmark_symbol =str(config["indices"]["S&P 500"])
     benchmark_rows = prices.loc[
         prices["ticker"].eq(benchmark_symbol) & prices["close"].notna()
     ]

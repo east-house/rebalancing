@@ -10,9 +10,16 @@ data:
   collection_time_budget_seconds: 900
   require_all_fresh_symbols: false
   cache_overlap_days: 10
-  # Allow one unavailable symbol in the current 553-symbol collection.
+  # Share of requested symbols that must have the expected session (about 5 of ~550 may be missing).
+  # A fixed count stopped allowing any gap once the collection shrank to that count.
   # Benchmark freshness is still required independently.
-  minimum_fresh_symbols: 552
+  minimum_fresh_ratio: 0.99
+
+# S&P 500 members Wikipedia still lists after their shares stopped trading, mapped to the first
+# US session without trading. Excluded only from reports for that session or later.
+delisted_symbols:
+  AES: "2026-12-02"   # GIP/EQT-led take-private closed; NYSE trading suspended before the open
+  TECH: "2026-12-02"  # Merck KGaA acquisition closed; Nasdaq trading ended before the open
 
 portfolio_report:
   benchmark: "IVV"
