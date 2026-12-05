@@ -237,7 +237,7 @@ export default function MarketReportPage({
               <MacroSection report={report} />
 
               <section className="report-section" id="watch">
-                <div className="report-section__head"><div><TitleWithInfo title="다음 일정" label="다음 일정" info="발표·실적 전후에는 변동성이 커질 수 있습니다. 일정은 방향 예측보다 신규 진입·주문 시점을 조절하는 데 사용하세요. 경제지표 시각은 미국 동부시간, 실적일은 미국 날짜이며 발표 시각은 회사 사정으로 바뀔 수 있습니다." /></div><CalendarDays size={19} /></div>
+                <div className="report-section__head"><div><TitleWithInfo title="다음 일정" label="다음 일정" info="발표·실적 전후에는 변동성이 커질 수 있습니다. 매매일 일정에 따른 대응은 매매 리포트(/trading)에서 봅니다. 경제지표 시각은 미국 동부시간, 실적일은 미국 날짜이며 발표 시각은 회사 사정으로 바뀔 수 있습니다." /></div><CalendarDays size={19} /></div>
                 <h3 className="report-section__subtitle" id="calendar">경제지표 발표</h3>
                 <div className="report-table-wrap"><table><thead><tr><th>미 동부시간</th><th>발표</th><th>해석 기준</th></tr></thead><tbody>{scheduledEvents(report).map((row) => <tr key={`${text(row, "event_time")}-${text(row, "event")}`}><td>{eventClock(text(row, "event_time"))}{isTradeDay(report, text(row, "event_time")) ? <small> · 이번 거래일</small> : null}</td><td>{eventLabel(text(row, "event"))}<small> · {text(row, "event")}</small></td><td>{text(row, "interpretation")}</td></tr>)}{scheduledEvents(report).length === 0 ? <EmptyRow columns={3}>수집된 공식 일정이 없습니다.</EmptyRow> : null}</tbody></table></div>
                 <h3 className="report-section__subtitle" id="earnings">주요 실적 발표</h3>

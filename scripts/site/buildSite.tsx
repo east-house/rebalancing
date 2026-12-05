@@ -180,6 +180,7 @@ async function main() {
   const pages: PageOut[] = [
     { route: { page: "home" }, body: homeHtml(latest), lastmod: today },
     { route: { page: "calendar" }, body: calendarHtml(latest), lastmod: today },
+    { route: { page: "trading" }, body: shell(`<h1>매매 리포트</h1><p>${esc(routeMeta({ page: "trading" }).description)}</p><p>${link("/market", "시장 리포트 보기")}</p>`), lastmod: today },
     { route: { page: "tools" }, body: renderAt({ page: "tools" }, <ToolsPage />) },
     ...(["dca", "dividend", "fx-return"] as CalculatorKind[]).map((kind) => ({ route: { page: "calculator", kind } as Route, body: renderAt({ page: "calculator", kind } as Route, <CalculatorPage kind={kind} />) })),
     { route: { page: "vr" }, body: shell(`<h1>라오어 VR 적립식</h1><p>${esc(routeMeta({ page: "vr" }).description)}</p><p>${link("/guide/vr-method", "VR 적립식의 원리 알아보기")}</p>`) },

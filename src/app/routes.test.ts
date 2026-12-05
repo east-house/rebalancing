@@ -22,10 +22,11 @@ describe("site routes", () => {
   });
 
   it("round-trips paths and assigns sections", () => {
-    for (const path of ["/", "/market", "/market/2026-11-20", "/news", "/calendar", "/stocks", "/stocks/AMD", "/watchlist", "/tools", "/vr", "/portfolio-report", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
+    for (const path of ["/", "/market", "/market/2026-11-20", "/trading", "/news", "/calendar", "/stocks", "/stocks/AMD", "/watchlist", "/tools", "/vr", "/portfolio-report", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
       expect(pathOf(parseRoute(path))).toBe(path);
     }
     expect(sectionOf(parseRoute("/portfolio-report"))).toBe("tools");
+    expect(sectionOf(parseRoute("/trading"))).toBe("market");
     expect(sectionOf(parseRoute("/calendar"))).toBe("market");
     expect(sectionOf(parseRoute("/news"))).toBe("news");
     expect(sectionOf(parseRoute("/privacy"))).toBeUndefined();

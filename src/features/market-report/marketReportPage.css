@@ -335,31 +335,8 @@
 .report-outlook__badges li { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .report-outlook__badges span { color: var(--text-secondary); }
 .report-outlook__badges b { color: var(--text); font-weight: 700; }
-/* 국면 판정 / 대응 원칙: two labelled blocks; scope tags sit in their own column, apart from the text. */
-.report-outlook__block { display: grid; gap: 6px; }
-.report-outlook__block + .report-outlook__block { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
-.report-outlook .report-outlook__block-title { margin: 0; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .02em; }
-.report-outlook__actions { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.report-outlook__actions li { display: grid; grid-template-columns: minmax(0, 1fr); }
-.report-outlook__actions li.has-tag { grid-template-columns: 72px minmax(0, 1fr); gap: 10px; align-items: start; }
-.report-outlook .report-outlook__actions p { color: var(--text); font-size: 14px; line-height: 1.65; }
-.report-outlook__tag {
-  display: inline-flex;
-  justify-content: center;
-  margin-top: 2px;
-  padding: 2px 8px;
-  color: var(--accent-strong);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-  background: var(--tm-primary-soft);
-  border: 1px solid rgb(23 105 106 / 20%);
-  border-radius: 999px;
-}
-@media (max-width: 720px) {
-  .report-outlook__actions li.has-tag { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .report-outlook__tag { justify-self: start; }
-}
+/* The response principles live in the trading report; the summary links there. */
+.report-outlook .report-outlook__trading { color: var(--text-secondary); font-size: 14px; }
 .report-leadership-verdict ul { display: grid; gap: 2px; margin: 6px 0 0; padding-left: 18px; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
 .report-outlook .report-outlook__headline strong { font-size: clamp(17px, 1.9vw, 20px); letter-spacing: -.03em; line-height: 1.45; }
 

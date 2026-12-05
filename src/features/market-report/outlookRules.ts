@@ -1,6 +1,5 @@
 /**
- * "오늘의 판단": what the report's numbers add up to — a general response principle for the
- * market state, the character of the sector rotation, the signals that would change the view and
+ * "오늘의 판단": what the report's numbers add up to — the character of the sector rotation, the signals that would change the view and
  * the leaders of the strongest groups. Everything is derived from the report bundle on display;
  * nothing here is a buy or sell recommendation. No dates are read or converted.
  */
@@ -18,22 +17,6 @@ const str = (row: MarketReportRow | null | undefined, key: string): string => {
 };
 const signed = (value: number, digits = 1) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value * 100).toFixed(digits)}%`;
 const shortName = (display: string, fallback: string) => display.split(" (")[0] || fallback;
-
-/** General response principles per market state (display terms, see lib/marketTerms.ts). */
-const POSTURE: Record<string, string> = {
-  "하락 추세": "지수가 추세를 회복하기 전까지는 신규 매수를 나눠서 작게 하고 손절 기준을 짧게 두는 구간입니다. 반등이 나와도 50일선을 되찾기 전에는 추세 전환으로 보지 않습니다.",
-  "조정": "고점 대비 의미 있게 내려온 조정 구간입니다. 추격 매수보다 지지선 확인 뒤 나눠서 접근하고, 상대강도 상위 업종을 중심으로 관찰합니다.",
-  "눌림목": "200일선 위 상승 구조는 유지된 단기 조정입니다. 50일선 부근에서 지지되는지가 핵심이며, 이탈하면 조정 국면으로 넘어갈 수 있습니다.",
-  "기술적 반등": "장기 이동평균선을 회복하려는 반등 구간입니다. 200일선 안착과 고점 회복을 확인하기 전까지는 비중을 서두르지 않습니다.",
-  "상승 확산": "지수가 고점 근처에서 다수 종목이 함께 오르는, 추세 추종에 우호적인 구간입니다. 상위 섹터 대장주의 눌림을 관찰하되 과열 종목 추격은 피합니다.",
-  "상승 집중": "지수는 고점 근처지만 소수 대형주가 끌고 있습니다. 지수만 보고 따라가기보다 상승이 다른 종목으로 퍼지는지 확인합니다.",
-  "상승 추세": "지수가 이동평균선 위에서 상승 추세를 이어 가는 구간입니다. 20일선·50일선 지지를 기준으로 추세 유지 여부를 확인합니다.",
-};
-
-export function posture(state: string, risk: string): string {
-  const base = POSTURE[state] ?? "시장 국면 판정 자료가 없어 지수와 시장 폭을 직접 확인해야 합니다.";
-  return risk === "높음" ? `${base} 위험 수준이 높아 변동성이 크므로 평소보다 포지션 크기를 작게 잡는 것이 일반적입니다.` : base;
-}
 
 /**
  * GICS sectors by character (sector keys are the pipeline's English names). Real estate is rate
@@ -80,8 +63,12 @@ const WEAK_INDEX = new Set(["하락 추세", "조정"]);
 const STRONG_INDEX = new Set(["상승 확산", "상승 집중", "상승 추세", "눌림목"]);
 const NARROW_BREADTH = 0.45;
 
-/** headline: one-line verdict; detail: why, in one sentence; actions: short response lines (지수 / 종목). */
-export interface MarketStructure { headline: string; detail: string; actions: string[] }
+/**
+ * headline: one-line verdict; detail: why, in one sentence; split: the index and most stocks disagree
+ * (read by the trading report's response principles, which moved out of the market report).
+ */
+export type StructureSplit = "weak-index-broad" | "strong-index-narrow" | null;
+export interface MarketStructure { headline: string; detail: string; split: StructureSplit }
 
 /** "대형주 중심 지수가 종목 평균보다 20일간 4.7%p 덜 올랐습니다" — magnitude with a direction word, no double negative. */
 function capSentence(capGap: number | null): string {
@@ -97,41 +84,39 @@ function capSentence(capGap: number | null): string {
 export function marketStructure(report: MarketReportBundle): MarketStructure {
   const state = report.summary.state;
   const phase = str(state, "state");
-  const risk = str(state, "risk_level");
   const breadth = num(state, "breadth_above_ma50");
   const capGap = num(state, "cap_vs_equal_weight_20d_gap");
-  const base = posture(phase, risk);
   const share = breadth === null ? "" : `${(breadth * 100).toFixed(1)}%`;
   const weak = WEAK_INDEX.has(phase);
   const strong = STRONG_INDEX.has(phase);
   const join = (...parts: string[]) => parts.filter(Boolean).join(" ");
-  if (!phase) return { headline: "시장 국면 자료 없음", detail: "", actions: [base] };
-  if (breadth === null || (!weak && !strong)) return { headline: `지수 ${phase} 국면`, detail: "", actions: [base] };
+  if (!phase) return { headline: "시장 국면 자료 없음", detail: "", split: null };
+  if (breadth === null || (!weak && !strong)) return { headline: `지수 ${phase} 국면`, detail: "", split: null };
   const cap = capSentence(capGap);
   if (weak && breadth >= BROAD_BREADTH) {
     return {
       headline: "지수는 약세, 다수 종목은 상승 추세",
       detail: join(`S&P 500 종목의 ${share}가 50일선 위에 있습니다.`, cap, capGap !== null && capGap < 0 ? "대형주가 지수를 끌어내린 조정입니다." : ""),
-      actions: [`지수: ${base}`, "종목: 다수 종목의 추세가 살아 있어 시장 전체의 하락으로 보지 않고, 시장 폭이 받쳐 주는 업종을 중심으로 봅니다."],
+      split: "weak-index-broad",
     };
   }
   if (weak && breadth < NARROW_BREADTH) {
-    return { headline: "지수와 다수 종목 모두 약세", detail: join(`50일선 위 종목이 ${share}에 그칩니다.`, cap), actions: [base] };
+    return { headline: "지수와 다수 종목 모두 약세", detail: join(`50일선 위 종목이 ${share}에 그칩니다.`, cap), split: null };
   }
   if (weak) {
-    return { headline: "지수는 약세, 종목 참여는 절반 수준", detail: join(`50일선 위 종목이 ${share}입니다.`, cap), actions: [base] };
+    return { headline: "지수는 약세, 종목 참여는 절반 수준", detail: join(`50일선 위 종목이 ${share}입니다.`, cap), split: null };
   }
   if (breadth < NARROW_BREADTH) {
     return {
       headline: "지수는 강세, 함께 오르는 종목은 소수",
       detail: join(`50일선 위 종목이 ${share}에 그칩니다.`, cap, capGap !== null && capGap > 0 ? "소수 대형주가 지수를 끌어올리고 있습니다." : ""),
-      actions: [`지수: ${base}`, "종목: 상승이 소수 종목에 몰려 있어 지수만 보고 따라가지 않습니다."],
+      split: "strong-index-narrow",
     };
   }
   if (breadth >= BROAD_BREADTH) {
-    return { headline: "지수와 다수 종목 모두 상승 추세", detail: join(`50일선 위 종목이 ${share}입니다.`, cap), actions: [base] };
+    return { headline: "지수와 다수 종목 모두 상승 추세", detail: join(`50일선 위 종목이 ${share}입니다.`, cap), split: null };
   }
-  return { headline: "지수는 강세, 종목 참여는 절반 수준", detail: join(`50일선 위 종목이 ${share}입니다.`, cap), actions: [base] };
+  return { headline: "지수는 강세, 종목 참여는 절반 수준", detail: join(`50일선 위 종목이 ${share}입니다.`, cap), split: null };
 }
 
 export interface Signal { label: string; current: string; met: boolean | null }

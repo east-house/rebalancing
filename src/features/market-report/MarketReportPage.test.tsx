@@ -221,7 +221,9 @@ describe("시장 리포트 화면", () => {
     expect(screen.getByText("20일 수익률")).toBeTruthy();
     // One conclusion that reads the index together with breadth.
     const outlook = screen.getByRole("region", { name: "핵심 요약" });
-    expect(within(outlook).getByRole("heading", { name: "대응 원칙" })).toBeTruthy();
+    // Response principles moved to the trading report; the summary links there instead.
+    expect(within(outlook).queryByRole("heading", { name: "대응 원칙" })).toBeNull();
+    expect(within(outlook).getByRole("link", { name: "매매 리포트" }).getAttribute("href")).toBe("/trading");
     expect(within(outlook).getByText("전일 보합 · 지수와 다수 종목 모두 상승 추세")).toBeTruthy();
     expect(within(outlook).getByText(/나스닥100 고점 대비 −14\.4%/)).toBeTruthy();
     expect(within(outlook).getByText(/20일간 4\.7%p 덜 올랐습니다/)).toBeTruthy();

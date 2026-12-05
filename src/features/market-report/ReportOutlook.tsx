@@ -1,13 +1,12 @@
 import type { MarketReportBundle } from "../../api/marketReports";
+import { Link } from "../../app/navigation";
 import { number, phaseClass, text } from "./reportFormat";
 import { reportSummary } from "./summaryRules";
 
-/** Scope tags at the start of a response line ("지수: …"). */
-const SCOPE = /^(지수|종목|물가|일정): /;
-
 /**
  * Step 1 · 핵심 요약: one line per section, each with that section's numbers and a link down to it,
- * then the response principles. Reading this block alone should be enough; the sections below are detail.
+ * then a pointer to the trading report, which holds the response principles. Reading this block alone
+ * should be enough to know the market's state; the sections below are detail.
  */
 export default function ReportOutlook({ report }: { report: MarketReportBundle }) {
   const state = report.summary.state;
@@ -32,16 +31,9 @@ export default function ReportOutlook({ report }: { report: MarketReportBundle }
           </div>
         ))}
       </dl>
-      <div className="report-outlook__block">
-        <h3 className="report-outlook__block-title">대응 원칙</h3>
-        <ul className="report-outlook__actions">
-          {summary.actions.map((line) => {
-            const scope = SCOPE.exec(line)?.[1] ?? "";
-            const body = scope ? line.slice(scope.length + 2) : line;
-            return <li key={line} className={scope ? "has-tag" : ""}>{scope && <span className="report-outlook__tag">{scope === "지수" || scope === "종목" ? `${scope} 기준` : scope}</span>}<p>{body}</p></li>;
-          })}
-        </ul>
-      </div>
+      <p className="report-outlook__trading">
+        이 상태에서의 매매 대응(진입 규모, 일정 전후 대응, 스윙 후보)은 <Link href="/trading">매매 리포트</Link>에서 봅니다.
+      </p>
       <p className="report-outlook__disclaimer">규칙에 따라 자동 작성된 요약이며 매수·매도 추천이 아닙니다.</p>
     </section>
   );

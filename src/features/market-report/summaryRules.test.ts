@@ -73,11 +73,10 @@ describe("핵심 요약", () => {
     expect(point(sameDay, "#drivers")).toContain("10년물 금리 4.00%(−0.06%p)");
   });
 
-  it("일정은 미 동부시간 그대로, 실적은 큰 회사부터 보여 주고 대응 원칙에 반영한다", () => {
+  it("일정은 미 동부시간 그대로, 실적은 큰 회사부터 보여 주고 매매 대응은 싣지 않는다", () => {
     const summary = reportSummary(report);
     expect(point(report, "#watch")).toBe("지표 12/01 10:00 구인 보고서(JOLTS), 12/04 08:30 고용보고서(미 동부시간). 실적 CRM(12/01), MRVL(12/02).");
-    expect(summary.actions.some((line) => line.startsWith("물가: "))).toBe(true);
-    expect(summary.actions).toContain("일정: 12/04 08:30(미 동부시간) 고용보고서 전후로 변동성이 커질 수 있어 신규 매수는 나눠서 합니다.");
+    expect(summary).not.toHaveProperty("actions"); // moved to the trading report
     expect(point(report, "#macro-axes")).toContain("CPI 3.10%(10월분, 월간 자료)");
   });
 

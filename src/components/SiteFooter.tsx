@@ -9,6 +9,7 @@ interface SiteFooterProps {
 
 const FOOTER_LINKS = [
   { href: "/market", label: "시장 리포트" },
+  { href: "/trading", label: "매매 리포트" },
   { href: "/news", label: "뉴스" },
   { href: "/calendar", label: "경제 일정" },
   { href: "/stocks", label: "종목·ETF" },

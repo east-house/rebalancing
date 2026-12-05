@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
-import { candidates, evidence, leadersByRank, marketStructure, posture, rotation, turnSignals } from "./outlookRules";
+import { candidates, evidence, leadersByRank, marketStructure, rotation, turnSignals } from "./outlookRules";
 
 // 2026-11-20: defensive sectors on top, S&P 500 below both averages, VIX 28.4.
 const SECTORS = ["Utilities", "Consumer Staples", "Consumer Discretionary", "Health Care", "Real Estate", "Industrials", "Financials", "Communication Services", "Materials", "Energy", "Information Technology"]
@@ -28,12 +28,6 @@ function report(overrides: Partial<MarketReportBundle> = {}): MarketReportBundle
 }
 
 describe("오늘의 판단", () => {
-  it("gives the downtrend principle and adds position sizing when risk is high", () => {
-    expect(posture("하락 추세", "높음")).toMatch(/^지수가 추세를 회복하기 전까지는.*포지션 크기를 작게/);
-    expect(posture("상승 확산", "낮음")).not.toMatch(/포지션 크기/);
-    expect(posture("알 수 없음", "")).toMatch(/직접 확인/);
-  });
-
   it("reads defensive sectors on top as a risk-off rotation unless breadth is broad", () => {
     expect(rotation(SECTORS)?.verdict).toBe("방어주 중심의 위험회피형 순환");
     // Real estate is rate sensitive, not defensive: utilities, staples and health care make three.
@@ -64,9 +58,7 @@ describe("오늘의 판단", () => {
     const split = report({ summary: { state: { state: "하락 추세", risk_level: "보통", breadth_above_ma50: 0.633, cap_vs_equal_weight_20d_gap: -0.047 } } } as unknown as Partial<MarketReportBundle>);
     expect(marketStructure(split)).toMatchObject({ headline: "지수는 약세, 다수 종목은 상승 추세" });
     expect(marketStructure(split).detail).toBe("S&P 500 종목의 63.3%가 50일선 위에 있습니다. 대형주 중심 지수(시가총액가중)가 종목 평균(동일가중)보다 20일간 4.7%p 덜 올랐습니다. 대형주가 지수를 끌어내린 조정입니다.");
-    expect(marketStructure(split).actions).toHaveLength(2); // rendered as "지수 기준" / "종목 기준" tags
-    expect(marketStructure(split).actions[0]).toMatch(/^지수: 지수가 추세를 회복하기 전까지는/);
-    expect(marketStructure(split).actions[1]).toMatch(/^종목: .*시장 전체의 하락으로 보지 않고/);
+    expect(marketStructure(split).split).toBe("weak-index-broad"); // the trading report adds a stock-level line
     expect(marketStructure(report()).headline).toBe("지수는 약세, 종목 참여는 절반 수준"); // 49% breadth
     const narrowUp = report({ summary: { state: { state: "상승 추세", breadth_above_ma50: 0.4, cap_vs_equal_weight_20d_gap: 0.03 } } } as unknown as Partial<MarketReportBundle>);
     expect(marketStructure(narrowUp).headline).toBe("지수는 강세, 함께 오르는 종목은 소수");

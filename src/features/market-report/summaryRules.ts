@@ -91,7 +91,8 @@ export function isTradeDay(report: MarketReportBundle, usDate: string): boolean 
 }
 
 export interface SummaryPoint { label: string; text: string; href: string }
-export interface ReportSummary { headline: string; points: SummaryPoint[]; actions: string[] }
+/** The response principles moved to the trading report (/trading); this summary only describes. */
+export interface ReportSummary { headline: string; points: SummaryPoint[] }
 
 function dayMove(report: MarketReportBundle): { word: string; text: string } | null {
   const move = num(byName(report.indices, "S&P 500"), "return_1d");
@@ -201,21 +202,6 @@ function upcoming(report: MarketReportBundle): string {
   ].filter(Boolean).join(". ") + ".";
 }
 
-/** Response lines: the index/stock split from the market structure, plus what today's data adds. */
-function actions(report: MarketReportBundle): string[] {
-  const extra: string[] = [];
-  const inflation = (report.macroAxes ?? []).find((row) => str(row, "axis") === "물가");
-  if (str(inflation, "status") === "재가속") {
-    extra.push("물가: 물가 상승률이 다시 오르는 구간이라 금리에 민감한 성장주 비중 확대는 서두르지 않습니다.");
-  }
-  const big = scheduledEvents(report)
-    .find((row) => /employment situation|consumer price index|fomc|federal open market/i.test(str(row, "event")));
-  if (big) {
-    extra.push(`일정: ${eventClock(str(big, "event_time"))}(미 동부시간) ${eventLabel(str(big, "event"))} 전후로 변동성이 커질 수 있어 신규 매수는 나눠서 합니다.`);
-  }
-  return [...marketStructure(report).actions, ...extra];
-}
-
 export function reportSummary(report: MarketReportBundle): ReportSummary {
   const move = dayMove(report);
   const structure = marketStructure(report);
@@ -230,6 +216,5 @@ export function reportSummary(report: MarketReportBundle): ReportSummary {
   return {
     headline: move ? `전일 ${move.word} · ${structure.headline}` : structure.headline,
     points: candidatesPoints.filter((point): point is SummaryPoint => Boolean(point?.text)),
-    actions: actions(report),
   };
 }
