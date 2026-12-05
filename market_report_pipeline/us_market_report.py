@@ -50,6 +50,13 @@ from .us_market_html_report import (
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
 from .price_fallback import fill_from_meritz
 from .universe_exclusions import exclude_delisted_members
+from .report_wording import (
+    cap_gap_sentence,
+    macro_change_text,
+    macro_value_text,
+    market_check_line,
+    risk_check_line,
+)
 from .same_day_inputs import collect_earnings_calendar, collect_treasury_yields, overlay_treasury_yields
 from .market_state import (
     CLASSIFICATION_VERSION,
@@ -1738,7 +1745,7 @@ def write_market_report(
         for _, row in leaders.sort_values(["scope", "leader_score"], ascending=[True, False]).iterrows()
     )
     macro_lines = "\n".join(
-        f"| {row.indicator} | {_num(row.value)}{row.unit} | {_num(row.change)}{row.unit} | "
+        f"| {row.indicator} | {macro_value_text(row.value, row.unit)} | {macro_change_text(row.change, row.unit)} | "
         f"{pd.to_datetime(row.observation_date):%Y-%m-%d} | {row.interpretation} |"
         for _, row in macro.iterrows()
         if pd.notna(row.value)
@@ -1798,7 +1805,7 @@ def write_market_report(
 |---|---:|---:|---:|---:|---|
 {index_lines}
 
-현재 S&P 500과 동일가중지수의 20일 수익률 차이는 **{_pct(market_state['cap_vs_equal_weight_20d_gap'])}**다. 양수 폭이 클수록 대형주 집중 상승으로 해석한다.
+현재 S&P 500과 동일가중지수의 20일 수익률 차이는 **{_pct(market_state['cap_vs_equal_weight_20d_gap'])}**다. {cap_gap_sentence(market_state['cap_vs_equal_weight_20d_gap'])}
 
 ### 위험·교차자산
 
@@ -1862,10 +1869,10 @@ VIX는 향후 약 30일 S&P 500 기대 변동성을 반영한다. 원유·달러
 
 ## 9. 다음 거래일 확인 항목
 
-- 시장: S&P 500 상승이 동일가중지수와 50일선 상회 종목 비율로 확산되는지 확인
+- 시장: {market_check_line(market_state['state'], market_state['breadth_above_ma50'])}
 - 섹터: **{top_sector_name}**의 상대강도와 구성종목 확산도가 유지되는지 확인
 - 테마: **{top_theme.theme}** 대장주 **{top_theme.leader}**가 현재 `{top_theme.leader_phase}` 단계를 유지하는지 확인
-- 위험: VIX {_num(market_state['vix'])}, 10년물 금리, 달러가 주식 상승과 반대 방향으로 급변하는지 확인
+- 위험: {risk_check_line(market_state['vix'])}
 - 일정: 위 공식 발표 전후에는 결과뿐 아니라 국채금리·달러·성장주 반응을 함께 확인
 
 ## 10. 데이터 품질과 한계

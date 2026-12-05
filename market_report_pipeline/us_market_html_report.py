@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .report_wording import html_conclusion, macro_change_text, macro_value_text
 from .us_market_html_layout import render_good_market_html
 
 
@@ -421,7 +422,7 @@ def render_market_html(
         for _, row in leaders.sort_values("leader_score", ascending=False).head(14).iterrows()
     )
     macro_rows = "".join(
-        f"<tr><td><strong>{_safe(row.indicator)}</strong><small>{_safe(row.series)}</small></td><td>{_num(row.value)}{_safe(row.unit, '')}</td><td>{_num(row.change)}{_safe(row.unit, '')}</td><td>{_safe(str(row.observation_date)[:10])}</td><td>{_safe(row.interpretation)}</td></tr>"
+        f"<tr><td><strong>{_safe(row.indicator)}</strong><small>{_safe(row.series)}</small></td><td>{_safe(macro_value_text(row.value, row.unit))}</td><td>{_safe(macro_change_text(row.change, row.unit))}</td><td>{_safe(str(row.observation_date)[:10])}</td><td>{_safe(row.interpretation)}</td></tr>"
         for _, row in macro.iterrows() if pd.notna(row.value)
     )
     if today_events.empty:
@@ -483,10 +484,12 @@ def render_market_html(
         if next_event is not None
         else "향후 10일 공식 일정 없음"
     )
-    conclusion = (
-        f"{market_state['state']} 국면이 유지되고 상승에 참여하는 종목도 많은 편이다. "
-        f"다만 {caution_text} 신호가 있어 지수 강세만으로 판단하기보다 "
-        f"섹터 중에서는 {top_sector.sector_display}, 별도로 계산한 테마 중에서는 {top_theme.theme}의 상대강도와 각 대장주 추세가 계속 확인되는지 보는 편이 핵심이다."
+    conclusion = html_conclusion(
+        str(market_state["state"]),
+        market_state.get("breadth_above_ma50"),
+        caution_text if not caution_axes.empty else "",
+        str(top_sector.sector_display),
+        str(top_theme.theme),
     )
     stock_count = int(quality["stock_snapshot_rows"])
     above_ma50_count = int(round(float(market_state["breadth_above_ma50"]) * stock_count))
