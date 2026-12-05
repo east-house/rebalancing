@@ -12,6 +12,8 @@ import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
 import { useI1Reports } from "../trading/I1SignalCard";
 import { holdingCheck, portfolioNotes } from "./checks";
 import PortfolioTabs from "./PortfolioTabs";
+import PortfolioHistory from "./PortfolioHistory";
+import { addEvent, recordSnapshot, sameSnapshot, type EventKind } from "./history";
 import {
   addHolding, loadState, parseCsv, parseHolding, removeHolding, saveState, setManualPrice, toCsv, type PortfolioState,
 } from "./holdings";
@@ -24,6 +26,7 @@ const native = (value: number, currency: "USD" | "KRW") =>
 const signedPct = (value: number | null) => (value === null ? "—" : `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value * 100).toFixed(1)}%`);
 const tone = (value: number | null) => (value === null || value === 0 ? "" : value > 0 ? "text-buy" : "text-sell");
 
+const krwText = (value: number) => (value ? `${Math.round(value).toLocaleString("ko-KR")}원` : "입력 안 함");
 const EMPTY_FORM = { ticker: "", shares: "", avgCost: "", boughtAt: "", note: "" };
 
 /** localStorage, or null where it is missing or blocked (reading the property itself can throw). */
@@ -66,13 +69,31 @@ export default function MyPortfolioPage({ now }: { now?: Date }) {
   const checks = useMemo(() => valuation.rows.map((row) => holdingCheck(row, histories.get(`${row.holding.market}/${row.holding.ticker}`), report, i1.current)),
     [valuation, histories, report, i1.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const notes = useMemo(() => portfolioNotes(valuation, checks, report), [valuation, checks, report]);
+  // One valuation per price date (the latest close date used); a later look the same date replaces it.
+  useEffect(() => {
+    if (!state.holdings.length || !quotes.payload) return;
+    const date = valuation.rows.map((row) => row.priceDate ?? "").filter(Boolean).sort().at(-1);
+    if (!date) return;
+    const snapshot = {
+      date, totalKrw: Math.round(valuation.totalKrw), cashKrw: state.cashKrw,
+      holdings: valuation.rows.map((row, index) => ({ ticker: row.holding.ticker, market: row.holding.market, shares: row.holding.shares,
+        valueKrw: row.valueKrw === null ? null : Math.round(row.valueKrw), trend: checks[index]?.trend ?? "자료 부족" })),
+    };
+    if (sameSnapshot(state.snapshots.find((item) => item.date === date), snapshot)) return;
+    update({ ...state, snapshots: recordSnapshot(state.snapshots, snapshot) });
+  }, [valuation, checks]); // eslint-disable-line react-hooks/exhaustive-deps -- state is read to merge, not to trigger
+  /** A change by the reader, logged with the browser clock. */
+  const act = (next: PortfolioState, kind: EventKind, detail: string, ticker?: string) =>
+    update({ ...next, events: addEvent(state.events, { at: new Date().toISOString(), kind, detail, ...(ticker ? { ticker } : {}) }) });
   useEffect(() => { if (!saved) setMessage({ tone: "warning", text: "이 브라우저에 저장하지 못했습니다(개인정보 보호 모드 등). 화면을 닫으면 입력이 사라집니다." }); }, [saved]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const parsed = parseHolding(form);
     if ("error" in parsed) { setMessage({ tone: "warning", text: parsed.error }); return; }
-    update({ ...state, holdings: addHolding(state.holdings, parsed.holding) });
+    const { ticker, market, shares, avgCost } = parsed.holding;
+    const merged = state.holdings.some((item) => item.ticker === ticker && item.market === market);
+    act({ ...state, holdings: addHolding(state.holdings, parsed.holding) }, merged ? "합산" : "추가", `${ticker} ${shares}주 @ ${avgCost.toLocaleString("en-US")}`, ticker);
     setForm(EMPTY_FORM);
     setMessage(null);
   };
@@ -82,7 +103,7 @@ export default function MyPortfolioPage({ now }: { now?: Date }) {
     if (fileRef.current) fileRef.current.value = "";
     if (!result.holdings.length) { setMessage({ tone: "warning", text: result.errors.map((error) => `${error.line}행: ${error.reason}`).join(" / ") || "가져올 행이 없습니다." }); return; }
     const merged = result.holdings.reduce(addHolding, state.holdings);
-    update({ ...state, holdings: merged });
+    act({ ...state, holdings: merged }, "CSV 가져오기", `${result.holdings.map((item) => item.ticker).join(", ")} (${result.holdings.length}개)`);
     setMessage({
       tone: result.errors.length ? "warning" : "success",
       text: `${result.holdings.length}개 종목을 가져왔습니다.${result.errors.length ? ` 건너뛴 행: ${result.errors.map((error) => `${error.line}행(${error.reason})`).join(", ")}` : ""}`,
@@ -112,7 +133,7 @@ export default function MyPortfolioPage({ now }: { now?: Date }) {
           <Field className="w-48">현금(원, 선택)<Input inputMode="numeric" value={state.cashKrw ? String(state.cashKrw) : ""} onChange={(event) => {
             const value = Number(event.target.value.replace(/,/g, ""));
             update({ ...state, cashKrw: Number.isFinite(value) && value > 0 ? value : 0 });
-          }} /></Field>
+          }} onBlur={() => { if (state.events[0]?.kind !== "현금" || state.events[0]?.detail !== krwText(state.cashKrw)) act(state, "현금", krwText(state.cashKrw)); }} /></Field>
           <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}><Upload />CSV 가져오기</Button>
           <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" aria-label="CSV 파일 선택" onChange={(event) => void importCsv(event.target.files?.[0])} />
           <Button type="button" variant="outline" disabled={!state.holdings.length} onClick={() => download("my-portfolio.csv", toCsv(state.holdings))}><Download />CSV 내보내기</Button>
@@ -152,7 +173,7 @@ export default function MyPortfolioPage({ now }: { now?: Date }) {
                       {row.price !== null ? <>{native(row.price, row.currency)}<small className="block text-xs text-muted-foreground">{row.priceSource}{row.priceDate ? ` ${row.priceDate}` : ""}</small></> : (
                         <Input aria-label={`${ticker} 현재가 직접 입력`} inputMode="decimal" className="h-8 w-28 text-sm" placeholder="가격 입력" onBlur={(event) => {
                           const value = Number(event.target.value.replace(/,/g, ""));
-                          if (value > 0) update({ ...state, holdings: setManualPrice(state.holdings, ticker, market, value) });
+                          if (value > 0) act({ ...state, holdings: setManualPrice(state.holdings, ticker, market, value) }, "가격 입력", `${ticker} ${value.toLocaleString("en-US")}`, ticker);
                         }} />
                       )}
                     </Td>
@@ -163,7 +184,7 @@ export default function MyPortfolioPage({ now }: { now?: Date }) {
                     <Td className="whitespace-normal">
                       {check.notes.length ? check.notes.map((note) => <Badge key={note.text} variant={note.tone === "warn" ? "warning" : "primary"} className="mr-1 mb-1 whitespace-normal text-left">{note.text}</Badge>) : "—"}
                     </Td>
-                    <Td><Button type="button" variant="ghost" size="icon" aria-label={`${ticker} 삭제`} onClick={() => update({ ...state, holdings: removeHolding(state.holdings, ticker, market) })}><Trash2 /></Button></Td>
+                    <Td><Button type="button" variant="ghost" size="icon" aria-label={`${ticker} 삭제`} onClick={() => act({ ...state, holdings: removeHolding(state.holdings, ticker, market) }, "삭제", `${ticker} ${row.holding.shares}주`, ticker)}><Trash2 /></Button></Td>
                   </Tr>
                 );
               })}
@@ -171,6 +192,7 @@ export default function MyPortfolioPage({ now }: { now?: Date }) {
           </Table>
         </Card>
       </>}
+      <PortfolioHistory snapshots={state.snapshots} events={state.events} />
       {state.holdings.length === 0 && <p className="m-0 text-sm text-muted-foreground">아직 입력한 보유 종목이 없습니다. 위에서 직접 입력하거나 CSV를 가져오세요.</p>}
     </AppShell>
   );

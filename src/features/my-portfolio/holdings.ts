@@ -2,6 +2,7 @@
  * The reader's own holdings: validation, browser storage and CSV import/export. Holdings stay in
  * this browser's localStorage only; nothing here sends them anywhere.
  */
+import { parseHistory, type DailySnapshot, type PortfolioEvent } from "./history";
 
 export type Market = "US" | "KR";
 
@@ -23,10 +24,13 @@ export interface PortfolioState {
   holdings: Holding[];
   /** Cash in KRW; optional, used for the stock share check. */
   cashKrw: number;
+  /** Change history (history.ts): the reader's actions and one valuation per price date. */
+  events: PortfolioEvent[];
+  snapshots: DailySnapshot[];
 }
 
 export const STORAGE_KEY = "tm.my_portfolio.v1";
-export const EMPTY_STATE: PortfolioState = { version: 1, holdings: [], cashKrw: 0 };
+export const EMPTY_STATE: PortfolioState = { version: 1, holdings: [], cashKrw: 0, events: [], snapshots: [] };
 export const CSV_HEADER = ["ticker", "market", "shares", "avg_cost", "bought_at", "note"] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const US_TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/;
@@ -92,7 +96,7 @@ export function loadState(storage: Pick<Storage, "getItem"> | null | undefined):
       return [Number.isFinite(manual) && manual > 0 ? { ...parsed.holding, manualPrice: manual } : parsed.holding];
     });
     const cash = Number(raw.cashKrw);
-    return { version: 1, holdings, cashKrw: Number.isFinite(cash) && cash > 0 ? cash : 0 };
+    return { version: 1, holdings, cashKrw: Number.isFinite(cash) && cash > 0 ? cash : 0, ...parseHistory(raw) };
   } catch {
     return EMPTY_STATE;
   }

@@ -8,6 +8,8 @@ describe("site routes", () => {
     ["/market/", { page: "market" }],
     ["/market/2026-11-20", { page: "market", date: "2026-11-20" }],
     ["/news", { page: "stocks" }], // news merged into 테마 및 섹터
+    ["/trading/2026-12-04", { page: "trading", date: "2026-12-04" }],
+    ["/watchlist", { page: "stocks" }],
     ["/market/news", { page: "stocks" }],
     ["/stocks/nvda", { page: "stock", ticker: "NVDA" }],
     ["/sectors/utilities", { page: "sector", slug: "utilities" }],
@@ -22,7 +24,7 @@ describe("site routes", () => {
   });
 
   it("round-trips paths and assigns sections", () => {
-    for (const path of ["/", "/market", "/market/2026-11-20", "/trading", "/calendar", "/stocks", "/stocks/AMD", "/tools", "/vr", "/portfolio-report", "/portfolio-report/mine", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
+    for (const path of ["/", "/market", "/market/2026-11-20", "/trading", "/trading/2026-12-04", "/calendar", "/stocks", "/stocks/AMD", "/tools", "/vr", "/portfolio-report", "/portfolio-report/mine", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
       expect(pathOf(parseRoute(path))).toBe(path);
     }
     expect(sectionOf(parseRoute("/portfolio-report"))).toBe("portfolio");

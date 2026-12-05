@@ -55,14 +55,22 @@ describe("내 포트폴리오 화면", () => {
     expect(within(row).getByText("−10.0%")).toBeTruthy();
     expect(await within(row).findByText("실적 발표 예정 12/04(미국 날짜) 장 마감 후")).toBeTruthy();
     expect(await within(row).findByText("상승 추세")).toBeTruthy();
-    expect(screen.getByText("504,000원")).toBeTruthy(); // 2 × $180 × 1,400
+    expect(screen.getAllByText("504,000원").length).toBeGreaterThan(0); // 2 × $180 × 1,400
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).holdings).toEqual([{ ticker: "AVGO", market: "US", shares: 2, avgCost: 200 }]);
+    // Change history: the action and one valuation for the price date of the closes used.
+    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY)!);
+    expect(stored.events[0]).toMatchObject({ kind: "추가", ticker: "AVGO", detail: "AVGO 2주 @ 200" });
+    expect(stored.snapshots[0]).toMatchObject({ date: "2026-12-04", totalKrw: 504000 });
+    const history = within(document.getElementById("history")!);
+    expect(history.getByText("2026-12-04")).toBeTruthy();
+    expect(history.getByText("첫 기록")).toBeTruthy();
     // Only the site's own price endpoints were called; holdings are never sent.
     expect(requests.every((url) => /api\/market-data\/(latest|history\/US\/AVGO)$/.test(url))).toBe(true);
 
     fireEvent.click(within(row).getByRole("button", { name: "AVGO 삭제" }));
     expect(screen.queryByRole("link", { name: "AVGO" })).toBeNull();
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).holdings).toEqual([]);
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).events[0]).toMatchObject({ kind: "삭제", ticker: "AVGO" });
   });
 
   it("rejects bad input with a message instead of saving", () => {

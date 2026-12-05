@@ -4,6 +4,7 @@ import type { ClosePoint, MarketDataPayload } from "../../api/marketData";
 import { tradingReport } from "../trading/tradingFixture";
 import { holdingCheck, portfolioNotes, trendOf } from "./checks";
 import { addHolding, loadState, parseCsv, parseHolding, saveState, setManualPrice, STORAGE_KEY, toCsv, type Holding } from "./holdings";
+import { addEvent, MAX_EVENTS, parseHistory, recordSnapshot, snapshotChanges, type DailySnapshot, type PortfolioEvent } from "./history";
 import { valuePortfolio } from "./valuation";
 
 const holding = (ticker: string, shares: number, avgCost: number, extra: Partial<Holding> = {}): Holding =>
@@ -45,7 +46,11 @@ describe("보유 내역 입력", () => {
   it("stores under its own key and survives broken or missing storage", () => {
     const memory = new Map<string, string>();
     const storage = { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => void memory.set(key, value) };
-    const state = { version: 1 as const, holdings: setManualPrice([holding("XYZQ", 2, 10)], "XYZQ", "US", 12), cashKrw: 5000 };
+    const state = {
+      version: 1 as const, holdings: setManualPrice([holding("XYZQ", 2, 10)], "XYZQ", "US", 12), cashKrw: 5000,
+      events: [{ at: "2026-12-05T01:00:00.000Z", kind: "추가" as const, ticker: "XYZQ", detail: "XYZQ 2주 @ 10" }],
+      snapshots: [{ date: "2026-12-04", totalKrw: 34800, cashKrw: 5000, holdings: [{ ticker: "XYZQ", market: "US" as const, shares: 2, valueKrw: 34800, trend: "자료 부족" as const }] }],
+    };
     expect(saveState(state, storage)).toBe(true);
     expect([...memory.keys()]).toEqual([STORAGE_KEY]);
     expect(loadState(storage)).toEqual(state);
@@ -104,5 +109,34 @@ describe("점검", () => {
     expect(notes).toContain("추세가 꺾인 보유 종목: AAPL");
     expect(notes.at(-1)).toMatch(/^시장이 하락 추세\(신규 진입 ×0\.25\) 단계인데 주식 비중이 9\d\.\d%입니다\.$/);
     expect(portfolioNotes({ ...valuation, cashKrw: 0 }, [], defensive).at(-1)!.text).toContain("현금을 입력하면");
+  });
+});
+
+describe("변경 이력", () => {
+  const day = (date: string, holdings: Array<[string, number, string]>, cashKrw = 0): DailySnapshot => ({
+    date, totalKrw: 1000, cashKrw, holdings: holdings.map(([ticker, shares, trend]) => ({ ticker, market: "US", shares, valueKrw: 500, trend: trend as DailySnapshot["holdings"][number]["trend"] })),
+  });
+
+  it("keeps one snapshot per price date, newest first", () => {
+    const first = recordSnapshot([], day("2026-12-03", [["AAPL", 1, "상승 추세"]]));
+    const second = recordSnapshot(first, day("2026-12-04", [["AAPL", 1, "상승 추세"]]));
+    const replaced = recordSnapshot(second, { ...day("2026-12-03", [["AAPL", 2, "상승 추세"]]) });
+    expect(replaced.map((item) => item.date)).toEqual(["2026-12-04", "2026-12-03"]);
+    expect(replaced[1].holdings[0].shares).toBe(2);
+  });
+
+  it("names holdings in and out, share and trend changes, and cash", () => {
+    const before = day("2026-12-03", [["AAPL", 1, "상승 추세"], ["MSFT", 3, "상승 추세"]]);
+    const after = day("2026-12-04", [["AAPL", 2, "추세 이탈"], ["NVDA", 1, "자료 부족"]], 1000);
+    expect(snapshotChanges(before, after)).toEqual(["AAPL 수량 1→2", "AAPL 추세 상승 추세→추세 이탈", "편입 NVDA", "편출 MSFT", "현금 변경"]);
+    expect(snapshotChanges(undefined, after)).toEqual(["첫 기록"]);
+    expect(snapshotChanges(before, { ...before, date: "2026-12-04" })).toEqual(["구성 변화 없음"]);
+  });
+
+  it("caps events and drops malformed stored history", () => {
+    const many = Array.from({ length: MAX_EVENTS + 5 }, (_, index) => ({ at: `t${index}`, kind: "추가" as const, detail: "" }));
+    expect(many.reduce((events, event) => addEvent(events, event), [] as PortfolioEvent[])).toHaveLength(MAX_EVENTS);
+    expect(parseHistory({ events: [{ at: 1 }], snapshots: [{ date: "12/04", totalKrw: 1, holdings: [] }] })).toEqual({ events: [], snapshots: [] });
+    expect(parseHistory({})).toEqual({ events: [], snapshots: [] });
   });
 });
