@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .market_state import leader_label, theme_label
 from .news_classification import topic_theme
 from .theme_moves import cause_text, move_text, moved_rows, related_article
 from .report_wording import html_conclusion, macro_change_text, macro_value_text
@@ -405,11 +406,11 @@ def render_market_html(
         for _, row in pd.concat([indices, risks], ignore_index=True).iterrows()
     )
     sector_rows = "".join(
-        f"<tr><td class='rank'>{int(row['rank'])}</td><td><strong>{_safe(row.sector_display)}</strong><small>{_safe(row.leader)}</small></td><td>{_rank_delta(row.rank_change_1d)}</td><td>{_rank_delta(row.rank_change_5d)}</td><td>{_num(row.sector_score, 1)}</td><td>{_pct(row.relative_5d)}</td><td>{_pct(row.relative_20d)}</td><td>{_pct(row.relative_60d)}</td><td>{_pct(row.above_ma50_breadth, signed=False)}</td><td><span class='phase'>{_safe(row.leader_phase)}</span></td></tr>"
+        f"<tr><td class='rank'>{int(row['rank'])}</td><td><strong>{_safe(row.sector_display)}</strong><small>{_safe(leader_label(row))}</small></td><td>{_rank_delta(row.rank_change_1d)}</td><td>{_rank_delta(row.rank_change_5d)}</td><td>{_num(row.sector_score, 1)}</td><td>{_pct(row.relative_5d)}</td><td>{_pct(row.relative_20d)}</td><td>{_pct(row.relative_60d)}</td><td>{_pct(row.above_ma50_breadth, signed=False)}</td><td><span class='phase'>{_safe(row.leader_phase)}</span></td></tr>"
         for _, row in sectors.iterrows()
     )
     theme_rows = "".join(
-        f"<tr><td class='rank'>{int(row['rank'])}</td><td><strong>{_safe(row.theme)}</strong><small>{_safe(row.proxy)} · {_safe(row.leader)}</small></td><td>{_rank_delta(row.rank_change_1d)}</td><td>{_rank_delta(row.rank_change_5d)}</td><td>{_num(row.theme_score, 1)}</td><td>{_pct(row.relative_5d)}</td><td>{_pct(row.relative_20d)}</td><td>{_pct(row.relative_60d)}</td><td>{_pct(row.above_ma50_breadth, signed=False)}</td><td><span class='phase'>{_safe(row.leader_phase)}</span></td></tr>"
+        f"<tr><td class='rank'>{int(row['rank'])}</td><td><strong>{_safe(theme_label(row))}</strong><small>{_safe(leader_label(row))}</small></td><td>{_rank_delta(row.rank_change_1d)}</td><td>{_rank_delta(row.rank_change_5d)}</td><td>{_num(row.theme_score, 1)}</td><td>{_pct(row.relative_5d)}</td><td>{_pct(row.relative_20d)}</td><td>{_pct(row.relative_60d)}</td><td>{_pct(row.above_ma50_breadth, signed=False)}</td><td><span class='phase'>{_safe(row.leader_phase)}</span></td></tr>"
         for _, row in themes.iterrows()
     )
     leader_rows = "".join(

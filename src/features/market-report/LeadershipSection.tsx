@@ -1,10 +1,24 @@
 import { TrendingUp } from "lucide-react";
 
-import type { MarketReportBundle } from "../../api/marketReports";
+import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
 import { TitleWithInfo } from "./InfoTip";
 import { candidates, rotation } from "./outlookRules";
 import { fixed, number, pct, text } from "./reportFormat";
 import { linkVerdict, themeLinks, type ThemeStrength } from "./themeLinks";
+
+/** B-6: a leader that is not itself in a rising phase (pipeline leader_strength "약함"). */
+function WeakLeader({ row }: { row: MarketReportRow }) {
+  return text(row, "leader_strength", "") === "약함"
+    ? <i className="phase-pill is-caution" title="상승 단계가 아닌 종목이 대장주로 뽑혔습니다. 그룹의 상승을 이끄는 힘이 약할 수 있습니다.">약한 대장주</i>
+    : null;
+}
+
+/** B-2: a theme basket too small to rank reliably (pipeline basket_reliability "낮음"). */
+function SmallBasket({ row }: { row: MarketReportRow }) {
+  return text(row, "basket_reliability", "") === "낮음"
+    ? <i className="phase-pill is-caution" title="구성 종목이 적어 한두 종목의 움직임에 순위가 크게 흔들립니다.">구성 {fixed(number(row, "members_available"), 0)}종목 · 신뢰도 낮음</i>
+    : null;
+}
 
 const STRENGTH_CLASS: Record<ThemeStrength, string> = {
   "섹터도 상위권": "is-positive",
@@ -59,7 +73,7 @@ export default function LeadershipSection({ report }: { report: MarketReportBund
           <div className="report-rank-list">{report.sectors.map((row) => (
             <article key={text(row, "sector")}>
               <b>{fixed(number(row, "rank"), 0)}</b>
-              <div><strong>{text(row, "sector_display", text(row, "sector"))} <small>{rankMove(number(row, "rank_change_1d"))}</small></strong><span>{text(row, "leader")}</span></div>
+              <div><strong>{text(row, "sector_display", text(row, "sector"))} <small>{rankMove(number(row, "rank_change_1d"))}</small></strong><span>{text(row, "leader")} <WeakLeader row={row} /></span></div>
               <div className="rank-metric"><strong>{fixed(number(row, "sector_score"), 1)}</strong><span>20일 상대 {pct(number(row, "relative_20d"))}</span></div>
             </article>
           ))}</div>
@@ -78,8 +92,8 @@ export default function LeadershipSection({ report }: { report: MarketReportBund
               <article key={text(row, "theme")}>
                 <b>{fixed(number(row, "rank"), 0)}</b>
                 <div>
-                  <strong>{text(row, "theme")} <small>{text(row, "proxy")} {rankMove(number(row, "rank_change_1d"))}</small></strong>
-                  <span>{text(row, "leader")}{link?.sharedWith ? ` · ${link.sharedWith} 대장주와 동일` : ""}</span>
+                  <strong>{text(row, "theme")} <small>{text(row, "proxy")} {rankMove(number(row, "rank_change_1d"))}</small> <SmallBasket row={row} /></strong>
+                  <span>{text(row, "leader")}{link?.sharedWith ? ` · ${link.sharedWith} 대장주와 동일` : ""} <WeakLeader row={row} /></span>
                   {link && sectors && <span className="rank-sector">관련 섹터 {sectors} <i className={`phase-pill ${STRENGTH_CLASS[link.strength]}`}>{link.strength}</i></span>}
                 </div>
                 <div className="rank-metric"><strong>{fixed(number(row, "theme_score"), 1)}</strong><span>20일 상대 {pct(number(row, "relative_20d"))}</span></div>

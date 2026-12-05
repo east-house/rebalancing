@@ -130,6 +130,58 @@ def interpretation(state: str, features: MarketFeatures) -> str:
     return " ".join(parts)
 
 
+# Chart phases in which a stock is itself rising; any other qualified leader is shown as weak.
+RISING_PHASES = frozenset({"돌파 초기", "추세 진행", "상승 중 눌림", "과열 상승", "상승 전환"})
+WEAK_LEADER = "약함"
+STRONG_LEADER = "강함"
+# A theme basket with fewer members than this moves on one or two names; its ranking is low reliability.
+MIN_RELIABLE_THEME_MEMBERS = 6
+# Cross-assets are not stocks: their phase is direction only, read from the 50/200-day lines.
+VOLATILITY_INDEXES = frozenset({"^VIX"})
+CROSS_ASSET_UP = "상승 흐름"
+CROSS_ASSET_DOWN = "하락 흐름"
+CROSS_ASSET_MIXED = "방향 혼조"
+CROSS_ASSET_NONE = "해당 없음"
+CROSS_ASSET_UNKNOWN = "판단 보류"
+
+
+def leader_strength(chart_phase: str) -> str:
+    """Strong/weak label for a qualified leader: weak when it is not itself in a rising phase."""
+    return STRONG_LEADER if str(chart_phase) in RISING_PHASES else WEAK_LEADER
+
+
+def theme_basket_reliability(members_available: int) -> str:
+    return "낮음" if int(members_available) < MIN_RELIABLE_THEME_MEMBERS else "보통"
+
+
+def cross_asset_trend(ticker: str, ma50_gap: float | None, ma200_gap: float | None) -> str:
+    """Direction of a bond, dollar, commodity or volatility series without the stock-chart phases."""
+    if str(ticker) in VOLATILITY_INDEXES:
+        return CROSS_ASSET_NONE
+    short, long = _value(ma50_gap, math.nan), _value(ma200_gap, math.nan)
+    if math.isnan(short) or math.isnan(long):
+        return CROSS_ASSET_UNKNOWN
+    if short > 0 and long > 0:
+        return CROSS_ASSET_UP
+    if short < 0 and long < 0:
+        return CROSS_ASSET_DOWN
+    return CROSS_ASSET_MIXED
+
+
+def leader_label(row: object) -> str:
+    """Leader text for tables: a leader not itself in a rising phase is named as weak (B-6)."""
+    leader = str(getattr(row, "leader", ""))
+    return f"{leader} (약한 대장주)" if str(getattr(row, "leader_strength", "")) == WEAK_LEADER else leader
+
+
+def theme_label(row: object) -> str:
+    """Theme name with its proxy; a small member basket is marked low reliability (B-2)."""
+    label = f"{row.theme} ({row.proxy})"
+    if str(getattr(row, "basket_reliability", "")) == "낮음":
+        label += f" · 구성 {int(row.members_available)}종목, 순위 신뢰도 낮음"
+    return label
+
+
 def leader_qualifies(return_20d: float | None, chart_phase: str) -> bool:
     """A group's top-scoring stock is shown as its leader only when it is itself rising."""
     return _value(return_20d, -1.0) > 0 and str(chart_phase) != "하락 추세"

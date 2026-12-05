@@ -134,7 +134,7 @@ export default function MarketStructureSection({ report, onExpandChart }: { repo
         level={3}
         title="위험 지표"
         label="위험 지표"
-        info="채권·달러·원자재·VIX는 주식과 오르내림의 의미가 달라 색으로 좋고 나쁨을 표시하지 않습니다. ‘읽는 법’에서 방향의 뜻을 확인하세요. VIX는 가격이 아닌 변동성 지수라 추세 국면을 붙이지 않습니다."
+        info="채권·달러·원자재·VIX는 주식과 오르내림의 의미가 달라 색으로 좋고 나쁨을 표시하지 않습니다. ‘읽는 법’에서 방향의 뜻을 확인하세요. 주식용 차트 단계(돌파·과열 등) 대신 50·200일선 기준 가격 흐름(상승 흐름·하락 흐름·방향 혼조)만 표시하며, VIX는 가격이 아닌 변동성 지수라 흐름도 붙이지 않습니다."
       />
       <div className="report-table-wrap">
         <table>

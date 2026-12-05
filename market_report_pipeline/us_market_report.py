@@ -80,6 +80,11 @@ from .market_state import (
     CLASSIFICATION_VERSION,
     NO_LEADER,
     NO_LEADER_PHASE,
+    cross_asset_trend,
+    leader_label,
+    leader_strength,
+    theme_basket_reliability,
+    theme_label,
     MarketFeatures,
     classify_risk,
     classify_state,
@@ -783,6 +788,11 @@ def build_index_overview(
     overview = pd.DataFrame(rows)
     index_rows = overview.loc[overview["category"].eq("주가지수")].copy()
     risk_rows = overview.loc[overview["category"].eq("위험·자산")].copy()
+    if not risk_rows.empty:
+        # Bonds, the dollar, commodities and VIX get direction only, not the stock chart phases.
+        risk_rows["chart_phase"] = [
+            cross_asset_trend(row.ticker, row.ma50_gap, row.ma200_gap) for row in risk_rows.itertuples()
+        ]
     return index_rows, risk_rows
 
 
@@ -859,6 +869,7 @@ def build_sector_leadership(
             "average_volatility_20d": group["volatility_20d"].mean(),
             "leader": leader_row["company_ticker"] if qualified else NO_LEADER,
             "leader_phase": leader_row["chart_phase"] if qualified else NO_LEADER_PHASE,
+            "leader_strength": leader_strength(str(leader_row["chart_phase"])) if qualified else "",
         }
         rows.append(row)
     result = pd.DataFrame(rows)
@@ -966,6 +977,7 @@ def build_theme_leadership(
                 "theme": theme,
                 "proxy": proxy,
                 "members_available": len(member_frame),
+                "basket_reliability": theme_basket_reliability(len(member_frame)),
                 "return_1d": proxy_row["return_1d"],
                 "return_5d": proxy_row["return_5d"],
                 "return_20d": proxy_row["return_20d"],
@@ -979,6 +991,7 @@ def build_theme_leadership(
                 "proxy_phase": proxy_row["chart_phase"],
                 "leader": leader_row["company_ticker"] if qualified else NO_LEADER,
                 "leader_phase": leader_row["chart_phase"] if qualified else NO_LEADER_PHASE,
+                "leader_strength": leader_strength(str(leader_row["chart_phase"])) if qualified else "",
             }
         )
     result = pd.DataFrame(rows)
@@ -1726,13 +1739,13 @@ def write_market_report(
     sector_lines = "\n".join(
         f"| {int(row['rank'])} | {row.sector_display} | {_num(row.sector_score, 1)} | {_pct(row.return_1d)} | "
         f"{_pct(row.relative_20d)} | {_pct(row.relative_60d)} | {_pct(row.above_ma50_breadth)} | "
-        f"{row.leadership_quality} | {row.leader} | {row.leader_phase} |"
+        f"{row.leadership_quality} | {leader_label(row)} | {row.leader_phase} |"
         for _, row in sectors.iterrows()
     )
     theme_lines = "\n".join(
-        f"| {int(row['rank'])} | {row.theme} ({row.proxy}) | {_num(row.theme_score, 1)} | {_pct(row.return_1d)} | "
+        f"| {int(row['rank'])} | {theme_label(row)} | {_num(row.theme_score, 1)} | {_pct(row.return_1d)} | "
         f"{_pct(row.relative_20d)} | {_pct(row.relative_60d)} | {_pct(row.above_ma50_breadth)} | "
-        f"{row.leadership_quality} | {row.leader} | {row.leader_phase} |"
+        f"{row.leadership_quality} | {leader_label(row)} | {row.leader_phase} |"
         for _, row in themes.iterrows()
     )
     leader_lines = "\n".join(
