@@ -9,6 +9,8 @@ import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { koreanDate, pct } from "../market-report/reportFormat";
 import { marketStructure } from "../market-report/outlookRules";
 import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
+import I1SignalCard, { useI1Reports } from "./I1SignalCard";
+import { i1Marks } from "./i1Signal";
 import {
   eventGate, eventRisks, principles, qualityText, sizeGuide, stateChange, swingCandidates, type SwingCandidate,
 } from "./tradingRules";
@@ -134,7 +136,7 @@ function StopCell({ item }: { item: SwingCandidate }) {
   );
 }
 
-function CandidateRow({ item }: { item: SwingCandidate }) {
+function CandidateRow({ item, i1 }: { item: SwingCandidate; i1?: string }) {
   return (
     <Tr>
       <Td>{item.kind}</Td>
@@ -145,12 +147,16 @@ function CandidateRow({ item }: { item: SwingCandidate }) {
       <EntryCell item={item} />
       <StopCell item={item} />
       <Td className="tabular-nums">{pct(item.return20d)}</Td>
-      <Td className="whitespace-normal">{item.warnings.length ? item.warnings.map((warning) => <Badge key={warning} variant="warning" className="mr-1">{warning}</Badge>) : "—"}</Td>
+      <Td className="whitespace-normal">
+        {i1 && <Badge variant="primary" className="mr-1">{i1}</Badge>}
+        {item.warnings.map((warning) => <Badge key={warning} variant="warning" className="mr-1">{warning}</Badge>)}
+        {!i1 && !item.warnings.length && "—"}
+      </Td>
     </Tr>
   );
 }
 
-function Candidates({ report }: { report: MarketReportBundle }) {
+function Candidates({ report, i1 }: { report: MarketReportBundle; i1: Map<string, string> }) {
   const rows = swingCandidates(report);
   return (
     <Card>
@@ -161,7 +167,7 @@ function Candidates({ report }: { report: MarketReportBundle }) {
       <Table minWidth={980}>
         <THead><Tr><Th>구분</Th><Th>티커</Th><Th>그룹</Th><Th>차트 단계</Th><Th>셋업</Th><Th>진입 조건</Th><Th>손절 기준</Th><Th>20일</Th><Th>확인</Th></Tr></THead>
         <TBody>
-          {rows.map((item) => <CandidateRow key={item.key} item={item} />)}
+          {rows.map((item) => <CandidateRow key={item.key} item={item} i1={i1.get(item.ticker)} />)}
           {rows.length === 0 && <Tr><Td colSpan={9} className="text-muted-foreground">조건을 충족한 후보가 없습니다.</Td></Tr>}
         </TBody>
       </Table>
@@ -183,6 +189,7 @@ function Quality({ report }: { report: MarketReportBundle }) {
 /** ② 매매 리포트: the market report's state turned into trading conditions for the trade date. */
 export default function TradingPage({ now }: { now?: Date }) {
   const { report, error, loading } = useLatestMarketReport(now);
+  const i1 = useI1Reports();
   return (
     <AppShell current="market" footerNote="규칙 기반 매매 조건 · 매수·매도 추천이 아닙니다">
       <PageHeader eyebrow="시장 · 매매 리포트" title="매매 리포트"
@@ -193,7 +200,8 @@ export default function TradingPage({ now }: { now?: Date }) {
         <Environment report={report} />
         <Events report={report} />
         <Changes report={report} />
-        <Candidates report={report} />
+        <Candidates report={report} i1={i1Marks(i1.current)} />
+        <I1SignalCard reports={i1} />
         <Quality report={report} />
         <p className="m-0 text-xs text-muted-foreground">{report.displayDate} 시장 리포트 기준 · 규칙에 따라 자동 작성된 조건이며 매수·매도 추천이 아닙니다. 실제 주문 전 가격·일정을 직접 확인하세요.</p>
       </>}

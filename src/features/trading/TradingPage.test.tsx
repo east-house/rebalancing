@@ -21,6 +21,19 @@ vi.mock("../../api/marketReports", async (original) => ({
   })),
 }));
 
+vi.mock("../../api/portfolioReport", async (original) => {
+  const { fixture: i1 } = await import("../portfolio-report/accountTestData");
+  const holdings = (day: string, market: string, swap: [string, string]) => {
+    const payload = i1(day, market);
+    return { ...payload, selection: payload.selection.map((item) => (item.ticker === swap[0] ? { ...item, ticker: swap[1] } : item)) };
+  };
+  return {
+    ...(await original<typeof import("../../api/portfolioReport")>()),
+    loadPortfolioReportIndex: vi.fn(async () => ({ reports: [{ reportDate: "2026-12-04", marketDate: "2026-12-03" }, { reportDate: "2026-12-03", marketDate: "2026-12-02" }] })),
+    loadPortfolioReport: vi.fn(async (day: string) => (day === "latest" ? holdings("2026-12-04", "2026-12-03", ["D", "AVGO"]) : holdings("2026-12-03", "2026-12-02", ["D", "D"]))),
+  };
+});
+
 describe("매매 리포트 화면", () => {
   it("shows the environment, event gate, changes, candidates and data caveats", async () => {
     render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
@@ -35,5 +48,10 @@ describe("매매 리포트 화면", () => {
     expect(within(table).getByRole("link", { name: "AVGO" }).getAttribute("href")).toBe("/stocks/AVGO");
     expect(screen.getByText("매매일 실적 발표(장 마감 후)")).toBeTruthy();
     expect(screen.getByText("거래가 끝난 종목 제외: AES, TECH")).toBeTruthy();
+    // I1: the card and the mark on a swing candidate that I1 also holds.
+    expect(await screen.findByRole("heading", { name: "I1 신호" })).toBeTruthy();
+    expect(screen.getByText("편입 AVGO · 편출 D")).toBeTruthy();
+    const avgoRow = within(table).getByRole("link", { name: "AVGO" }).closest("tr")!;
+    expect(within(avgoRow).getByText("I1 보유")).toBeTruthy();
   });
 });
