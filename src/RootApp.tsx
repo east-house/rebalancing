@@ -82,7 +82,7 @@ function page(route: Route): ReactNode {
   switch (route.page) {
     case "home": return <HomePage />;
     case "market": return <MarketReportPage initialDate={route.date} />;
-    case "trading": return <TradingPage />;
+    case "trading": return <TradingPage date={route.date} />;
     case "calendar": return <CalendarPage />;
     case "stocks": return <StocksPage />;
     case "stock": return <StockPage key={route.ticker} ticker={route.ticker} />;

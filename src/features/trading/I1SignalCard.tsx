@@ -11,15 +11,19 @@ import { i1Signal, previousReportDate } from "./i1Signal";
 
 export interface I1Reports { current: PortfolioReportPayload | null; previous: PortfolioReportPayload | null; error: string }
 
-/** Latest I1 report and the one before it; a failure only hides this card, not the trading report. */
-export function useI1Reports(): I1Reports {
+/**
+ * The I1 report and the one before it: the latest, or for a dated trading report the I1 report of
+ * exactly that Korean report date (no fallback to another date). A failure only hides this card.
+ */
+export function useI1Reports(date?: string): I1Reports {
   const [state, setState] = useState<I1Reports>({ current: null, previous: null, error: "" });
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const index = await loadPortfolioReportIndex();
-        const current = await loadPortfolioReport("latest", index.releaseId);
+        if (date && !index.reports.some((item) => item.reportDate === date)) throw new Error(`${date} 보고일의 I1 리포트가 없습니다.`);
+        const current = await loadPortfolioReport(date ?? "latest", index.releaseId);
         const before = previousReportDate(index.reports, current.report_date_kst);
         const previous = before ? await loadPortfolioReport(before, index.releaseId).catch(() => null) : null;
         if (active) setState({ current, previous, error: "" });
@@ -28,7 +32,7 @@ export function useI1Reports(): I1Reports {
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [date]);
   return state;
 }
 

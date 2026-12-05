@@ -8,7 +8,8 @@ import { Alert, Badge } from "../../components/ui/feedback";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { koreanDate, pct } from "../market-report/reportFormat";
 import { marketStructure } from "../market-report/outlookRules";
-import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
+import MarketSidebar from "../market-report/MarketSidebar";
+import { useMarketReportFor } from "../market-report/useLatestMarketReport";
 import I1SignalCard, { useI1Reports } from "./I1SignalCard";
 import { i1Marks } from "./i1Signal";
 import {
@@ -187,12 +188,17 @@ function Quality({ report }: { report: MarketReportBundle }) {
 }
 
 /** ② 매매 리포트: the market report's state turned into trading conditions for the trade date. */
-export default function TradingPage({ now }: { now?: Date }) {
-  const { report, error, loading } = useLatestMarketReport(now);
-  const i1 = useI1Reports();
+export default function TradingPage({ now, date }: { now?: Date; date?: string }) {
+  const { report, error, loading, available } = useMarketReportFor(now, date);
+  const i1 = useI1Reports(date);
+  // Same report list as the market report's archive; each day opens /trading/<date>.
+  const archive = available.map((item) => ({
+    href: `/trading/${item.displayDate}`, label: koreanDate(item.displayDate), detail: `미국장 ${koreanDate(item.marketDate)}`,
+    active: item.displayDate === report?.displayDate,
+  }));
   return (
-    <AppShell current="trading" footerNote="규칙 기반 매매 조건 · 매수·매도 추천이 아닙니다">
-      <PageHeader eyebrow="시장 · 매매 리포트" title="매매 리포트"
+    <AppShell current="trading" footerNote="규칙 기반 매매 조건 · 매수·매도 추천이 아닙니다" sidebar={<MarketSidebar archive={archive} />}>
+      <PageHeader eyebrow={report ? `${koreanDate(report.displayDate)} · 미국장 ${koreanDate(report.marketDate)} 종가 기준` : "매매 리포트"} title="매매 리포트"
         description={<>시장 리포트의 국면·일정·대장주를 매매일의 진입 규모, 일정 대응, 스윙 후보 조건으로 정리합니다. 시장 상태 자체는 <Link href="/market">시장 리포트</Link>에서 봅니다.</>} />
       {loading && !report && <p role="status" className="m-0 text-sm text-muted-foreground">매매 리포트를 불러오는 중입니다.</p>}
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}

@@ -13,7 +13,7 @@ export type CalculatorKind = "dca" | "dividend" | "fx-return";
 export type Route =
   | { page: "home" }
   | { page: "market"; date?: string }
-  | { page: "trading" }
+  | { page: "trading"; date?: string }
   | { page: "calendar" }
   | { page: "stocks" }
   | { page: "stock"; ticker: string }
@@ -60,6 +60,7 @@ export function parseRoute(pathname: string): Route {
   }
   if (parts.length === 2) {
     if (first === "market" && DATE.test(second)) return { page: "market", date: second };
+    if (first === "trading" && DATE.test(second)) return { page: "trading", date: second };
     if (first === "market" && second === "news") return { page: "stocks" }; // early link; news now lives in 테마 및 섹터
     if (first === "stocks" && /^[A-Za-z0-9.^=-]{1,12}$/.test(second)) return { page: "stock", ticker: standardTicker(second) };
     if (first === "sectors") return { page: "sector", slug: second };
@@ -79,7 +80,7 @@ export function pathOf(route: Route): string {
   switch (route.page) {
     case "home": return "/";
     case "market": return route.date ? `/market/${route.date}` : "/market";
-    case "trading": return "/trading";
+    case "trading": return route.date ? `/trading/${route.date}` : "/trading";
     case "calendar": return "/calendar";
     case "stocks": return "/stocks";
     case "stock": return `/stocks/${encodeURIComponent(route.ticker)}`;
