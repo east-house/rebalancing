@@ -62,8 +62,10 @@ themes:
   "사이버보안":
     proxy: "CIBR"
     members: [PANW, CRWD, FTNT, ZS, OKTA, CHKP]
+  # URA (uranium miners) drifted from this basket of generators and grid equipment makers
+  # (1y: basket -9%, URA -34%); GRID tracked its 20-day returns better (corr 0.82 vs 0.63).
   "원전·전력망":
-    proxy: "URA"
+    proxy: "GRID"
     members: [CEG, VST, NRG, CCJ, BWXT, GEV, ETN, PWR]
   "방산":
     proxy: "ITA"
@@ -71,8 +73,10 @@ themes:
   "로봇·자동화":
     proxy: "BOTZ"
     members: [ISRG, ROK, TER, SYM, PATH]
+  # SRVR holds only data center REITs; DTCR also holds the equipment makers in this basket
+  # (ANET, VRT) and trades about 8x SRVR's dollar volume.
   "데이터센터":
-    proxy: "SRVR"
+    proxy: "DTCR"
     members: [EQIX, DLR, VRT, ANET, AVGO, CCI]
   "바이오테크":
     proxy: "IBB"
