@@ -1,4 +1,4 @@
-import { Briefcase, Calculator, Scale, WalletCards } from "lucide-react";
+import { Calculator, Scale } from "lucide-react";
 
 import { Link } from "../../app/navigation";
 import { CALCULATOR_META, type CalculatorKind } from "../../app/routes";
@@ -7,8 +7,6 @@ import SectionSidebar from "../../components/SectionSidebar";
 
 export const TOOL_LIST: Array<{ href: string; name: string; description: string; icon: typeof Scale; guide?: string }> = [
   { href: "/vr", name: "VR 적립식 계산기", description: "2주 사이클의 목표 평가금 V, ±15% 밴드, 1주 단위 예약 매수·매도 주문표를 계산하고 브라우저에 원장을 이어서 기록합니다.", icon: Scale, guide: "/guide/vr-method" },
-  { href: "/portfolio-report", name: "매매법 모의투자", description: "I1·I2·C1·H2b 매매법을 같은 시작일·투자금의 가상계좌로 운용하며 매수·매도와 손익을 비교합니다.", icon: WalletCards, guide: "/guide/strategy-mock-portfolio" },
-  { href: "/portfolio-report/mine", name: "내 포트폴리오 점검", description: "보유 종목을 직접 입력하거나 CSV로 가져와 최신 종가로 평가하고, 추세·실적 일정·비중·시장 국면을 점검합니다. 보유 내역은 이 브라우저에만 저장됩니다.", icon: Briefcase },
   ...(["dca", "dividend", "fx-return"] as CalculatorKind[]).map((kind) => ({
     href: `/tools/${kind}`, name: CALCULATOR_META[kind].name, description: CALCULATOR_META[kind].description, icon: Calculator,
     guide: kind === "dca" ? "/guide/dca-basics" : "/guide/us-stock-tax-fx",
@@ -18,8 +16,8 @@ export const TOOL_LIST: Array<{ href: string; name: string; description: string;
 /** Sub-navigation shared by every page in the tools section. */
 export function ToolsSidebar() {
   return <SectionSidebar label="투자 도구" groups={[
-    { items: [{ href: "/tools", label: "전체 도구" }, ...TOOL_LIST.slice(0, 3).map(({ href, name }) => ({ href, label: name }))] },
-    { title: "계산기", items: TOOL_LIST.slice(3).map(({ href, name }) => ({ href, label: name })) },
+    { items: [{ href: "/tools", label: "전체 도구" }, ...TOOL_LIST.slice(0, 1).map(({ href, name }) => ({ href, label: name }))] },
+    { title: "계산기", items: TOOL_LIST.slice(1).map(({ href, name }) => ({ href, label: name })) },
   ]} />;
 }
 

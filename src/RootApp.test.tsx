@@ -37,13 +37,14 @@ describe("RootApp routes", () => {
   beforeEach(() => { window.history.replaceState({}, "", "/"); });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); resetSiteSnapshot(); });
 
-  it("opens the home page at the root URL with six top-level sections", async () => {
+  it("opens the home page at the root URL with seven top-level sections", async () => {
     render(<RootApp />);
     expect(await screen.findByRole("heading", { name: "Home" })).toBeTruthy();
     expect(document.title).toBe("TM Reports — 미국 주식 시장 정보와 투자 도구");
     const menu = screen.getByRole("navigation", { name: "주요 메뉴" });
     expect(within(menu).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["홈", "/"], ["시장", "/market"], ["뉴스", "/news"], ["종목·ETF", "/stocks"], ["투자 도구", "/tools"], ["투자 가이드", "/guide"],
+      ["홈", "/"], ["시장 리포트", "/market"], ["매매 리포트", "/trading"], ["포트폴리오 리포트", "/portfolio-report/mine"],
+      ["테마 및 섹터", "/stocks"], ["투자 도구", "/tools"], ["가이드", "/guide"],
     ]);
     expect(within(menu).getByRole("link", { name: "홈" }).getAttribute("aria-current")).toBe("page");
   });

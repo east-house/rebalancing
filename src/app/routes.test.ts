@@ -7,8 +7,8 @@ describe("site routes", () => {
     ["/", { page: "home" }],
     ["/market/", { page: "market" }],
     ["/market/2026-11-20", { page: "market", date: "2026-11-20" }],
-    ["/news", { page: "news" }],
-    ["/market/news", { page: "news" }],
+    ["/news", { page: "stocks" }], // news merged into 테마 및 섹터
+    ["/market/news", { page: "stocks" }],
     ["/stocks/nvda", { page: "stock", ticker: "NVDA" }],
     ["/sectors/utilities", { page: "sector", slug: "utilities" }],
     ["/themes/ai-%EB%B0%98%EB%8F%84%EC%B2%B4", { page: "theme", slug: "ai-반도체" }],
@@ -22,14 +22,15 @@ describe("site routes", () => {
   });
 
   it("round-trips paths and assigns sections", () => {
-    for (const path of ["/", "/market", "/market/2026-11-20", "/trading", "/news", "/calendar", "/stocks", "/stocks/AMD", "/watchlist", "/tools", "/vr", "/portfolio-report", "/portfolio-report/mine", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
+    for (const path of ["/", "/market", "/market/2026-11-20", "/trading", "/calendar", "/stocks", "/stocks/AMD", "/watchlist", "/tools", "/vr", "/portfolio-report", "/portfolio-report/mine", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
       expect(pathOf(parseRoute(path))).toBe(path);
     }
-    expect(sectionOf(parseRoute("/portfolio-report"))).toBe("tools");
-    expect(sectionOf(parseRoute("/portfolio-report/mine"))).toBe("tools");
-    expect(sectionOf(parseRoute("/trading"))).toBe("market");
+    expect(sectionOf(parseRoute("/portfolio-report"))).toBe("portfolio");
     expect(sectionOf(parseRoute("/calendar"))).toBe("market");
-    expect(sectionOf(parseRoute("/news"))).toBe("news");
+    expect(sectionOf(parseRoute("/stocks"))).toBe("themes");
+    expect(sectionOf(parseRoute("/sectors/utilities"))).toBe("themes");
+    expect(sectionOf(parseRoute("/trading"))).toBe("trading");
+    expect(sectionOf(parseRoute("/portfolio-report/mine"))).toBe("portfolio");
     expect(sectionOf(parseRoute("/privacy"))).toBeUndefined();
   });
 

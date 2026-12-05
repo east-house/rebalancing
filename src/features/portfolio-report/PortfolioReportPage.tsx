@@ -13,7 +13,6 @@ import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
 import PortfolioDecisionReport from "./PortfolioDecisionReport";
 import PortfolioPublicationStatus from "./PortfolioPublicationStatus";
-import { ToolsSidebar } from "../tools/ToolsPage";
 import { CASH_ETF, CORE_ETF, LEGACY_KEY, accountKey, advanceAccount, cashReserveOf, createAccount, isCashEtf, isCore, strategyOf, withCashQuote, withCoreQuote, type PortfolioAccount, type AccountDay } from "./portfolioReportModel";
 import { DEFAULT_CASH, H2B_MAX_STOCKS, H2B_MID_DAY, MissingStrategyInputs, STRATEGIES, h2bMidReached, holdsBil, type StrategyId } from "./portfolioStrategies";
 
@@ -295,7 +294,7 @@ export default function PortfolioReportPage(props: Props) {
   const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
   // First visit: the start steps come first and the publication schedule follows them.
   const publicationStatus = <PortfolioPublicationStatus reportDate={day?.reportDate ?? index?.reports[0]?.reportDate} generatedAt={day?.sourceRevision ?? index?.reports.find(item => item.reportDate === (day?.reportDate ?? index.reports[0]?.reportDate))?.generatedAt} />;
-  return <AppShell current="tools" {...props} sidebar={<ToolsSidebar />} footerNote={`정수 주식으로 추적하는 ${info.label.split(" ")[0]} 가상계좌`}>
+  return <AppShell current="portfolio" {...props} footerNote={`정수 주식으로 추적하는 ${info.label.split(" ")[0]} 가상계좌`}>
       <PortfolioTabs current="strategies" />
       <Segmented label="매매법 선택" value={strategy} onChange={select} items={STRATEGIES.map(item => ({ value: item.id, label: `${item.label}${accounts[item.id] ? "" : " · 미시작"}` }))} className="self-start" />
       <PageHeader eyebrow={`${info.title} · 정수 주식 운용`} title="내 투자금은 얼마나 변했을까?"

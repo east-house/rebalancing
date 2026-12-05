@@ -37,10 +37,6 @@ vi.mock("../../api/portfolioReport", async (original) => {
 describe("매매 리포트 화면", () => {
   it("shows the environment, event gate, changes, candidates and data caveats", async () => {
     render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
-    const tabs = within(screen.getByRole("navigation", { name: "시장 리포트 종류" }));
-    expect(tabs.getByRole("link", { name: "매매 리포트" }).getAttribute("aria-current")).toBe("page");
-    expect(tabs.getByRole("link", { name: "시장 리포트" }).getAttribute("href")).toContain("/market");
-    expect(tabs.getByRole("link", { name: "경제 일정" }).getAttribute("href")).toContain("/calendar");
 
     expect(await screen.findByRole("heading", { name: "오늘의 매매 환경" })).toBeTruthy();
     expect(screen.getByText("평소의 ×0.5 (중립)")).toBeTruthy();

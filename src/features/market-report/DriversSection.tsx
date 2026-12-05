@@ -163,7 +163,7 @@ export default function DriversSection({ report }: { report: MarketReportBundle 
           </article>
         ))}
       </div>
-      <p className="report-news-more"><Link href="/news">뉴스 전체 보기 →</Link></p>
+      <p className="report-news-more"><Link href="/stocks#news">테마별 뉴스 전체 보기 →</Link></p>
     </section>
   );
 }

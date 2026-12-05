@@ -63,8 +63,8 @@ export default function StockPage({ ticker }: { ticker: string }) {
   }, [item, snapshot]);
 
   return (
-    <AppShell current="stocks" footerNote="종목별 리포트 기록" sidebar={<StocksSidebar />}>
-      <PageHeader eyebrow={<Link href="/stocks" className="no-underline">종목·ETF</Link>}
+    <AppShell current="themes" footerNote="종목별 리포트 기록" sidebar={<StocksSidebar />}>
+      <PageHeader eyebrow={<Link href="/stocks" className="no-underline">테마 및 섹터 · 종목</Link>}
         title={item ? `${item.name && item.name !== item.ticker ? `${item.name} ` : ""}(${ticker})` : ticker}
         description={item && snapshot ? instrumentSummary(item, snapshot) : undefined}
         actions={item && <Button variant={watched ? "default" : "outline"} aria-pressed={watched} onClick={() => toggleWatch(ticker)}><Star className={cn(watched && "fill-current")} /> {watched ? "관심 종목 해제" : "관심 종목 추가"}</Button>} />

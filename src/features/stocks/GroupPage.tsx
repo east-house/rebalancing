@@ -48,8 +48,8 @@ export default function GroupPage({ kind, slug }: { kind: "sector" | "theme"; sl
   const group = useMemo(() => snapshot?.groups.find((g) => g.kind === kind && g.slug === slug), [snapshot, kind, slug]);
   const label = kind === "sector" ? "섹터" : "테마";
   return (
-    <AppShell current="stocks" footerNote={`${label}별 리포트 기록`} sidebar={<StocksSidebar />}>
-      <PageHeader eyebrow={<Link href="/stocks" className="no-underline">종목·ETF · {label}</Link>} title={group ? `${group.name} ${label}` : `${label} 기록`}
+    <AppShell current="themes" footerNote={`${label}별 리포트 기록`} sidebar={<StocksSidebar />}>
+      <PageHeader eyebrow={<Link href="/stocks" className="no-underline">테마 및 섹터 · {label}</Link>} title={group ? `${group.name} ${label}` : `${label} 기록`}
         description={group && snapshot ? groupSummary(group, snapshot) : undefined} />
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       {!snapshot && !error && <p role="status" className="m-0 text-sm text-muted-foreground">자료를 불러오는 중입니다.</p>}

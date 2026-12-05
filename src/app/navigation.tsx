@@ -4,14 +4,33 @@ const CHANGE = "tm:navigate";
 
 /** Client-side navigation: updates the URL and notifies the router without a full reload. */
 export function navigate(path: string, options: { replace?: boolean } = {}): void {
-  const current = `${window.location.pathname}${window.location.search}`;
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (current !== path) {
     if (options.replace) window.history.replaceState({}, "", path);
     else window.history.pushState({}, "", path);
   }
   window.dispatchEvent(new Event(CHANGE));
   // jsdom (tests) has no layout and logs scrollTo as unimplemented.
-  if (!options.replace && !navigator.userAgent.includes("jsdom")) window.scrollTo({ top: 0 });
+  if (options.replace || navigator.userAgent.includes("jsdom")) return;
+  const hash = path.includes("#") ? path.slice(path.indexOf("#")) : "";
+  if (hash) scrollToHash(hash);
+  else window.scrollTo({ top: 0 });
+}
+
+/** How long to wait for an anchor whose section renders after data arrives (news, rankings). */
+const ANCHOR_WAIT_MS = 4000;
+
+/** Scrolls to `#id` once that element exists; pages that load data render their anchors late. */
+export function scrollToHash(hash: string): void {
+  const id = decodeURIComponent(hash.replace(/^#/, ""));
+  if (!id || typeof document === "undefined") return;
+  const started = Date.now();
+  const attempt = () => {
+    const target = document.getElementById(id);
+    if (target) target.scrollIntoView({ block: "start" });
+    else if (Date.now() - started < ANCHOR_WAIT_MS) window.setTimeout(attempt, 100);
+  };
+  attempt();
 }
 
 let serverPath = "/";

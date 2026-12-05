@@ -7,3 +7,5 @@
 /stocks/GC=F /stocks/GC 301
 /stocks/CL%3DF /stocks/WTI 301
 /stocks/GC%3DF /stocks/GC 301
+/news /stocks#news 301
+/market/news /stocks#news 301

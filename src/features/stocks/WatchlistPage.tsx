@@ -27,8 +27,8 @@ export default function WatchlistPage() {
     setTicker(""); setMessage("");
   };
   return (
-    <AppShell current="stocks" footerNote="이 브라우저에만 저장되는 관심 종목" sidebar={<StocksSidebar />}>
-      <PageHeader eyebrow="종목·ETF" title="관심 종목" description="관심 종목은 이 브라우저에만 저장됩니다. 종목 페이지의 '관심 종목 추가' 버튼이나 아래 입력칸으로 추가하세요." />
+    <AppShell current="themes" footerNote="이 브라우저에만 저장되는 관심 종목" sidebar={<StocksSidebar />}>
+      <PageHeader eyebrow="테마 및 섹터" title="관심 종목" description="관심 종목은 이 브라우저에만 저장됩니다. 종목 페이지의 '관심 종목 추가' 버튼이나 아래 입력칸으로 추가하세요." />
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       <Card className="flex flex-col gap-3">
         <form onSubmit={add} className="flex flex-wrap items-end gap-3">

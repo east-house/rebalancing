@@ -9,7 +9,7 @@ import SiteFooter from "./SiteFooter";
 
 /** Legacy tab names still passed by older pages; mapped onto the new sections. */
 export type ProductTab = "report" | "vr" | "portfolio-report";
-const LEGACY: Record<ProductTab, Section> = { report: "market", vr: "tools", "portfolio-report": "tools" };
+const LEGACY: Record<ProductTab, Section> = { report: "market", vr: "tools", "portfolio-report": "portfolio" };
 
 /** Kept so existing pages/tests that pass navigation callbacks still type-check; navigation now uses links. */
 export interface ProductNavigation {

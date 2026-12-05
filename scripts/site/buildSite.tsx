@@ -21,7 +21,6 @@ import { GLOSSARY } from "../../src/content/glossary";
 import { GUIDES } from "../../src/content/guides";
 import { GlossaryPage, GuideIndexPage, GuidePage } from "../../src/features/guide/GuidePages";
 import { eventTimeText, rowNumber, rowText } from "../../src/features/market-report/rowValues";
-import NewsPage from "../../src/features/news/NewsPage";
 import { buildNewsDigest, primeNewsDigest, type NewsDigest } from "../../src/features/news/newsDigest";
 import SiteInfoPage from "../../src/features/site-info/SiteInfoPage";
 import GroupPage, { groupSummary } from "../../src/features/stocks/GroupPage";
@@ -110,7 +109,7 @@ function reportHtml(report: MarketReportBundle): string {
 }
 
 function homeHtml(latest: MarketReportBundle | undefined): string {
-  const nav = `<ul>${[["/market", "미국 시장 데일리 리포트"], ["/calendar", "경제 발표 일정"], ["/stocks", "섹터·테마·종목 흐름"], ["/tools", "투자 도구"], ["/guide", "투자 가이드"]].map(([h, l]) => `<li>${link(h, l)}</li>`).join("")}</ul>`;
+  const nav = `<ul>${[["/market", "시장 리포트"], ["/trading", "매매 리포트"], ["/portfolio-report/mine", "포트폴리오 리포트"], ["/stocks", "테마 및 섹터"], ["/calendar", "경제 발표 일정"], ["/tools", "투자 도구"], ["/guide", "가이드"]].map(([h, l]) => `<li>${link(h, l)}</li>`).join("")}</ul>`;
   const guides = `<h2>투자 가이드</h2><ul>${GUIDES.map((g) => `<li>${link(`/guide/${g.slug}`, g.title)} — ${esc(g.description)}</li>`).join("")}</ul>`;
   if (!latest) return shell(`<h1>오늘의 미국 시장</h1>${nav}${guides}`);
   const state = latest.summary.state;
@@ -198,7 +197,6 @@ async function main() {
   ];
   if (data && snapshot) {
     pages.push({ route: { page: "market" }, body: marketHubHtml(data.index), lastmod: today });
-    if (news) pages.push({ route: { page: "news" }, body: renderAt({ page: "news" }, <NewsPage />), lastmod: today });
     for (const report of data.reports) {
       const route: Route = { page: "market", date: report.displayDate };
       const state = report.summary.state;

@@ -186,8 +186,8 @@ describe("시장 리포트 화면", () => {
     expect(screen.queryByText("화면 기준일")).toBeNull();
     expect(screen.queryByText("미국 거래일")).toBeNull();
     const menu = screen.getByRole("navigation", { name: "주요 메뉴" });
-    expect(within(menu).getByRole("link", { name: "시장" }).getAttribute("aria-current")).toBe("page");
-    expect(within(menu).getAllByRole("link").map((link) => link.textContent)).toEqual(["홈", "시장", "뉴스", "종목·ETF", "투자 도구", "투자 가이드"]);
+    expect(within(menu).getByRole("link", { name: "시장 리포트" }).getAttribute("aria-current")).toBe("page");
+    expect(within(menu).getAllByRole("link").map((link) => link.textContent)).toEqual(["홈", "시장 리포트", "매매 리포트", "포트폴리오 리포트", "테마 및 섹터", "투자 도구", "가이드"]);
     expect(screen.queryByRole("button", { name: "포트폴리오 관리" })).toBeNull();
     expect(screen.queryByRole("button", { name: "ETF비교" })).toBeNull();
     expect(screen.queryByRole("button", { name: "매매테스트 보고서" })).toBeNull();
