@@ -8,6 +8,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .news_classification import topic_theme
+from .theme_moves import cause_text, move_text, moved_rows, related_article
 from .report_wording import html_conclusion, macro_change_text, macro_value_text
 from .us_market_html_layout import render_good_market_html
 
@@ -204,14 +206,7 @@ def _topic_price_confirmation(
     themes: pd.DataFrame,
     indices: pd.DataFrame,
 ) -> str:
-    theme_map = {
-        "AI·반도체": "AI 반도체",
-        "사이버보안": "사이버보안",
-        "우주·위성": "우주·위성",
-        "원전·전력망": "원전·전력망",
-        "지정학·방산": "방산",
-    }
-    theme = theme_map.get(topic)
+    theme = topic_theme(topic)
     if theme:
         rows = themes.loc[themes["theme"].eq(theme)]
         if not rows.empty:
@@ -436,7 +431,13 @@ def render_market_html(
         f"<tr><td>{_safe(str(row.event_time)[:16])}</td><td><a href='{_safe(row.url)}'>{_safe(row.event)}</a></td><td>{_safe(row.source)}</td><td>{_safe(row.interpretation)}</td></tr>"
         for _, row in upcoming_events.head(12).iterrows()
     ) or '<tr><td colspan="4" class="empty">향후 공식 일정 수집 결과 없음</td></tr>'
-    news_cards = "".join(
+    move_cards = "".join(
+        f"""<article class="news-card"><div class="news-meta"><span>큰 움직임</span><b>{_safe(row.move_cause)}</b></div><p class="news-read">{_safe(cause_text(row))}</p><div class="price-check">{_safe(move_text(row))}</div>"""
+        + (f"""<a href="{_safe(article[1])}" target="_blank" rel="noreferrer">{_safe(article[0])}</a>""" if (article := related_article(row)) else "")
+        + "</article>"
+        for _, row in moved_rows(themes).iterrows()
+    )
+    news_cards = move_cards + "".join(
         f"""<article class="news-card"><div class="news-meta"><span>{_safe(row.topic)}</span><b>{_safe(row.source_tier)}</b><small>{int(row.item_count)}건 묶음</small></div><p class="news-read">{_safe(row.interpretation)}</p><div class="price-check">가격 확인 · {_safe(row.price_confirmation)}</div><a href="{_safe(row.url)}" target="_blank" rel="noreferrer">{_safe(row.headline)}</a><small>{_safe(row.sources)}</small></article>"""
         for _, row in news_clusters.iterrows()
     ) or '<div class="empty">뉴스 사건 묶음 없음</div>'

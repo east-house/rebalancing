@@ -6,6 +6,7 @@ import { topicLabel } from "../news/newsDigest";
 import { TitleWithInfo } from "./InfoTip";
 import { koreanDate, minusSigns, number, pct, signedChange, text } from "./reportFormat";
 import { eventClock, eventLabel, rateIsSameSession } from "./summaryRules";
+import { themeMoves } from "./themeMoves";
 
 /** The report shows the strongest few; the news tab (/news) has the rest by topic. */
 export const REPORT_NEWS_LIMIT = 3;
@@ -84,6 +85,7 @@ export default function DriversSection({ report }: { report: MarketReportBundle 
   const rows = driverRows(report);
   const stale = rows.filter((row) => !row.sameDay);
   const news = (report.newsClusters?.length ? report.newsClusters : report.news).slice(0, REPORT_NEWS_LIMIT);
+  const moves = themeMoves(report);
   return (
     <section className="report-section" id="drivers">
       <div className="report-section__head">
@@ -131,6 +133,23 @@ export default function DriversSection({ report }: { report: MarketReportBundle 
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {moves.length > 0 && (
+        <>
+          <h3 className="report-section__subtitle" id="theme-moves">시장과 크게 다르게 움직인 테마</h3>
+          <div className="report-news-list">
+            {moves.map((move) => (
+              <article key={move.theme}>
+                <div><span>{move.explained ? `관련 뉴스 ${move.newsCount}건` : "원인 미확인"}</span><small>{move.summary}</small></div>
+                {move.explained ? (
+                  <a href={move.url} target="_blank" rel="noopener noreferrer"><strong>{move.headline}</strong><ExternalLink size={14} /></a>
+                ) : (
+                  <p>수집한 뉴스에 관련 기사가 없습니다. 수급이나 개별 종목 이슈일 수 있어 따로 확인이 필요합니다.</p>
+                )}
+              </article>
+            ))}
+          </div>
         </>
       )}
       <h3 className="report-section__subtitle" id="news">주요 뉴스</h3>

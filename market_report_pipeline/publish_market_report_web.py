@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from .report_time import next_execution_date
+from .trading_context import build_trading_context
 
 
 SCHEMA_VERSION = 2
@@ -124,6 +125,7 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
     top_sector = sectors[0] if sectors else None
     weakest_sector = sectors[-1] if sectors else None
     top_theme = themes[0] if themes else None
+    trade_date = next_execution_date(display_date).strftime("%Y-%m-%d")
 
     return _clean(
         {
@@ -132,7 +134,7 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
             "marketDate": market_date.strftime("%Y-%m-%d"),
             # The US session the reader acts on: the first XNYS session on or after the Korean
             # report date (the existing execution-date rule). Schedules are shown from this date.
-            "tradeDate": next_execution_date(display_date).strftime("%Y-%m-%d"),
+            "tradeDate": trade_date,
             "generatedAt": manifest.get("generated_at"),
             "purpose": "market intelligence only; no portfolio or orders",
             "dashboardImage": f"/api/market-reports/{display_date:%Y-%m-%d}/dashboard",
@@ -156,6 +158,16 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
             "transmissions": transmissions,
             "earnings": earnings,
             "quality": quality,
+            # Input for the trading report; the market report itself stays descriptive.
+            "tradingContext": build_trading_context(
+                trade_date=trade_date,
+                state=state,
+                sectors=sectors,
+                themes=themes,
+                upcoming_events=upcoming_events,
+                earnings=earnings,
+                quality=quality,
+            ),
         }
     )
 

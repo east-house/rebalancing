@@ -464,3 +464,32 @@ def test_legacy_reports_move_to_old_locations(tmp_path: Path) -> None:
     assert not latest.exists()
     assert (tmp_path / "LATEST_REPORT_old.md").read_text(encoding="utf-8") == "legacy"
     assert (dated / "_old" / "DAILY_REPORT.md").read_text(encoding="utf-8") == "legacy daily"
+
+
+def test_rotation_history_records_the_market_state_one_and_five_sessions_earlier(monkeypatch) -> None:
+    dates = pd.bdate_range("2026-11-20", periods=8)
+    prices = pd.DataFrame({"date": dates, "ticker": "^GSPC", "close": range(100, 108)})
+    seen: list[pd.Timestamp] = []
+
+    def snapshots(historical_prices, universe):
+        seen.append(pd.Timestamp(historical_prices["date"].max()))
+        return pd.DataFrame()
+
+    def state(indices, stocks, risks):
+        return {"state": f"state@{seen[-1]:%m-%d}", "risk_level": "보통", "breadth_above_ma50": 0.5}
+
+    groups = pd.DataFrame({"sector": ["X"], "theme": ["T"], "rank": [1], "sector_score": [1.0], "theme_score": [1.0]})
+    monkeypatch.setattr(market_report, "build_stock_snapshots", snapshots)
+    monkeypatch.setattr(market_report, "build_index_overview",
+                        lambda p, c: (pd.DataFrame([{"name": "S&P 500"}]), pd.DataFrame()))
+    monkeypatch.setattr(market_report, "build_sector_leadership", lambda s, b: (groups, None))
+    monkeypatch.setattr(market_report, "build_theme_leadership", lambda p, u, b, c: (groups, None))
+    monkeypatch.setattr(market_report, "classify_market_state", state)
+
+    _, _, audit = market_report.enrich_rotation_history(
+        prices, pd.DataFrame(), {"indices": {"S&P 500": "^GSPC"}}, dates[-1], groups, groups)
+
+    # Same reference sessions as the rank changes: the previous session and five sessions back.
+    assert audit["previous_states"]["1d"] == {"market_date": f"{dates[-2]:%Y-%m-%d}", "state": f"state@{dates[-2]:%m-%d}",
+                                              "risk_level": "보통", "breadth_above_ma50": 0.5}
+    assert audit["previous_states"]["5d"]["market_date"] == f"{dates[-6]:%Y-%m-%d}"

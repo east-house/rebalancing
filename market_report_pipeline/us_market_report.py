@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from io import StringIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Collection, Sequence
 from urllib.parse import quote_plus
 
 import matplotlib.pyplot as plt
@@ -50,6 +50,23 @@ from .us_market_html_report import (
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
 from .price_fallback import fill_from_meritz
 from .universe_exclusions import exclude_delisted_members
+from .theme_moves import (
+    annotate_theme_moves,
+    cause_text,
+    move_news_queries,
+    move_text,
+    move_topics,
+    moved_rows,
+    notable_theme_moves,
+    related_article,
+)
+from .news_classification import (
+    DEFAULT_PER_TOPIC_CAP,
+    classify_topic,
+    compile_topics,
+    news_tone,
+    select_balanced,
+)
 from .report_wording import (
     cap_gap_sentence,
     macro_change_text,
@@ -77,6 +94,10 @@ MARKET_RAW_ROOT = PROJECT_ROOT / "data" / "raw" / "us_market"
 MACRO_CACHE = MARKET_RAW_ROOT / "fred_market_macro.parquet"
 NEWS_CACHE_ROOT = MARKET_RAW_ROOT / "news"
 NEWS_ARCHIVE_ROOT = PROJECT_ROOT / "config" / "news-archive"
+# Same recency as the configured theme queries; the report's news window still decides what is kept.
+NEWS_QUERY_RECENCY = "when:3d"
+# Enough to lift a moving theme's article above general market news from trusted outlets (+3).
+PRIORITY_TOPIC_BONUS = 4
 
 SECTOR_DISPLAY_NAMES = {
     "Communication Services": "커뮤니케이션 서비스 (Communication Services)",
@@ -1006,6 +1027,7 @@ def enrich_rotation_history(
         "5d": pd.Timestamp(dates[-6]) if len(dates) >= 6 else pd.NaT,
     }
     history: dict[str, tuple[pd.DataFrame, pd.DataFrame]] = {}
+    previous_states: dict[str, dict[str, Any]] = {}
     failures: list[dict[str, str]] = []
     for label, reference_date in references.items():
         if pd.isna(reference_date):
@@ -1013,7 +1035,7 @@ def enrich_rotation_history(
         try:
             historical_prices = prices.loc[prices["date"].le(reference_date)].copy()
             historical_stocks = build_stock_snapshots(historical_prices, universe)
-            historical_indices, _ = build_index_overview(historical_prices, config)
+            historical_indices, historical_risks = build_index_overview(historical_prices, config)
             benchmark_rows = historical_indices.loc[historical_indices["name"].eq("S&P 500")]
             if benchmark_rows.empty:
                 raise RuntimeError("S&P 500 benchmark is missing")
@@ -1028,6 +1050,13 @@ def enrich_rotation_history(
                 config,
             )
             history[label] = (historical_sectors, historical_themes)
+            state = classify_market_state(historical_indices, historical_stocks, historical_risks)
+            previous_states[label] = {
+                "market_date": str(pd.Timestamp(reference_date).date()),
+                "state": state["state"],
+                "risk_level": state["risk_level"],
+                "breadth_above_ma50": state["breadth_above_ma50"],
+            }
         except Exception as error:  # noqa: BLE001
             failures.append({"period": label, "date": str(reference_date), "error": str(error)})
 
@@ -1059,6 +1088,7 @@ def enrich_rotation_history(
                 for key, value in references.items()
             },
             "periods_calculated": sorted(history),
+            "previous_states": previous_states,
             "failures": failures,
         },
     )
@@ -1403,53 +1433,15 @@ def _parse_rss(content: bytes, feed_name: str, query: str = "") -> list[dict[str
     return rows
 
 
-# Keywords match whole words (an optional plural "s"/"es" is allowed). Substring matching put
-# "Citi warns" under 지정학 ("war") and "Choppiness" under 물가 ("ppi").
-NEWS_TOPIC_RULES = [
-    (("cpi", "inflation", "ppi", "pce", "consumer prices", "producer prices"), "물가·금리", "금융·성장주", "물가 서프라이즈가 금리 경로를 바꾸는지 확인"),
-    (("fomc", "monetary policy", "fed chair", "powell", "rate cut", "rate hike", "interest rate", "fed minutes"), "연준·금리", "기술·금융·부동산", "연준 경로 변화와 2년물 금리 반응 확인"),
-    (("jobs report", "payroll", "nonfarm", "unemployment", "jobless claim", "labor market"), "고용", "경기민감·소비", "고용 강도와 경기·금리 기대의 조합 확인"),
-    (("oil", "crude", "opec", "brent", "wti"), "원유", "에너지·운송·소비", "유가 방향과 에너지 이익·물가 부담을 함께 확인"),
-    (("semiconductor", "chip", "chipmaker", "nvidia", "ai", "artificial intelligence"), "AI·반도체", "정보기술·데이터센터", "실적·수요 근거와 밸류에이션 과열 여부 확인"),
-    (("cybersecurity", "cyberattack", "hack", "hacker", "data breach", "ransomware"), "사이버보안", "정보기술", "수요 증가와 개별 기업의 실적 연결 여부 확인"),
-    (("space", "satellite", "rocket"), "우주·위성", "산업재·통신", "수주·발사 일정과 테마 가격 확산 여부 확인"),
-    (("nuclear", "uranium", "power grid", "electricity demand"), "원전·전력망", "유틸리티·산업재", "전력 수요·정책·원자재 가격의 지속성 확인"),
-    (("war", "missile", "defense", "defence", "geopolitical", "military"), "지정학·방산", "방산·에너지", "사건성 급등과 실제 수주·원가 영향을 구분"),
-    (("earnings", "revenue", "guidance", "profit", "quarterly results"), "기업실적", "해당 기업·동종업계", "실적과 가이던스가 섹터 전반으로 확산되는지 확인"),
-]
-def _word_pattern(keyword: str) -> str:
-    """Whole word or phrase, with an optional plural ending."""
-    return r"\b" + re.escape(keyword) + r"(?:s|es)?\b"
-
-
-_NEWS_TOPIC_PATTERNS = [
-    (re.compile("|".join(_word_pattern(keyword) for keyword in keywords)), topic, affected, interpretation)
-    for keywords, topic, affected, interpretation in NEWS_TOPIC_RULES
-]
-
-
-def _news_topics(title: str) -> tuple[str, str, str]:
-    lower = title.lower()
-    for pattern, topic, affected, interpretation in _NEWS_TOPIC_PATTERNS:
-        if pattern.search(lower):
-            return topic, affected, interpretation
-    return "시장 일반", "미국 주식시장", "지수·금리·시장 폭의 실제 반응과 함께 해석"
-
-
-def _news_tone(title: str) -> str:
-    lower = title.lower()
-    positive = ("rally", "surge", "gain", "beat", "record", "cut rates", "cooling", "eases")
-    negative = ("fall", "drop", "slump", "miss", "fear", "hot inflation", "tariff", "warning", "risk")
-    positive_score = sum(word in lower for word in positive)
-    negative_score = sum(word in lower for word in negative)
-    return "긍정 가능" if positive_score > negative_score else ("부정 가능" if negative_score > positive_score else "혼합·중립")
-
-
 def collect_market_news(
     settings: MarketRunSettings,
     market_date: pd.Timestamp,
     config: dict[str, Any],
+    extra_queries: Sequence[str] = (),
+    priority_topics: Collection[str] = frozenset(),
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """``extra_queries`` search for news on large theme moves; articles on ``priority_topics``
+    rank ahead so the move's explanation is not crowded out of the list."""
     NEWS_CACHE_ROOT.mkdir(parents=True, exist_ok=True)
     cache_path = NEWS_CACHE_ROOT / f"news_{settings.as_of:%Y%m%d}_v2.json"
     if cache_path.exists() and not settings.refresh:
@@ -1462,7 +1454,7 @@ def collect_market_news(
     rows: list[dict[str, Any]] = []
     failures: list[dict[str, str]] = []
     feeds: list[tuple[str, str, str]] = []
-    for query in config["news"]["google_rss_queries"]:
+    for query in [*config["news"]["google_rss_queries"], *extra_queries]:
         url = (
             "https://news.google.com/rss/search?q="
             + quote_plus(str(query))
@@ -1518,21 +1510,25 @@ def collect_market_news(
         frame["title"].str.lower().str.replace(r"\s+-\s+[^-]+$", "", regex=True).str.replace(r"\W+", " ", regex=True)
     )
     frame = frame.sort_values("published_at", ascending=False).drop_duplicates("normalized_title")
-    details = frame["title"].map(_news_topics)
+    topics = compile_topics(config.get("themes"), config.get("symbol_names"))
+    details = [classify_topic(str(title), topics) for title in frame["title"]]
     frame["topic"] = [item[0] for item in details]
     frame["affected_assets"] = [item[1] for item in details]
     frame["interpretation"] = [item[2] for item in details]
-    frame["tone"] = frame["title"].map(_news_tone)
+    frame["tone"] = frame["title"].map(news_tone)
     trusted_pattern = r"Reuters|Bloomberg|CNBC|Associated Press|AP News|Wall Street Journal|Financial Times|MarketWatch|Barron's"
     official_relevant = frame["feed"].eq("Federal Reserve") & frame["topic"].eq("연준·금리")
     frame["relevance_score"] = (
         official_relevant.astype(int) * 4
         + frame["source"].str.contains(trusted_pattern, case=False, regex=True).astype(int) * 3
         + frame["topic"].ne("시장 일반").astype(int) * 2
+        + frame["topic"].isin(set(priority_topics)).astype(int) * PRIORITY_TOPIC_BONUS
         + frame["published_at"].rank(pct=True)
     )
-    frame = frame.sort_values(["relevance_score", "published_at"], ascending=False).head(
-        int(config["news"]["max_items"])
+    frame = select_balanced(
+        frame.sort_values(["relevance_score", "published_at"], ascending=False),
+        int(config["news"]["max_items"]),
+        int(config["news"].get("max_items_per_topic", DEFAULT_PER_TOPIC_CAP)),
     )
     keep = [
         "published_at",
@@ -1773,6 +1769,16 @@ def write_market_report(
             f"{row.topic} | {row.affected_assets} | {row.tone}; {row.interpretation} |"
             for _, row in news.iterrows()
         )
+    moves = moved_rows(themes)
+    if moves.empty:
+        move_lines = "| 시장과 크게 다르게 움직인 테마 없음 | - | - |"
+    else:
+        move_lines = "\n".join(
+            f"| {move_text(row)} | {cause_text(row)} | "
+            + (f"[{article[0]}]({article[1]})" if (article := related_article(row)) else "-")
+            + " |"
+            for _, row in moves.iterrows()
+        )
     event_summary = (
         "정기 발표 없음"
         if today_events.empty
@@ -1864,6 +1870,14 @@ VIX는 향후 약 30일 S&P 500 기대 변동성을 반영한다. 원유·달러
 | 시각(UTC) | 제목·원문 | 출처 | 주제 | 영향 후보 | 1차 해석 |
 |---|---|---|---|---|---|
 {news_lines}
+
+### 시장과 크게 다르게 움직인 테마
+
+S&P 500 대비 1일 2%p 또는 5일 5%p 이상 차이 난 테마는 구성종목 이름으로 뉴스를 따로 찾는다.
+
+| 움직임 | 원인 확인 | 관련 기사 |
+|---|---|---|
+{move_lines}
 
 뉴스는 실제 RSS 원문 제목과 링크를 저장한다. 현재 LLM API는 연결하지 않았으며, 해석은 키워드와 자산 민감도를 이용한 규칙 기반 의견이다. 사실과 인과관계를 확정하지 않으며 원문·공식 발표·가격 반응을 함께 확인해야 한다.
 
@@ -1966,6 +1980,8 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
         sectors,
         themes,
     )
+    # The state the same rules gave one and five sessions earlier, for the trading report's change view.
+    market_state = {**market_state, "previous": rotation_audit["previous_states"]}
 
     LOGGER.info("6/10 Collecting FRED macro dashboard and same-session Treasury yields")
     fred, fred_audit = collect_fred_market_macro(settings, config)
@@ -1980,7 +1996,17 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     earnings, earnings_audit = collect_earnings_calendar(market_date, symbols)
 
     LOGGER.info("8/10 Collecting sourced market news")
-    news, news_audit = collect_market_news(settings, market_date, config)
+    moves = notable_theme_moves(themes, benchmark["return_1d"])
+    news, news_audit = collect_market_news(
+        settings,
+        market_date,
+        config,
+        extra_queries=move_news_queries(moves, config, NEWS_QUERY_RECENCY),
+        priority_topics=move_topics(moves),
+    )
+    themes = annotate_theme_moves(
+        themes, moves, news, compile_topics(config.get("themes"), config.get("symbol_names"))
+    )
     macro_axes = build_macro_axes(macro, risks, market_state)
     news_clusters = build_news_clusters(news, themes, indices)
     transmissions = build_transmission_signals(macro, risks, sectors, indices, market_state, market_date)

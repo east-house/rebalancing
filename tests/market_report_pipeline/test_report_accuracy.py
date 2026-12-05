@@ -8,7 +8,8 @@ import pytest
 
 from market_report_pipeline.market_state import MarketFeatures, interpretation
 from market_report_pipeline.us_market_html_report import _driver_confirmation
-from market_report_pipeline.us_market_report import _chart_phase, _news_topics
+from market_report_pipeline.news_classification import classify_topic as _news_topics
+from market_report_pipeline.us_market_report import _chart_phase
 
 
 def frame(closes: list[float]) -> pd.DataFrame:

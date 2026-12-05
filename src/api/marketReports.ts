@@ -57,7 +57,34 @@ export interface MarketReportBundle {
   earnings?: MarketReportRow[];
   transmissions?: MarketReportRow[];
   quality: Record<string, unknown>;
+  /** Input for the trading report (reports from 2026-12 on); the market report itself stays descriptive. */
+  tradingContext?: TradingContext;
 }
+
+export interface TradingContext {
+  tradeDate: string;
+  stateChange: {
+    current: string | null;
+    riskLevel: string | null;
+    /** Same rules on the previous session / five sessions earlier; null for reports before the field existed. */
+    previous1d: string | null;
+    previous5d: string | null;
+    previousRisk1d: string | null;
+    changed1d: boolean;
+    changed5d: boolean;
+  };
+  sectorShifts: RankShift[];
+  themeShifts: RankShift[];
+  themeMoves: Array<{
+    theme: string; window: string; return: number | null; relative: number | null;
+    cause: string; headline: string | null; url: string | null;
+  }>;
+  /** Official releases (time is US Eastern) and earnings dated on tradeDate. */
+  eventRisks: Array<{ kind: "경제지표" | "실적"; time: string | null; label: string | null; source?: string; symbol?: string }>;
+  qualityFlags: Array<{ code: string; detail: string }>;
+}
+
+export interface RankShift { name: string; rank: number; change1d: number; change5d: number | null }
 
 function assertIndex(value: MarketReportIndex): MarketReportIndex {
   if (![1, 2].includes(value.schemaVersion) || !Array.isArray(value.reports)) {
