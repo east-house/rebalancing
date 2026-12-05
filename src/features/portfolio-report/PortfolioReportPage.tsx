@@ -8,6 +8,7 @@ import { Card, CardDescription, CardHeader, CardTitle, disclosureClass as DISCLO
 import { Alert, Progress } from "../../components/ui/feedback";
 import { Field, Input, NativeSelect } from "../../components/ui/form";
 import { Segmented } from "../../components/ui/segmented";
+import PortfolioTabs from "../my-portfolio/PortfolioTabs";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
 import PortfolioDecisionReport from "./PortfolioDecisionReport";
@@ -295,6 +296,7 @@ export default function PortfolioReportPage(props: Props) {
   // First visit: the start steps come first and the publication schedule follows them.
   const publicationStatus = <PortfolioPublicationStatus reportDate={day?.reportDate ?? index?.reports[0]?.reportDate} generatedAt={day?.sourceRevision ?? index?.reports.find(item => item.reportDate === (day?.reportDate ?? index.reports[0]?.reportDate))?.generatedAt} />;
   return <AppShell current="tools" {...props} sidebar={<ToolsSidebar />} footerNote={`정수 주식으로 추적하는 ${info.label.split(" ")[0]} 가상계좌`}>
+      <PortfolioTabs current="strategies" />
       <Segmented label="매매법 선택" value={strategy} onChange={select} items={STRATEGIES.map(item => ({ value: item.id, label: `${item.label}${accounts[item.id] ? "" : " · 미시작"}` }))} className="self-start" />
       <PageHeader eyebrow={`${info.title} · 정수 주식 운용`} title="내 투자금은 얼마나 변했을까?"
         description={`${info.summary} 시작일부터 매수·매도와 손익을 이어서 기록하는 가상계좌입니다. 실제 증권사 주문은 실행하지 않습니다.`}

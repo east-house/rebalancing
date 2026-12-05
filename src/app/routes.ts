@@ -24,6 +24,7 @@ export type Route =
   | { page: "tools" }
   | { page: "vr" }
   | { page: "portfolio" }
+  | { page: "myPortfolio" }
   | { page: "calculator"; kind: CalculatorKind }
   | { page: "guides" }
   | { page: "glossary" }
@@ -66,6 +67,7 @@ export function parseRoute(pathname: string): Route {
     if (first === "themes") return { page: "theme", slug: second };
     if (first === "tools" && second === "vr") return { page: "vr" };
     if (first === "tools" && second === "portfolio") return { page: "portfolio" };
+    if (first === "portfolio-report" && second === "mine") return { page: "myPortfolio" };
     if (first === "tools" && (CALCULATORS as readonly string[]).includes(second)) return { page: "calculator", kind: second as CalculatorKind };
     if (first === "guide" && second === "glossary") return { page: "glossary" };
     if (first === "guide" && /^[a-z0-9-]+$/.test(second)) return { page: "guide", slug: second };
@@ -89,6 +91,7 @@ export function pathOf(route: Route): string {
     case "tools": return "/tools";
     case "vr": return "/vr";
     case "portfolio": return "/portfolio-report";
+    case "myPortfolio": return "/portfolio-report/mine";
     case "calculator": return `/tools/${route.kind}`;
     case "guides": return "/guide";
     case "glossary": return "/guide/glossary";
@@ -103,7 +106,7 @@ export function sectionOf(route: Route): Section | undefined {
     case "market": case "trading": case "calendar": return "market";
     case "news": return "news";
     case "stocks": case "stock": case "sector": case "theme": case "watchlist": return "stocks";
-    case "tools": case "vr": case "portfolio": case "calculator": return "tools";
+    case "tools": case "vr": case "portfolio": case "myPortfolio": case "calculator": return "tools";
     case "guides": case "glossary": case "guide": return "guide";
     case "info": return undefined;
   }
@@ -135,6 +138,7 @@ const STATIC_META: Partial<Record<Route["page"], PageMeta>> = {
   tools: { title: `투자 도구 — ${BRAND}`, description: "VR 적립식 계산기, 매매법 모의투자, 적립식·배당·환율 수익률 계산기를 제공합니다." },
   vr: { title: `${BRAND} — 라오어 VR 적립식`, description: "VR 5.0 적립식의 2주 사이클 V·밴드와 예약 주문표를 계산하고 브라우저에 원장을 이어서 기록합니다." },
   portfolio: { title: `매매법 모의투자 — ${BRAND}`, description: "I1·I2·C1·H2b 매매법을 같은 조건의 가상계좌로 운용하며 매수·매도와 손익을 기록합니다." },
+  myPortfolio: { title: `내 포트폴리오 점검 — ${BRAND}`, description: "보유 종목의 평가손익·비중을 최신 종가로 계산하고 추세·실적 일정·시장 국면에 맞춰 점검합니다. 보유 내역은 브라우저에만 저장됩니다.", noindex: true },
   guides: { title: `투자 가이드 — ${BRAND}`, description: "시장 리포트 읽는 법, 이동평균선과 차트 단계, 섹터·테마 강도, 매크로 지표, 적립식 투자의 원리를 설명합니다." },
   glossary: { title: `투자 용어사전 — ${BRAND}`, description: "시장 리포트와 투자 도구에 나오는 용어를 쉬운 말로 풀이합니다." },
   info: { title: BRAND, description: "" },

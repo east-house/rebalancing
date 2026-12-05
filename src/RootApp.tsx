@@ -11,6 +11,7 @@ const HomePage = lazyPage(() => import("./features/home/HomePage"));
 const MarketReportPage = lazyPage(() => import("./features/market-report/MarketReportPage"));
 const TradingPage = lazyPage(() => import("./features/trading/TradingPage"));
 const PortfolioReportPage = lazyPage(() => import("./features/portfolio-report/PortfolioReportPage"));
+const MyPortfolioPage = lazyPage(() => import("./features/my-portfolio/MyPortfolioPage"));
 const VrPage = lazyPage(() => import("./features/vr/VrPage"));
 const CalendarPage = lazyPage(() => import("./features/calendar/CalendarPage"));
 const NewsPage = lazyPage(() => import("./features/news/NewsPage"));
@@ -25,7 +26,7 @@ const GuidePage = lazyPage(async () => ({ default: (await import("./features/gui
 const GlossaryPage = lazyPage(async () => ({ default: (await import("./features/guide/GuidePages")).GlossaryPage }));
 
 const PAGE_CHUNKS: Partial<Record<Route["page"], { preload: () => Promise<void> }>> = {
-  home: HomePage, market: MarketReportPage, trading: TradingPage, portfolio: PortfolioReportPage, vr: VrPage, calendar: CalendarPage, news: NewsPage,
+  home: HomePage, market: MarketReportPage, trading: TradingPage, portfolio: PortfolioReportPage, myPortfolio: MyPortfolioPage, vr: VrPage, calendar: CalendarPage, news: NewsPage,
   stocks: StocksPage, stock: StockPage, sector: GroupPage, theme: GroupPage, watchlist: WatchlistPage,
   tools: ToolsPage, calculator: CalculatorPage, guides: GuideIndexPage, guide: GuidePage, glossary: GlossaryPage,
 };
@@ -93,6 +94,7 @@ function page(route: Route): ReactNode {
     case "tools": return <ToolsPage />;
     case "vr": return <VrPage />;
     case "portfolio": return <PortfolioReportPage />;
+    case "myPortfolio": return <MyPortfolioPage />;
     case "calculator": return <CalculatorPage key={route.kind} kind={route.kind} />;
     case "guides": return <GuideIndexPage />;
     case "glossary": return <GlossaryPage />;
