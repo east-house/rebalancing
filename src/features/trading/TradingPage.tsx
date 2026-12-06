@@ -1,6 +1,6 @@
 import { AlertTriangle, CalendarClock, Crosshair, Gauge, ListChecks } from "lucide-react";
 
-import type { MarketReportBundle } from "../../api/marketReports";
+import type { MarketReportBundle, MarketReportIndexItem } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
@@ -21,11 +21,11 @@ const SETUP_BADGE: Record<string, "buy" | "primary" | "warning" | "default"> = {
   "돌파": "buy", "눌림 매수": "buy", "추세 추종": "primary", "전환 관찰": "default", "추격 금지": "warning", "제외": "default",
 };
 
-function Environment({ report }: { report: MarketReportBundle }) {
+function Environment({ report, archive }: { report: MarketReportBundle; archive: MarketReportIndexItem[] }) {
   const state = String(report.summary.state.state ?? "");
   const risk = String(report.summary.state.risk_level ?? "");
   const size = sizeGuide(state, risk);
-  const change = stateChange(report);
+  const change = stateChange(report, archive);
   const lines = principles(report, marketStructure(report).split);
   return (
     <Card>
@@ -47,6 +47,7 @@ function Environment({ report }: { report: MarketReportBundle }) {
           <dd className="m-0 text-base font-semibold">
             {change.previous1d ? (change.changed1d ? `${change.previous1d} → ${change.current}` : "전일과 같음") : "비교 자료 없음"}
             {change.previous5d && <small className="block text-xs font-normal text-muted-foreground">5거래일 전: {change.previous5d}</small>}
+            {change.fromArchive && change.previous1d && <small className="block text-xs font-normal text-muted-foreground">지난 리포트의 국면과 비교</small>}
           </dd>
         </div>
       </dl>
@@ -205,7 +206,7 @@ export default function TradingPage({ now, date }: { now?: Date; date?: string }
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       {report && <>
         <NoNewSession report={report} reports={available} className="m-0 rounded-md border border-warn/20 bg-warn-soft px-3 py-2 text-sm text-foreground" />
-        <Environment report={report} />
+        <Environment report={report} archive={available} />
         <Events report={report} />
         <Changes report={report} />
         <Candidates report={report} i1={i1Marks(i1.current)} />

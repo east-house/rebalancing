@@ -4,7 +4,7 @@
  * the reader applies, never a buy or sell recommendation. No dates are read or converted — the
  * trade date is the bundle's existing `tradeDate`.
  */
-import type { MarketReportBundle, MarketReportRow, TradeLevel, TradingContext } from "../../api/marketReports";
+import type { MarketReportBundle, MarketReportIndexItem, MarketReportRow, TradeLevel, TradingContext } from "../../api/marketReports";
 import { phaseTerm } from "../../lib/marketTerms";
 
 const num = (row: MarketReportRow | null | undefined, key: string): number | null => {
@@ -305,18 +305,45 @@ export function qualityText(flag: { code: string; detail: string }): string {
   return `${QUALITY_TEXT[flag.code] ?? flag.code}: ${flag.detail}`;
 }
 
-export interface StateChangeView { current: string; previous1d: string | null; previous5d: string | null; changed1d: boolean; changed5d: boolean }
+export interface StateChangeView {
+  current: string; previous1d: string | null; previous5d: string | null; changed1d: boolean; changed5d: boolean;
+  /** True when read from earlier published reports because the report has no tradingContext. */
+  fromArchive: boolean;
+}
 
-/** State now and by the same rules one and five sessions earlier, in display terms. */
-export function stateChange(report: MarketReportBundle): StateChangeView {
+/** One published report per earlier US session (the latest report of that session), newest first. */
+function earlierSessions(report: MarketReportBundle, archive: readonly Pick<MarketReportIndexItem, "displayDate" | "marketDate" | "state">[]) {
+  const bySession = new Map<string, string>();
+  for (const item of [...archive].sort((a, b) => a.displayDate.localeCompare(b.displayDate))) {
+    if (item.marketDate < report.marketDate && item.state) bySession.set(item.marketDate, item.state);
+  }
+  return [...bySession].sort(([a], [b]) => b.localeCompare(a)).map(([, state]) => state);
+}
+
+/**
+ * State now and one and five sessions earlier, in display terms. Reports from before
+ * tradingContext take the earlier states from the published archive (the index's state of the
+ * report for the previous and fifth previous US session; a holiday repeat of the same session
+ * is skipped), so they compare like-for-like published states.
+ */
+export function stateChange(report: MarketReportBundle, archive: readonly Pick<MarketReportIndexItem, "displayDate" | "marketDate" | "state">[] = []): StateChangeView {
   const change = report.tradingContext?.stateChange;
   const current = str(report.summary.state, "state");
   const term = (value: string | null | undefined) => (value ? phaseTerm(value) : null);
+  if (!change && archive.length) {
+    const sessions = earlierSessions(report, archive);
+    const [previous1d, previous5d] = [sessions[0] ?? null, sessions[4] ?? null];
+    return {
+      current, previous1d: term(previous1d), previous5d: term(previous5d),
+      changed1d: previous1d !== null && previous1d !== current, changed5d: previous5d !== null && previous5d !== current, fromArchive: true,
+    };
+  }
   return {
     current,
     previous1d: term(change?.previous1d),
     previous5d: term(change?.previous5d),
     changed1d: Boolean(change?.changed1d),
     changed5d: Boolean(change?.changed5d),
+    fromArchive: false,
   };
 }

@@ -32,8 +32,26 @@ describe("매매 환경", () => {
   });
 
   it("shows the state change in display terms", () => {
-    expect(stateChange(report())).toEqual({ current: "조정", previous1d: "눌림목", previous5d: "조정", changed1d: true, changed5d: false });
+    expect(stateChange(report())).toEqual({ current: "조정", previous1d: "눌림목", previous5d: "조정", changed1d: true, changed5d: false, fromArchive: false });
     expect(stateChange(report({ tradingContext: undefined })).previous1d).toBeNull();
+  });
+
+  it("older reports compare with the published state of the previous and fifth previous US session", () => {
+    const old = report({ tradingContext: undefined, displayDate: "2026-11-30", marketDate: "2026-11-27" });
+    const item = (displayDate: string, marketDate: string, state: string) => ({ displayDate, marketDate, state });
+    const archive = [
+      item("2026-11-30", "2026-11-27", "조정"),
+      item("2026-11-27", "2026-11-25", "상승 추세"), // Thanksgiving repeat of 11-25: one session, not two
+      item("2026-11-26", "2026-11-25", "상승 추세"),
+      item("2026-11-25", "2026-11-24", "조정"),
+      item("2026-11-24", "2026-11-21", "조정"),
+      item("2026-11-23", "2026-11-20", "조정"),
+      item("2026-11-21", "2026-11-19", "상승 확산"),
+    ];
+
+    expect(stateChange(old, archive)).toMatchObject({ previous1d: "상승 추세", previous5d: "상승 확산", changed1d: true, changed5d: true, fromArchive: true });
+    expect(stateChange(old, archive.slice(0, 1)).previous1d).toBeNull(); // nothing earlier: still "비교 자료 없음"
+    expect(stateChange(report(), archive).fromArchive).toBe(false); // tradingContext wins
   });
 });
 
