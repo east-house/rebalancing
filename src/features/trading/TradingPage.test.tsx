@@ -25,7 +25,7 @@ vi.mock("../../api/portfolioReport", async (original) => {
   const { fixture: i1 } = await import("../portfolio-report/accountTestData");
   const holdings = (day: string, market: string, swap: [string, string]) => {
     const payload = i1(day, market);
-    return { ...payload, selection: payload.selection.map((item) => (item.ticker === swap[0] ? { ...item, ticker: swap[1] } : item)) };
+    return { ...payload, selection: payload.selection.map((item) => (item.ticker === swap[0] ? { ...item, ticker: swap[1], sector: `Unknown::${swap[1]}` } : item)) };
   };
   return {
     ...(await original<typeof import("../../api/portfolioReport")>()),
@@ -51,6 +51,9 @@ describe("매매 리포트 화면", () => {
     // I1: the card and the mark on a swing candidate that I1 also holds.
     expect(await screen.findByRole("heading", { name: "I1 신호" })).toBeTruthy();
     expect(screen.getByText("편입 AVGO · 편출 D")).toBeTruthy();
+    // The strategy's internal "Unknown::AVGO" code reads as unclassified, with the reason.
+    expect(screen.getByText("섹터 미분류")).toBeTruthy();
+    expect(screen.queryByText(/Unknown::/)).toBeNull();
     const avgoRow = within(table).getByRole("link", { name: "AVGO" }).closest("tr")!;
     expect(within(avgoRow).getByText("I1 보유")).toBeTruthy();
   });

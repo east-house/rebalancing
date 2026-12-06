@@ -4,6 +4,7 @@ import { CORE_ETF, SIGNAL_CORE, isCashEtf, isCore, type AccountDay, type Selecti
 import { DEFAULT_CASH, type StrategyId } from "./portfolioStrategies";
 import { Card, CardTitle, disclosureClass } from "../../components/ui/card";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
+import { isUnclassified, sectorText, themeText, UNCLASSIFIED_HELP } from "./strategyLabels";
 
 const pct0 = (value: number) => `${Math.round(value * 1000) / 10}%`;
 function StrategyRules({ strategy, cashReserve }: { strategy: StrategyId; cashReserve: number }) {
@@ -88,7 +89,8 @@ export default function PortfolioDecisionReport({ days, releaseId, strategy = "i
     {!day.explanation && <p>이 날짜는 상세 판단 기록을 추가하기 전에 저장된 계좌입니다. 기존 체결은 재계산하지 않으며 아래 점수는 선정 보고서를 다시 조회한 참고 정보입니다.</p>}
     {sourceDate && <p>최근 기록된 선정 판단: {sourceDate} 보고서. 아래는 해당 판단의 목표 종목이며, 실제 보유 수량은 ‘보유 종목과 수익’에서 확인할 수 있습니다.</p>}
     {error && <p role="status" className="text-warn">{error}</p>}
-    {!!rows.length && <Table minWidth={860}><THead><Tr><Th>목표 종목</Th><Th className="text-right">선정 순위</Th><Th>기본 / 테마 / 종합 점수</Th><Th>분산 분류</Th><Th className="text-right">목표 비중</Th><Th>선정 이유</Th></Tr></THead><TBody>{rows.map(row => <Tr key={row.ticker}><Td><strong>{row.ticker}</strong></Td><Td className="text-right">{isCashEtf(row.ticker) || !row.rank ? "—" : `${row.rank}위`}</Td><Td>{isCashEtf(row.ticker) ? "현금 대체" : isCore(row.ticker) ? "코어 우선순위 부여" : `${(row.baseScore * 100).toFixed(1)} / ${(row.themeScore * 100).toFixed(1)} / ${(row.score * 100).toFixed(1)}`}</Td><Td>{row.sector}<small>{row.theme}</small></Td><Td className="text-right">{row.weight !== undefined ? `${(row.weight * 100).toFixed(1)}%` : `${(100 / rows.length).toFixed(1)}% (동일)`}</Td><Td className="min-w-64 whitespace-normal">{row.reason}</Td></Tr>)}</TBody></Table>}
+    {!!rows.length && <Table minWidth={860}><THead><Tr><Th>목표 종목</Th><Th className="text-right">선정 순위</Th><Th>기본 / 테마 / 종합 점수</Th><Th>분산 분류</Th><Th className="text-right">목표 비중</Th><Th>선정 이유</Th></Tr></THead><TBody>{rows.map(row => <Tr key={row.ticker}><Td><strong>{row.ticker}</strong></Td><Td className="text-right">{isCashEtf(row.ticker) || !row.rank ? "—" : `${row.rank}위`}</Td><Td>{isCashEtf(row.ticker) ? "현금 대체" : isCore(row.ticker) ? "코어 우선순위 부여" : `${(row.baseScore * 100).toFixed(1)} / ${(row.themeScore * 100).toFixed(1)} / ${(row.score * 100).toFixed(1)}`}</Td><Td title={isUnclassified(row.sector) || isUnclassified(row.theme) ? UNCLASSIFIED_HELP : undefined}>{sectorText(row.sector)}<small>{themeText(row.theme)}</small></Td><Td className="text-right">{row.weight !== undefined ? `${(row.weight * 100).toFixed(1)}%` : `${(100 / rows.length).toFixed(1)}% (동일)`}</Td><Td className="min-w-64 whitespace-normal">{row.reason}</Td></Tr>)}</TBody></Table>}
+    {rows.some(row => isUnclassified(row.sector) || isUnclassified(row.theme)) && <p className="m-0 mt-2 text-xs text-muted-foreground">미분류: {UNCLASSIFIED_HELP}</p>}
     <StrategyRules strategy={strategy} cashReserve={cashReserve} />
     <details className={disclosureClass}><summary>{strategy === "i1" ? "i1은 어떤 규칙으로 종목을 고르고 매매하나요?" : "참고: I1 점수와 종목 선정 규칙"}</summary>
       <ol>

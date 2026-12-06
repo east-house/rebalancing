@@ -8,6 +8,7 @@ import { Alert, Badge } from "../../components/ui/feedback";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { koreanDate, pct } from "../market-report/reportFormat";
 import { i1Signal, previousReportDate } from "./i1Signal";
+import { isUnclassified, sectorText, UNCLASSIFIED_HELP, UNCLASSIFIED_SECTOR } from "../portfolio-report/strategyLabels";
 
 export interface I1Reports { current: PortfolioReportPayload | null; previous: PortfolioReportPayload | null; error: string }
 
@@ -65,13 +66,14 @@ export default function I1SignalCard({ reports }: { reports: I1Reports }) {
           {signal.holdings.map((item) => (
             <Tr key={item.ticker}>
               <Td><strong>{item.ticker}</strong>{signal.added.includes(item.ticker) && <Badge variant="buy" className="ml-1">신규</Badge>}<small className="block text-xs text-muted-foreground">{item.name}</small></Td>
-              <Td>{item.ticker === "IVV" ? "시장 ETF(코어)" : item.sector}</Td>
+              <Td title={isUnclassified(item.sector) ? UNCLASSIFIED_HELP : undefined}>{item.ticker === "IVV" ? "시장 ETF(코어)" : sectorText(item.sector)}</Td>
               <Td>{item.rank ?? "—"}</Td>
               <Td className="tabular-nums">{share(item.weight)}</Td>
             </Tr>
           ))}
         </TBody>
       </Table>
+      {signal.holdings.some((item) => isUnclassified(item.sector)) && <p className="m-0 mt-2 text-xs text-muted-foreground">{UNCLASSIFIED_SECTOR}: {UNCLASSIFIED_HELP}</p>}
       {signal.candidates.length > 0 && (
         <p className="m-0 mt-3 text-sm text-muted-foreground">다음 순위 후보: {signal.candidates.map((item) => `${item.rank}위 ${item.ticker}`).join(", ")}</p>
       )}
