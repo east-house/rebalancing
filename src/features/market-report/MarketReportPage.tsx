@@ -19,6 +19,7 @@ import InfoTip, { TitleWithInfo } from "./InfoTip";
 import LeadershipSection from "./LeadershipSection";
 import MacroSection from "./MacroSection";
 import MarketSidebar from "./MarketSidebar";
+import NoNewSession from "./NoNewSession";
 import MarketStructureSection, { DASHBOARD_HEIGHT, DASHBOARD_WIDTH, dashboardSrc, showStaticDashboard } from "./MarketStructureSection";
 import { leadersByRank } from "./outlookRules";
 import ReportOutlook from "./ReportOutlook";
@@ -195,6 +196,7 @@ export default function MarketReportPage({
                 <div>
                   <span className="report-eyebrow">{koreanDate(report.displayDate)} · 한국 보고일 · 미국장 {koreanDate(report.marketDate)}</span>
                   {report.reconstructed && <p role="status">과거 데이터로 재작성한 리포트</p>}
+                  {index && <NoNewSession report={report} reports={index.reports} className="report-holiday-note" />}
                   <h1>미국 증시 시황</h1>
                 </div>
                 <div className="report-hero__status">

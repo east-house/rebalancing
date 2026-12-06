@@ -9,6 +9,7 @@ import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { koreanDate, pct } from "../market-report/reportFormat";
 import { marketStructure } from "../market-report/outlookRules";
 import MarketSidebar from "../market-report/MarketSidebar";
+import NoNewSession from "../market-report/NoNewSession";
 import { useMarketReportFor } from "../market-report/useLatestMarketReport";
 import I1SignalCard, { useI1Reports } from "./I1SignalCard";
 import { i1Marks } from "./i1Signal";
@@ -203,6 +204,7 @@ export default function TradingPage({ now, date }: { now?: Date; date?: string }
       {loading && !report && <p role="status" className="m-0 text-sm text-muted-foreground">매매 리포트를 불러오는 중입니다.</p>}
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       {report && <>
+        <NoNewSession report={report} reports={available} className="m-0 rounded-md border border-warn/20 bg-warn-soft px-3 py-2 text-sm text-foreground" />
         <Environment report={report} />
         <Events report={report} />
         <Changes report={report} />

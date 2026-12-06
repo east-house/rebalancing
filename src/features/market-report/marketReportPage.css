@@ -559,3 +559,14 @@
 }
 .report-table-wrap tr.is-stale td { color: var(--text-secondary); }
 .report-table-wrap tr.is-stale small { color: var(--tm-down); font-weight: 600; }
+
+/* 휴장 안내: the report repeats the previous report's US session. */
+.report-hero p.report-holiday-note {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--text);
+  font-size: .9rem;
+}
