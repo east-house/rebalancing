@@ -10,6 +10,14 @@ on:
         description: "Only write the before/after comparison; do not publish"
         default: true
         type: boolean
+      keep_published_phases:
+        description: "Add levels to reports whose recomputed phases differ, labelled with the published phases"
+        default: false
+        type: boolean
+      fill_trade_dates:
+        description: "Add tradeDate (the publisher's next_execution_date) to reports that predate it"
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -43,9 +51,13 @@ jobs:
       - name: Backfill improvements
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          KEEP_PUBLISHED_PHASES: ${{ inputs.keep_published_phases }}
+          FILL_TRADE_DATES: ${{ inputs.fill_trade_dates }}
         run: |
           args=()
           if [[ "${DRY_RUN}" == "true" ]]; then args+=(--dry-run); fi
+          if [[ "${KEEP_PUBLISHED_PHASES}" == "true" ]]; then args+=(--keep-published-phases); fi
+          if [[ "${FILL_TRADE_DATES}" == "true" ]]; then args+=(--fill-trade-dates); fi
           python -m market_report_pipeline.backfill_report_improvements "${args[@]}"
       - uses: actions/upload-artifact@v6
         if: always()

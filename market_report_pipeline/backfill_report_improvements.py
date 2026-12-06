@@ -10,6 +10,15 @@ For each report without them, from what the report itself published:
   leaders, theme ETFs and sector ETFs. Levels are added only when the chart phase recomputed from
   those prices matches every published leader's phase; otherwise the report gets none.
 
+With --keep-published-phases, reports that got no levels because of a phase mismatch (the chart
+phase rule changed after they were published) get them anyway: every leader and theme ETF level
+carries the phase the report published, so a report never shows two phases for one ticker. Sector
+ETFs, which had no published phase, keep the recomputed one. The kept phases are recorded.
+
+With --fill-trade-dates, reports published before ``tradeDate`` existed get it from the same
+rule the publisher uses (report_time.next_execution_date of the Korean report date); no other
+date is computed or changed.
+
 Nothing else changes: dates, keys, prices, ranks, news and the index stay as published. What was
 replaced is kept in ``improvementRevision``. Run with --dry-run first; it writes a comparison.
 """
@@ -28,6 +37,7 @@ import yaml
 from .io_utils import write_json
 from .market_state import NO_LEADER, cross_asset_trend, leader_strength, theme_basket_reliability
 from .report_store import ReportStore
+from .report_time import next_execution_date
 from .trade_levels import build_trade_levels
 from .us_market_report import _chart_phase
 
@@ -103,7 +113,40 @@ def improve_bundle(bundle: dict[str, Any], prices: pd.DataFrame | None, sector_p
     return {**bundle, **changed, "improvementRevision": {"added": sorted(changed), **previous}}, notes
 
 
-def run(store: Any, output: Path, *, dry_run: bool) -> dict[str, Any]:
+def levels_with_published_phases(bundle: dict[str, Any], prices: pd.DataFrame, sector_proxies: dict[str, str]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Trade levels for a report whose recomputed phases differ, labelled with its published phases."""
+    if bundle.get("tradeLevels"):
+        return bundle, {"tradeLevels": "already present"}
+    levels, _ = trade_levels(bundle, prices, sector_proxies)
+    published = {str(row["ticker"]): row.get("chart_phase") for row in bundle.get("leaders", [])}
+    published.update({str(row["proxy"]): row.get("proxy_phase") for row in bundle.get("themes", []) if row.get("proxy")})
+    kept = []
+    for row in levels:
+        phase = published.get(row["ticker"])
+        if phase and phase != row["chart_phase"]:
+            kept.append({"ticker": row["ticker"], "published": phase, "recomputed": row["chart_phase"]})
+            row["chart_phase"] = phase
+    revision = bundle.get("improvementRevision") or {"added": []}
+    return {
+        **bundle,
+        "tradeLevels": levels,
+        "improvementRevision": {**revision, "added": sorted({*revision.get("added", []), "tradeLevels"}), "publishedPhasesKept": kept},
+    }, {"tradeLevels": f"{len(levels)} rows, {len(kept)} published phases kept"}
+
+
+def with_trade_date(bundle: dict[str, Any]) -> dict[str, Any]:
+    """The publisher's tradeDate for a report that predates it; others are returned as they are."""
+    if bundle.get("tradeDate"):
+        return bundle
+    revision = bundle.get("improvementRevision") or {"added": []}
+    return {
+        **bundle,
+        "tradeDate": next_execution_date(bundle["displayDate"]).strftime("%Y-%m-%d"),
+        "improvementRevision": {**revision, "added": sorted({*revision.get("added", []), "tradeDate"})},
+    }
+
+
+def run(store: Any, output: Path, *, dry_run: bool, keep_published_phases: bool = False, fill_trade_dates: bool = False) -> dict[str, Any]:
     index = store.load("market-reports/index.json")
     if not index:
         raise RuntimeError("Market report index is missing")
@@ -114,9 +157,18 @@ def run(store: Any, output: Path, *, dry_run: bool) -> dict[str, Any]:
         bundle = store.load(f"market-reports/{day}.json")
         if not bundle:
             raise RuntimeError(f"Indexed report is missing: {day}")
-        raw = None if bundle.get("tradeLevels") or "improvementRevision" in bundle else store.read(f"report-inputs/morning/{day}/input_prices.parquet")
+        wanted = not bundle.get("tradeLevels") and (keep_published_phases or "improvementRevision" not in bundle)
+        raw = store.read(f"report-inputs/morning/{day}/input_prices.parquet") if wanted else None
         prices = pd.read_parquet(io.BytesIO(raw)) if raw else None
-        result, notes = improve_bundle(bundle, prices, sector_proxies)
+        if keep_published_phases:
+            result, notes = levels_with_published_phases(bundle, prices, sector_proxies) if prices is not None else (bundle, {"tradeLevels": "no stored input prices" if wanted else "already present"})
+        else:
+            result, notes = improve_bundle(bundle, prices, sector_proxies)
+        if fill_trade_dates:
+            dated = with_trade_date(result)
+            if dated is not result:
+                notes = {**notes, "tradeDate": dated["tradeDate"]}
+            result = dated
         if result is not bundle:
             improved[day] = result
         changes.append({"displayDate": day, "changed": result is not bundle, **notes})
@@ -132,10 +184,13 @@ def run(store: Any, output: Path, *, dry_run: bool) -> dict[str, Any]:
 def main(argv: Iterable[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--keep-published-phases", action="store_true")
+    parser.add_argument("--fill-trade-dates", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("action-output/improvements"))
     args = parser.parse_args(list(argv) if argv is not None else None)
     args.output.mkdir(parents=True, exist_ok=True)
-    print(json.dumps(run(ReportStore.from_environment("morning"), args.output, dry_run=args.dry_run), ensure_ascii=False))
+    print(json.dumps(run(ReportStore.from_environment("morning"), args.output, dry_run=args.dry_run, keep_published_phases=args.keep_published_phases,
+                                fill_trade_dates=args.fill_trade_dates), ensure_ascii=False))
 
 
 if __name__ == "__main__":
