@@ -155,6 +155,8 @@ export default function DriversSection({ report }: { report: MarketReportBundle 
         </>
       )}
       <h3 className="report-section__subtitle" id="news">주요 뉴스</h3>
+      {report.newsRevision?.removed.length ? <p className="report-news-note">나중에 다시 작성한 리포트라, 발행 예정 시각(한국 오전 7시 30분) 이후에 나온 뉴스 {report.newsRevision.removed.length}건은 제외했습니다.</p> : null}
+      {!news.length && <p className="report-news-note">발행 예정 시각까지 수집된 관련 뉴스가 없습니다.</p>}
       <div className="report-news-list">
         {news.map((row) => (
           <article key={text(row, "url")}>

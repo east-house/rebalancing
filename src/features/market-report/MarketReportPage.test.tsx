@@ -233,4 +233,11 @@ describe("시장 리포트 화면", () => {
     expect(screen.getByText("2026년 8월분")).toBeTruthy(); // monthly CPI
     expect(within(document.getElementById("macro") as HTMLElement).getByText("2026.08.14")).toBeTruthy(); // daily 10-year yield keeps its date
   });
+  it("다시 작성한 리포트에서 발행 시각 이후 뉴스를 뺐으면 그 사실과 빈 목록을 알려 준다", async () => {
+    loadMarketReport.mockResolvedValue({ ...reportJson, news: [], newsClusters: [], newsRevision: { cutoff: "2026-08-16T22:30:00+00:00", removed: [{ title: "late" }, { title: "later" }] } });
+    render(<MarketReportPage onOpenReport={vi.fn()} onOpenPortfolioReport={vi.fn()} now={new Date("2026-08-17T01:00:00Z")} />);
+
+    expect(await screen.findByText(/발행 예정 시각\(한국 오전 7시 30분\) 이후에 나온 뉴스 2건은 제외했습니다/)).toBeTruthy();
+    expect(screen.getByText("발행 예정 시각까지 수집된 관련 뉴스가 없습니다.")).toBeTruthy();
+  });
 });

@@ -570,3 +570,5 @@
   color: var(--text);
   font-size: .9rem;
 }
+
+.report-news-note { margin: 0 0 8px; color: var(--text-secondary); font-size: .875rem; }

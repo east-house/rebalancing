@@ -19,6 +19,7 @@ import traceback
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
+from datetime import datetime
 from email.utils import parsedate_to_datetime
 from io import StringIO
 from pathlib import Path
@@ -1447,23 +1448,40 @@ def _parse_rss(content: bytes, feed_name: str, query: str = "") -> list[dict[str
     return rows
 
 
+def publication_cutoff(as_of: pd.Timestamp, now: datetime | None = None) -> pd.Timestamp | None:
+    """For a report built after its Korean report date (a reconstruction, as publish_morning marks
+    it), the scheduled publication time as naive UTC like ``published_at``: news from later than
+    that was not known when the report was due. None for a report built on its own date."""
+    from .report_time import calendar_date, korean_today, scheduled_for
+
+    if korean_today(now) <= calendar_date(as_of):
+        return None
+    return pd.Timestamp(scheduled_for(as_of)).tz_convert("UTC").tz_localize(None)
+
+
 def collect_market_news(
     settings: MarketRunSettings,
     market_date: pd.Timestamp,
     config: dict[str, Any],
     extra_queries: Sequence[str] = (),
     priority_topics: Collection[str] = frozenset(),
+    now: datetime | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """``extra_queries`` search for news on large theme moves; articles on ``priority_topics``
-    rank ahead so the move's explanation is not crowded out of the list."""
+    rank ahead so the move's explanation is not crowded out of the list. A reconstruction keeps
+    only news published by the report's scheduled publication time (``publication_cutoff``)."""
     NEWS_CACHE_ROOT.mkdir(parents=True, exist_ok=True)
+    cutoff = publication_cutoff(settings.as_of, now)
+    cutoff_note = {"publication_cutoff": cutoff.isoformat()} if cutoff is not None else {}
     cache_path = NEWS_CACHE_ROOT / f"news_{settings.as_of:%Y%m%d}_v2.json"
     if cache_path.exists() and not settings.refresh:
         cached = json.loads(cache_path.read_text(encoding="utf-8"))
         frame = pd.DataFrame(cached)
         if not frame.empty:
             frame["published_at"] = pd.to_datetime(frame["published_at"])
-            return frame, {"cache_hit": True, "rows": len(frame), "failures": []}
+            if cutoff is not None:
+                frame = frame.loc[frame["published_at"].le(cutoff)].reset_index(drop=True)
+            return frame, {"cache_hit": True, "rows": len(frame), "failures": [], **cutoff_note}
 
     rows: list[dict[str, Any]] = []
     failures: list[dict[str, str]] = []
@@ -1489,6 +1507,8 @@ def collect_market_news(
             failures.append({"feed": feed_name, "url": url, "error": str(error)})
     start = market_date - pd.Timedelta(days=int(config["news"]["lookback_days"]))
     end = settings.as_of + pd.Timedelta(days=1)
+    if cutoff is not None:
+        end = min(end, cutoff)
     # Recovery uses preserved articles under exactly the existing news window.
     # A recent-only RSS response cannot reconstruct an older report on its own.
     available = pd.DataFrame(rows)
@@ -1559,7 +1579,7 @@ def collect_market_news(
     frame = frame[keep].reset_index(drop=True)
     if not frame.empty:
         cache_path.write_text(frame.to_json(orient="records", date_format="iso", force_ascii=False), encoding="utf-8")
-    return frame, {"cache_hit": False, "rows": len(frame), "failures": failures, "archives": archives}
+    return frame, {"cache_hit": False, "rows": len(frame), "failures": failures, "archives": archives, **cutoff_note}
 
 
 def _pct(value: Any) -> str:

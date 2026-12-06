@@ -71,3 +71,35 @@ def test_checked_in_preserved_articles_cover_both_actual_recovery_dates(setup, m
     assert len(frame) > 0
     assert audit["archives"]
     assert frame.published_at.between(pd.Timestamp(market_day) - pd.Timedelta(days=3), settings.as_of + pd.Timedelta(days=1)).all()
+
+
+SAME_DAY = pd.Timestamp("2026-09-03T00:00:00Z").to_pydatetime()  # 09:00 KST on the report date
+LATER = pd.Timestamp("2026-09-05T03:00:00Z").to_pydatetime()  # two days later: a reconstruction
+
+
+def test_report_built_on_its_date_keeps_the_existing_window(setup):
+    settings, config, _, archive = setup
+    (archive / "preserved.json").write_text(json.dumps([article("2026-09-02T23:00:00", "after 07:30 KST")]), encoding="utf-8")
+    frame, audit = market.collect_market_news(settings, pd.Timestamp("2026-09-02"), config, now=SAME_DAY)
+    assert frame.title.tolist() == ["after 07:30 KST"]
+    assert "publication_cutoff" not in audit
+
+
+def test_reconstruction_drops_news_after_the_scheduled_publication(setup):
+    settings, config, _, archive = setup
+    (archive / "preserved.json").write_text(json.dumps([
+        article("2026-09-02T22:29:00", "before 07:30 KST"), article("2026-09-02T22:31:00", "after 07:30 KST"),
+    ]), encoding="utf-8")
+    frame, audit = market.collect_market_news(settings, pd.Timestamp("2026-09-02"), config, now=LATER)
+    assert frame.title.tolist() == ["before 07:30 KST"]
+    assert audit["publication_cutoff"] == "2026-09-02T22:30:00"
+
+
+def test_reconstruction_also_cuts_a_cached_list(setup):
+    settings, config, cache, _ = setup
+    saved = [article("2026-09-02T20:00:00", "cached early"), article("2026-09-03T01:00:00", "cached late")]
+    (cache / "news_20260903_v2.json").write_text(json.dumps(saved), encoding="utf-8")
+    frame, audit = market.collect_market_news(settings, pd.Timestamp("2026-09-02"), config, now=LATER)
+    assert frame.title.tolist() == ["cached early"] and audit["cache_hit"]
+    same_day, _ = market.collect_market_news(settings, pd.Timestamp("2026-09-02"), config, now=SAME_DAY)
+    assert same_day.title.tolist() == ["cached early", "cached late"]

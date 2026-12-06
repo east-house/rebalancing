@@ -53,6 +53,8 @@ export interface MarketReportBundle {
   news: MarketReportRow[];
   macroAxes?: MarketReportRow[];
   newsClusters?: MarketReportRow[];
+  /** A reconstructed report's news after its scheduled publication, removed later (trim_reconstructed_news). */
+  newsRevision?: { cutoff: string; removed: MarketReportRow[] };
   /** Scheduled earnings of covered companies over the next US business days (reports from 2026-11 on). */
   earnings?: MarketReportRow[];
   transmissions?: MarketReportRow[];
