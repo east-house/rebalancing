@@ -1,0 +1,190 @@
+import { useEffect, useState } from "react";
+
+import { loadSwingAccount, loadSwingSession, type SwingAccount, type SwingPosition, type SwingSession, type SwingTrade } from "../../api/swingAccount";
+import { Link } from "../../app/navigation";
+import AppShell, { PageHeader } from "../../components/AppShell";
+import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
+import { Alert, Badge } from "../../components/ui/feedback";
+import { Field, NativeSelect } from "../../components/ui/form";
+import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
+import { cn } from "../../lib/utils";
+import PortfolioTabs from "../my-portfolio/PortfolioTabs";
+import IntradayChart from "./IntradayChart";
+
+const money = (value: number) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const price = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = (value: number) => `${value >= 0 ? "+" : "−"}${Math.abs(value * 100).toFixed(2)}%`;
+const signed = (value: number) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`;
+const tone = (value: number) => (value > 0 ? "text-up" : value < 0 ? "text-down" : "");
+/** Times are shown on the session's own clock (New York). */
+const nyTime = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)) : "—");
+
+const RULES = [
+  ["매수", "매매 리포트의 우선 후보를 장 시작(첫 5분 봉 시가)에 종목당 최대 $2,000씩 매수"],
+  ["확인", "1시간마다 5분 봉의 고가·저가로 손절선·익절선 도달 여부를 확인해 그 가격에 체결"],
+  ["익절", "1차(ATR 2배)에서 절반 매도 → MDD·2차 중 가까운 가격에서 나머지 매도, 그 전에 최고 종가 −3 ATR이면 정리"],
+  ["보유", "10거래일 안에 1차 미도달 시 종가 정리, 최대 20거래일 · 거래비용 편도 0.1%"],
+] as const;
+
+function Summary({ account }: { account: SwingAccount }) {
+  const last = account.days.at(-1);
+  const realized = account.trades.reduce((sum, trade) => sum + (trade.side === "SELL" ? trade.realizedPnl : 0), 0);
+  const equity = last?.equity ?? account.cash;
+  const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
+  return (
+    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="계좌 요약">
+      <div className={cn(metric, "border-primary bg-primary text-primary-foreground")}><span className="text-xs opacity-80">총자산</span>
+        <strong className="text-lg tabular-nums">{money(equity)}</strong><small className="text-xs opacity-80">{last ? `${last.date} 장 종료 기준` : "첫 장 종료 전"}</small></div>
+      <div className={metric}><span className="text-xs text-muted-foreground">수익률</span>
+        <strong className={cn("text-lg tabular-nums", tone(equity - account.initialCash))}>{pct(equity / account.initialCash - 1)}</strong><small className="text-xs text-muted-foreground">초기 {money(account.initialCash)} 대비</small></div>
+      <div className={metric}><span className="text-xs text-muted-foreground">현금</span>
+        <strong className="text-lg tabular-nums">{money(account.cash)}</strong><small className="text-xs text-muted-foreground">보유 {account.positions.length}종목</small></div>
+      <div className={metric}><span className="text-xs text-muted-foreground">실현손익</span>
+        <strong className={cn("text-lg tabular-nums", tone(realized))}>{signed(realized)}</strong><small className="text-xs text-muted-foreground">매도 {account.trades.filter((trade) => trade.side === "SELL").length}건 · 수수료 차감</small></div>
+    </section>
+  );
+}
+
+function Positions({ positions }: { positions: SwingPosition[] }) {
+  if (!positions.length) return <p className="m-0 text-sm text-muted-foreground">보유 종목이 없습니다.</p>;
+  return (
+    <Table minWidth={760} stack>
+      <THead><Tr><Th>종목</Th><Th>매수일</Th><Th className="text-right">매수가 · 수량</Th><Th className="text-right">손절</Th><Th className="text-right">익절(1차 · MDD · 2차)</Th><Th className="text-right">보유</Th></Tr></THead>
+      <TBody>{positions.map((item) => (
+        <Tr key={item.ticker}>
+          <Td><Link href={`/stocks/${encodeURIComponent(item.ticker)}`} className="font-semibold">{item.ticker}</Link> <span className="text-xs text-muted-foreground">{item.name}</span>
+            {item.firstHit && <Badge variant="buy" className="ml-1">1차 도달</Badge>}</Td>
+          <Td>{item.entryDate}</Td>
+          <Td className="text-right tabular-nums">{price(item.entryPrice)} · {item.shares}주</Td>
+          <Td className="text-right tabular-nums text-destructive">{price(item.stop)}</Td>
+          <Td className="text-right tabular-nums text-success">{price(item.target1)} · {item.mddTarget ? price(item.mddTarget) : "—"} · {price(item.target2)}</Td>
+          <Td className="text-right tabular-nums">{item.sessionsHeld}거래일</Td>
+        </Tr>
+      ))}</TBody>
+    </Table>
+  );
+}
+
+function Trades({ trades, empty }: { trades: SwingTrade[]; empty: string }) {
+  if (!trades.length) return <p className="m-0 text-sm text-muted-foreground">{empty}</p>;
+  return (
+    <Table minWidth={760} stack>
+      <THead><Tr><Th>체결</Th><Th>종목</Th><Th>매매</Th><Th className="text-right">수량 · 체결가</Th><Th className="text-right">실현손익</Th><Th>사유</Th></Tr></THead>
+      <TBody>{[...trades].reverse().map((trade) => (
+        <Tr key={trade.id}>
+          <Td className="tabular-nums">{trade.date} {nyTime(trade.at)}</Td>
+          <Td className="font-semibold">{trade.ticker}</Td>
+          <Td className={trade.side === "BUY" ? "text-buy" : "text-sell"}>{trade.side === "BUY" ? "매수" : "매도"}</Td>
+          <Td className="text-right tabular-nums">{trade.shares}주 · {price(trade.price)}</Td>
+          <Td className={cn("text-right tabular-nums", trade.side === "SELL" && tone(trade.realizedPnl))}>{trade.side === "SELL" ? signed(trade.realizedPnl) : "—"}</Td>
+          <Td>{trade.reason}</Td>
+        </Tr>
+      ))}</TBody>
+    </Table>
+  );
+}
+
+/** Levels for a ticker's chart: from the held position, else from the session's candidate list. */
+function levelsFor(ticker: string, session: SwingSession, account: SwingAccount) {
+  const source = account.positions.find((item) => item.ticker === ticker && item.entryDate <= session.date)
+    ?? session.candidates.find((item) => item.ticker === ticker);
+  if (!source) return [];
+  return [
+    { price: source.stop, label: "손절", tone: "stop" as const },
+    { price: source.target1, label: "1차", tone: "target" as const },
+    ...(source.mddTarget ? [{ price: source.mddTarget, label: "MDD", tone: "target" as const }] : []),
+    { price: source.target2, label: "2차", tone: "target" as const },
+  ];
+}
+
+function SessionView({ session, account }: { session: SwingSession; account: SwingAccount }) {
+  const tickers = Object.keys(session.bars);
+  return (
+    <div className="grid gap-4">
+      <ol aria-label="갱신 단계" className="m-0 flex list-none flex-wrap gap-2 p-0 text-sm">
+        <li className="rounded-md bg-muted px-3 py-1.5">매수 {nyTime(session.stages.open)}</li>
+        <li className="rounded-md bg-muted px-3 py-1.5">확인 {session.stages.checks.length}회{session.stages.checks.length ? ` (마지막 ${nyTime(session.stages.checks.at(-1)!)})` : ""}</li>
+        <li className="rounded-md bg-muted px-3 py-1.5">장 종료 {session.closed ? nyTime(session.stages.close) : "대기"}</li>
+      </ol>
+      {session.note && <p className="m-0 text-sm text-muted-foreground">{session.note}</p>}
+      {session.candidates.length > 0 && (
+        <ul aria-label="이 거래일의 후보" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+          {session.candidates.map((item) => (
+            <li key={item.ticker}><Badge variant={item.skipped ? "default" : "buy"}>{item.ticker} {item.skipped ? `· ${item.skipped}` : "· 매수"}</Badge></li>
+          ))}
+        </ul>
+      )}
+      {session.closed
+        ? tickers.map((ticker) => (
+          <div key={ticker} className="grid gap-1">
+            <h3 className="m-0 text-sm font-semibold">{ticker}</h3>
+            <IntradayChart ticker={ticker} bars={session.bars[ticker]} trades={session.trades.filter((trade) => trade.ticker === ticker)} levels={levelsFor(ticker, session, account)} />
+          </div>
+        ))
+        : <p className="m-0 text-sm text-muted-foreground">5분 봉 차트는 장 종료 후 갱신에서 저장됩니다.</p>}
+      <Trades trades={session.trades} empty="이 거래일의 체결이 없습니다." />
+    </div>
+  );
+}
+
+export default function SwingAccountPage() {
+  const [account, setAccount] = useState<SwingAccount | null | undefined>(undefined);
+  const [day, setDay] = useState("");
+  const [session, setSession] = useState<SwingSession | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    loadSwingAccount()
+      .then((value) => { if (live) { setAccount(value); setDay(value?.sessions.at(-1) ?? ""); } })
+      .catch((caught: unknown) => { if (live) { setAccount(null); setError(caught instanceof Error ? caught.message : "계좌를 불러오지 못했습니다."); } });
+    return () => { live = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!day) return;
+    let live = true;
+    setSession(null);
+    loadSwingSession(day)
+      .then((value) => { if (live) setSession(value); })
+      .catch((caught: unknown) => { if (live) setError(caught instanceof Error ? caught.message : "거래일 기록을 불러오지 못했습니다."); });
+    return () => { live = false; };
+  }, [day]);
+
+  return (
+    <AppShell current="portfolio" footerNote="매매 리포트 우선 후보로 운용하는 스윙 모의계좌">
+      <PortfolioTabs current="swing" />
+      <PageHeader eyebrow="스윙 매매 · 모의계좌" title="매매 리포트 후보로 스윙 매매하면?"
+        description={<>
+          <Link href="/trading">매매 리포트</Link>의 우선 후보를 장 시작에 사고, 1시간마다 손절·익절을 확인한 기록입니다.
+          매수, 매도, 장 종료 때 갱신되며 실제 주문은 하지 않습니다.
+        </>} />
+      <ul className="m-0 grid list-none gap-1 p-0 text-sm" aria-label="매매 규칙">
+        {RULES.map(([label, text]) => <li key={label}><strong className="mr-1.5">{label}</strong><span className="text-muted-foreground">{text}</span></li>)}
+      </ul>
+      {error && <Alert role="alert" variant="destructive">{error}</Alert>}
+      {account === undefined && <p role="status" className="m-0 text-sm text-muted-foreground">계좌를 불러오는 중…</p>}
+      {account === null && !error && (
+        <Card><CardHeader className="mb-0"><CardTitle>아직 기록이 없습니다</CardTitle>
+          <CardDescription>첫 거래일 장 시작(미 동부시간 09:35 무렵) 매수 후 기록이 표시됩니다.</CardDescription></CardHeader></Card>
+      )}
+      {account && <>
+        <Summary account={account} />
+        <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>보유 종목</CardTitle>
+          <CardDescription>시작 {account.startDate} · 손절·익절 가격은 매수한 날의 매매 리포트 기준</CardDescription></CardHeader>
+          <Positions positions={account.positions} /></Card>
+        <Card className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <CardHeader className="mb-0"><CardTitle>거래일 기록</CardTitle><CardDescription>5분 봉 위에 매수(▲)·매도(▼) 지점을 표시합니다.</CardDescription></CardHeader>
+            <Field className="w-full sm:w-56">거래일<NativeSelect aria-label="거래일" value={day} onChange={(event) => setDay(event.target.value)}>
+              {[...account.sessions].reverse().map((item) => <option key={item} value={item}>미국장 {item}</option>)}
+            </NativeSelect></Field>
+          </div>
+          {session ? <SessionView session={session} account={account} /> : <p role="status" className="m-0 text-sm text-muted-foreground">거래일 기록을 불러오는 중…</p>}
+        </Card>
+        <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>전체 체결 내역</CardTitle></CardHeader>
+          <Trades trades={account.trades} empty="아직 체결이 없습니다." /></Card>
+      </>}
+    </AppShell>
+  );
+}

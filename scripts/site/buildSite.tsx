@@ -109,7 +109,7 @@ function reportHtml(report: MarketReportBundle): string {
 }
 
 function homeHtml(latest: MarketReportBundle | undefined): string {
-  const nav = `<ul>${[["/market", "시장 리포트"], ["/trading", "매매 리포트"], ["/portfolio-report/mine", "포트폴리오 리포트"], ["/stocks", "테마 및 섹터"], ["/calendar", "경제 발표 일정"], ["/tools", "투자 도구"], ["/guide", "가이드"]].map(([h, l]) => `<li>${link(h, l)}</li>`).join("")}</ul>`;
+  const nav = `<ul>${[["/market", "시장 리포트"], ["/trading", "매매 리포트"], ["/portfolio-report", "포트폴리오 리포트"], ["/stocks", "테마 및 섹터"], ["/calendar", "경제 발표 일정"], ["/tools", "투자 도구"], ["/guide", "가이드"]].map(([h, l]) => `<li>${link(h, l)}</li>`).join("")}</ul>`;
   const guides = `<h2>투자 가이드</h2><ul>${GUIDES.map((g) => `<li>${link(`/guide/${g.slug}`, g.title)} — ${esc(g.description)}</li>`).join("")}</ul>`;
   if (!latest) return shell(`<h1>오늘의 미국 시장</h1>${nav}${guides}`);
   const state = latest.summary.state;
@@ -192,7 +192,8 @@ async function main() {
       jsonLd: { "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.description, dateModified: guide.updated, inLanguage: "ko", mainEntityOfPage: `${SITE_ORIGIN}/guide/${guide.slug}`, publisher: { "@type": "Organization", name: "TM Reports" } },
     })),
     ...(["about", "privacy", "terms", "contact"] as const).map((kind) => ({ route: { page: "info", kind } as Route, body: renderAt({ page: "info", kind } as Route, <SiteInfoPage kind={kind} />) })),
-    { route: { page: "myPortfolio" }, body: shell(`<h1>내 포트폴리오 점검</h1><p>${esc(routeMeta({ page: "myPortfolio" }).description)}</p><p>${link("/portfolio-report", "전략 모의계좌 보기")}</p>`) },
+    { route: { page: "swing" }, body: shell(`<h1>스윙 매매 모의계좌</h1><p>${esc(routeMeta({ page: "swing" }).description)}</p><p>${link("/trading", "매매 리포트의 스윙 후보 보기")}</p>`) },
+    { route: { page: "myPortfolio" }, body: shell(`<h1>내 포트폴리오 점검</h1><p>${esc(routeMeta({ page: "myPortfolio" }).description)}</p><p>${link("/portfolio-report", "장기 매매 모의계좌 보기")}</p>`) },
   ];
   if (data && snapshot) {
     pages.push({ route: { page: "market" }, body: marketHubHtml(data.index), lastmod: today });

@@ -114,7 +114,7 @@ export default function MyPortfolioPage({ now }: { now?: Date }) {
     <AppShell current="portfolio" footerNote="보유 내역은 이 브라우저에만 저장됩니다">
       <PortfolioTabs current="mine" />
       <PageHeader eyebrow="포트폴리오 리포트 · 내 포트폴리오" title="내 포트폴리오 점검"
-        description={<>보유 종목의 평가손익·비중과 추세·실적 일정·시장 국면을 함께 점검합니다. 시장 대응 조건은 <Link href="/trading">매매 리포트</Link>, 전략별 가상계좌는 <Link href="/portfolio-report">전략 모의계좌</Link> 탭에서 봅니다.</>} />
+        description={<>보유 종목의 평가손익·비중과 추세·실적 일정·시장 국면을 함께 점검합니다. 시장 대응 조건은 <Link href="/trading">매매 리포트</Link>, 전략별 가상계좌는 <Link href="/portfolio-report">장기 매매</Link>·<Link href="/portfolio-report/swing">스윙 매매</Link> 탭에서 봅니다.</>} />
       <Alert variant="primary"><ShieldCheck />보유 내역은 이 브라우저(localStorage)에만 저장되며 서버로 전송되지 않습니다. 다른 기기에서 보려면 CSV로 내보내 가져오세요.</Alert>
       {message && <Alert variant={message.tone} role="status">{message.text}</Alert>}
 

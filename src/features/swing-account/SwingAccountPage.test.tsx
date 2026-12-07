@@ -1,0 +1,83 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { SwingAccount, SwingSession } from "../../api/swingAccount";
+import { tradingReport } from "../trading/tradingFixture";
+import { priorityCandidates, swingCandidates } from "../trading/tradingRules";
+import IntradayChart from "./IntradayChart";
+import SwingAccountPage from "./SwingAccountPage";
+import { swingPlan } from "./swingPlan";
+
+const OPEN = Date.parse("2026-12-07T14:30:00Z") / 1000;
+const bar = (minutes: number, close: number): [number, number, number, number, number] => [OPEN + minutes * 60, close, close + 1, close - 1, close];
+const buy = { id: "2026-12-07-1", date: "2026-12-07", at: "2026-12-07T14:30:00Z", ticker: "AAA", side: "BUY" as const, shares: 19, price: 100, fee: 1.9, realizedPnl: 0, reason: "장 시작 매수" };
+const sell = { ...buy, id: "2026-12-07-2", at: "2026-12-07T15:35:00Z", side: "SELL" as const, price: 95, realizedPnl: -97, reason: "손절(돌파 전 고점)" };
+
+const account: SwingAccount = {
+  startDate: "2026-12-07", initialCash: 10000, cash: 9901, feeRate: 0.001, positions: [], trades: [buy, sell],
+  days: [{ date: "2026-12-07", equity: 9901, cash: 9901, returnRate: -0.0099, positions: 0, buys: 1, sells: 1, realizedPnl: -97 }],
+  sessions: ["2026-12-07"],
+};
+const session: SwingSession = {
+  date: "2026-12-07", planDate: "2026-12-07", trades: [buy, sell], closed: true,
+  candidates: [{ ticker: "AAA", name: "Alpha", setup: "돌파", stop: 95, stopBasis: "돌파 전 고점", target1: 105, target2: 110, mddTarget: 108, skipped: null },
+    { ticker: "BBB", name: "Beta", setup: "돌파", stop: 50, stopBasis: "20일선", target1: 60, target2: 70, mddTarget: null, skipped: "매수가가 손절선 아래" }],
+  stages: { open: "2026-12-07T14:35:00Z", checks: ["2026-12-07T15:35:00Z"], close: "2026-12-07T21:35:00Z" },
+  bars: { AAA: [bar(0, 100), bar(5, 99), bar(65, 95)] },
+};
+
+vi.mock("../../api/swingAccount", () => ({
+  loadSwingAccount: vi.fn(async () => account),
+  loadSwingSession: vi.fn(async () => session),
+}));
+
+describe("스윙 매매 모의계좌", () => {
+  it("shows the tabs in order, the account and the session's chart with buy and sell markers", async () => {
+    render(<SwingAccountPage />);
+    const tabs = screen.getByRole("navigation", { name: "포트폴리오 리포트" });
+    expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual(["장기 매매", "스윙 매매", "내 포트폴리오"]);
+
+    expect(await screen.findByRole("img", { name: /AAA 5분 봉 3개.*09:30 매수 100\.00, 10:35 매도 95\.00/ })).toBeTruthy();
+    expect(screen.getByTestId("buy-marker")).toBeTruthy();
+    expect(screen.getByTestId("sell-marker")).toBeTruthy();
+    expect(screen.getByText("BBB · 매수가가 손절선 아래")).toBeTruthy();
+    expect(screen.getByText("확인 1회 (마지막 10:35)")).toBeTruthy();
+    expect(screen.getAllByText("손절(돌파 전 고점)").length).toBeGreaterThan(0);
+    expect(within(screen.getByRole("region", { name: "계좌 요약" })).getByText("−0.99%")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "거래일" }), { target: { value: "2026-12-07" } });
+  });
+
+  it("explains an account that has not started yet", async () => {
+    const api = await import("../../api/swingAccount");
+    vi.mocked(api.loadSwingAccount).mockResolvedValueOnce(null);
+    render(<SwingAccountPage />);
+    expect(await screen.findByText("아직 기록이 없습니다")).toBeTruthy();
+  });
+});
+
+describe("스윙 계좌 매수 목록", () => {
+  it("is exactly the trading page's priority candidates with their levels", () => {
+    const report = {
+      ...tradingReport(),
+      tradeLevels: [{ ticker: "CRWD", role: "theme_leader" as const, group: "사이버보안", date: "2026-12-03", close: 400, ma20: 390, ma50: 380,
+        prior_high_55: 410, swing_low_20: 370, atr14: 10, atr_stop: 380, chart_phase: "눌림목" }],
+      tradeCandles: { CRWD: [["2026-12-02", 420, 422, 390, 420], ["2026-12-03", 398, 405, 396, 400]] as [string, number, number, number, number][] },
+    };
+    const plan = swingPlan(report);
+    const expected = priorityCandidates(swingCandidates(report)).filter((row) => row.plan?.stop != null && row.plan.targets.length === 2);
+    expect(plan.candidates.length).toBeGreaterThan(0);
+    expect(plan.candidates.map((item) => item.ticker)).toEqual(expected.map((row) => row.ticker));
+    for (const [item, row] of plan.candidates.map((item, index) => [item, expected[index]] as const)) {
+      expect(item.stop).toBe(row.plan!.stop);
+      expect(item.target1).toBe(row.plan!.targets[0].price);
+      expect(item.atr * 2).toBeCloseTo(row.plan!.targets[0].price - row.plan!.entry);
+    }
+  });
+});
+
+describe("5분 봉 차트", () => {
+  it("says so when there are no bars", () => {
+    render(<IntradayChart ticker="AAA" bars={[]} trades={[]} levels={[]} />);
+    expect(screen.getByText("AAA의 5분 봉 자료가 없습니다.")).toBeTruthy();
+  });
+});

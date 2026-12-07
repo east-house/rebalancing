@@ -1,0 +1,398 @@
+"""Swing mock account: buys the trading report's priority candidates at the US open, checks the
+stop and take-profit levels on 5-minute bars every hour and settles the session after the close.
+
+Every run is the same command; what it does follows from the clock and the XNYS calendar:
+
+* before the open: nothing;
+* during the session: buys today's candidates once (at the first bar's open when the run is
+  within OPEN_WINDOW of the open, otherwise at the open of the latest bar and marked as late),
+  then applies the exit rules to every completed 5-minute bar not checked yet;
+* after the close: checks the remaining bars, applies the daily rules (trailing exit, holding
+  limits) at the last bar's close and saves the session's 5-minute bars for the chart.
+
+A session left unsettled by a missed run is settled by the next run. Runs are idempotent, so a
+duplicate start (Worker cron and GitHub schedule) changes nothing. The candidates come from the
+market report whose ``tradeDate`` is the session (no date conversion here); the levels are the
+trading page's (scripts/swing/swingPlan.ts). The session date is the XNYS session of the run's
+New York calendar day; no other report date or schedule is touched.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import math
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import requests
+
+from .report_store import ReportStore
+from .report_time import market_calendar, utc_now
+from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
+
+LOGGER = logging.getLogger(__name__)
+NEW_YORK = ZoneInfo("America/New_York")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+INITIAL_CASH = 10_000.0
+#: One position gets at most this share of the initial cash (the trading page lists up to 5).
+SLOTS = 5
+#: Each side, the same rate as the long-term strategy accounts' default.
+FEE_RATE = 0.001
+FIRST_TARGET_SESSIONS = 10
+MAX_HOLD_SESSIONS = 20
+TRAIL_ATR = 3.0
+BAR_SECONDS = 300
+#: A first run this soon after the open still buys at the first bar's open.
+OPEN_WINDOW = timedelta(minutes=15)
+INDEX_KEY = "swing-reports/index.json"
+
+
+def session_key(day: str) -> str:
+    return f"swing-reports/sessions/{day}.json"
+
+
+Bar = list  # [epoch seconds (bar start, UTC), open, high, low, close]
+BarLoader = Callable[[str, datetime, datetime], list[Bar]]
+PlanLoader = Callable[[str], dict | None]
+
+
+# --------------------------------------------------------------------------------------------
+# Data sources
+
+
+def fetch_bars(symbol: str, start: datetime, end: datetime, *, retries: int = 4, timeout: int = 20) -> list[Bar]:
+    """5-minute regular-session bars from Yahoo Chart between two instants (bar starts, UTC)."""
+
+    params = {"period1": int(start.timestamp()), "period2": int(end.timestamp()), "interval": "5m", "includePrePost": "false"}
+    headers = {"Accept": "application/json", "User-Agent": "rebalancing-swing-account/1.0 data-pipeline"}
+    last: Exception | None = None
+    for attempt in range(1, retries + 1):
+        url = (YAHOO_CHART_URL if attempt % 2 else YAHOO_CHART_FALLBACK_URL).format(symbol=yahoo_symbol(symbol))
+        try:
+            response = requests.get(url, params=params, headers=headers, timeout=timeout)
+            response.raise_for_status()
+            result = response.json()["chart"]["result"][0]
+            quote = result["indicators"]["quote"][0]
+            bars = []
+            for index, stamp in enumerate(result.get("timestamp") or []):
+                values = [quote[key][index] for key in ("open", "high", "low", "close")]
+                if all(isinstance(value, (int, float)) and math.isfinite(value) for value in values):
+                    bars.append([int(stamp), *(round(float(value), 4) for value in values)])
+            return bars
+        except Exception as error:  # noqa: BLE001 - retried, then raised with context
+            last = error
+            if attempt < retries:
+                time.sleep(min(20, 2 ** attempt))
+    raise RuntimeError(f"Yahoo 5m {symbol} 수집 실패: {last}") from last
+
+
+def load_plan(morning: ReportStore, day: str) -> dict | None:
+    """The priority candidates of the market report made for session ``day`` (its tradeDate)."""
+
+    bundle = morning.load(f"market-reports/{day}.json")
+    if not bundle or bundle.get("tradeDate") != day:
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        source, target = Path(folder, "bundle.json"), Path(folder, "plan.json")
+        source.write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")
+        subprocess.run(["npx", "vite-node", "scripts/swing/swingPlan.ts", "--", str(source), str(target)],
+                       cwd=PROJECT_ROOT, check=True)
+        return json.loads(target.read_text(encoding="utf-8"))
+
+
+# --------------------------------------------------------------------------------------------
+# Account rules (pure: every function returns new values)
+
+
+def new_account(start: str) -> dict:
+    return {"schemaVersion": 1, "startDate": start, "initialCash": INITIAL_CASH, "cash": INITIAL_CASH,
+            "feeRate": FEE_RATE, "positions": [], "trades": [], "days": [], "sessions": []}
+
+
+def iso(stamp: float) -> str:
+    return datetime.fromtimestamp(stamp, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _replace(account: dict, position: dict | None, ticker: str) -> list[dict]:
+    return [item for item in (position if item["ticker"] == ticker else item for item in account["positions"]) if item]
+
+
+def _trade(account: dict, day: str, stamp: float, ticker: str, side: str, shares: int, price: float, fee: float,
+           pnl: float, reason: str) -> dict:
+    count = sum(1 for item in account["trades"] if item["date"] == day)
+    return {"id": f"{day}-{count + 1}", "date": day, "at": iso(stamp), "ticker": ticker, "side": side, "shares": shares,
+            "price": round(price, 4), "fee": round(fee, 4), "realizedPnl": round(pnl, 4), "reason": reason}
+
+
+def sell(account: dict, position: dict, day: str, stamp: float, shares: int, price: float, reason: str) -> tuple[dict, dict | None]:
+    """Sell ``shares`` of ``position``; returns the new account and the remaining position (None if closed)."""
+
+    shares = min(shares, position["shares"])
+    fee = shares * price * FEE_RATE
+    removed = position["cost"] * shares / position["shares"]
+    trade = _trade(account, day, stamp, position["ticker"], "SELL", shares, price, fee, shares * price - fee - removed, reason)
+    left = position["shares"] - shares
+    remaining = {**position, "shares": left, "cost": position["cost"] - removed} if left else None
+    return ({**account, "cash": account["cash"] + shares * price - fee, "trades": [*account["trades"], trade],
+             "positions": _replace(account, remaining, position["ticker"])}, remaining)
+
+
+def final_target(position: dict) -> tuple[float, str]:
+    """After the first point the rest goes at the nearer of the MDD point and the second point."""
+
+    options = [(position["target2"], "2차 익절")]
+    if position.get("mddTarget") and position["mddTarget"] > position["target1"]:
+        options.append((position["mddTarget"], "MDD 익절"))
+    return min(options)
+
+
+def apply_bar(account: dict, ticker: str, bar: Bar, day: str) -> dict:
+    """Exit rules on one completed bar. The stop is assumed hit before a target in the same bar."""
+
+    position = next((item for item in account["positions"] if item["ticker"] == ticker), None)
+    if position is None or bar[0] <= position["lastBarTs"]:
+        return account
+    stamp, open_, high, low = bar[0], bar[1], bar[2], bar[3]
+    position = {**position, "lastBarTs": stamp}
+    account = {**account, "positions": _replace(account, position, ticker)}
+    if low <= position["stop"]:
+        account, _ = sell(account, position, day, stamp, position["shares"], min(position["stop"], open_), f"손절({position['stopBasis']})")
+        return account
+    if not position["firstHit"] and high >= position["target1"]:
+        half = position["shares"] // 2 or position["shares"]
+        account, position = sell(account, position, day, stamp, half, max(position["target1"], open_), "1차 익절(일부)")
+        if position is None:
+            return account
+        position = {**position, "firstHit": True}
+        account = {**account, "positions": _replace(account, position, ticker)}
+    if position["firstHit"]:
+        level, label = final_target(position)
+        if high >= level:
+            account, _ = sell(account, position, day, stamp, position["shares"], max(level, open_), label)
+    return account
+
+
+def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: bool) -> tuple[dict, str | None]:
+    """Buy one candidate; returns the account and a skip reason when nothing was bought."""
+
+    if any(position["ticker"] == item["ticker"] for position in account["positions"]):
+        return account, "이미 보유 중"
+    if price <= item["stop"]:
+        return account, "매수가가 손절선 아래"
+    if price >= item["target1"]:
+        return account, "매수가가 1차 익절가 위"
+    budget = min(account["initialCash"] / SLOTS, account["cash"])
+    shares = math.floor(budget / (price * (1 + FEE_RATE)))
+    if shares < 1:
+        return account, "현금 부족"
+    fee = shares * price * FEE_RATE
+    trade = _trade(account, day, stamp, item["ticker"], "BUY", shares, price, fee, 0.0, "장 시작 매수" + (" (지연)" if late else ""))
+    position = {"ticker": item["ticker"], "name": item["name"], "setup": item["setup"], "entryDate": day, "entryAt": iso(stamp),
+                "entryPrice": round(price, 4), "shares": shares, "initialShares": shares, "cost": shares * price + fee,
+                "stop": item["stop"], "stopBasis": item["stopBasis"], "atr": item["atr"], "target1": item["target1"],
+                "target2": item["target2"], "mddTarget": item.get("mddTarget"), "firstHit": False,
+                "highestClose": None, "sessionsHeld": 0, "lastBarTs": int(stamp)}
+    return ({**account, "cash": account["cash"] - shares * price - fee, "trades": [*account["trades"], trade],
+             "positions": [*account["positions"], position]}, None)
+
+
+def settle(account: dict, day: str, closes: dict[str, tuple[float, float]]) -> dict:
+    """Daily rules at the session's last price: trailing exit after the first point, holding limits."""
+
+    for position in list(account["positions"]):
+        if position["ticker"] not in closes:
+            continue
+        stamp, close = closes[position["ticker"]]
+        held = position["sessionsHeld"] + 1
+        highest = max(close, position["highestClose"] or close)
+        position = {**position, "sessionsHeld": held, "highestClose": highest}
+        account = {**account, "positions": _replace(account, position, position["ticker"])}
+        reason = None
+        if position["firstHit"] and close <= highest - TRAIL_ATR * position["atr"]:
+            reason = "추적 손절(최고 종가 −3 ATR)"
+        elif not position["firstHit"] and held >= FIRST_TARGET_SESSIONS:
+            reason = f"{FIRST_TARGET_SESSIONS}거래일 1차 미도달"
+        elif held >= MAX_HOLD_SESSIONS:
+            reason = f"최대 보유 {MAX_HOLD_SESSIONS}거래일"
+        if reason:
+            account, _ = sell(account, position, day, stamp, position["shares"], close, reason)
+    return account
+
+
+def equity(account: dict, prices: dict[str, float]) -> float:
+    return account["cash"] + sum(item["shares"] * prices.get(item["ticker"], item["entryPrice"]) for item in account["positions"])
+
+
+# --------------------------------------------------------------------------------------------
+# One run
+
+
+@dataclass(frozen=True)
+class Session:
+    day: str
+    open: datetime
+    close: datetime
+
+
+def session_of(day: str) -> Session:
+    calendar = market_calendar(int(day[:4]))
+    stamp = pd.Timestamp(day)
+    return Session(day, calendar.session_open(stamp).to_pydatetime(), calendar.session_close(stamp).to_pydatetime())
+
+
+def session_for(now: datetime) -> Session | None:
+    """The XNYS session of the run's New York calendar day, if that day is a session."""
+
+    local = now.astimezone(NEW_YORK).date()
+    if not market_calendar(local.year).is_session(pd.Timestamp(local)):
+        return None
+    return session_of(local.isoformat())
+
+
+def empty_record(day: str) -> dict:
+    return {"schemaVersion": 1, "date": day, "planDate": None, "candidates": [], "trades": [],
+            "stages": {"open": None, "checks": [], "close": None}, "bars": {}, "closed": False}
+
+
+def _bars_for(tickers: list[str], session: Session, now: datetime, bars: BarLoader) -> dict[str, list[Bar]]:
+    """Regular-session bars only: Yahoo sometimes adds a bar starting at the close itself."""
+
+    end = min(now, session.close + timedelta(minutes=5))
+    close = session.close.timestamp()
+    return {ticker: [bar for bar in bars(ticker, session.open, end) if bar[0] < close] for ticker in sorted(set(tickers))}
+
+
+def open_session(account: dict, record: dict, session: Session, now: datetime, plan: dict | None,
+                 loaded: dict[str, list[Bar]]) -> tuple[dict, dict]:
+    stages = {**record["stages"], "open": iso(now.timestamp())}
+    if plan is None:
+        return account, {**record, "stages": stages, "candidates": [], "note": "이 거래일의 매매 리포트 후보가 없습니다."}
+    late = now - session.open > OPEN_WINDOW
+    notes = []
+    for item in plan["candidates"]:
+        series = [bar for bar in loaded.get(item["ticker"], []) if bar[0] <= now.timestamp()]
+        if not series:
+            notes.append({**item, "skipped": "가격 없음"})
+            continue
+        bar = series[-1] if late else series[0]
+        account, skipped = buy(account, item, session.day, bar[0], bar[1], late)
+        notes.append({**item, "skipped": skipped})
+    return account, {**record, "planDate": plan["displayDate"], "candidates": notes, "stages": stages}
+
+
+def check_bars(account: dict, session: Session, now: datetime, loaded: dict[str, list[Bar]]) -> dict:
+    """Every completed bar, in time order across tickers, after each position's last checked bar."""
+
+    done = [(bar[0], ticker, bar) for ticker, series in loaded.items() for bar in series if bar[0] + BAR_SECONDS <= now.timestamp()]
+    for _, ticker, bar in sorted(done, key=lambda row: (row[0], row[1])):
+        account = apply_bar(account, ticker, bar, session.day)
+    return account
+
+
+def close_session(account: dict, record: dict, session: Session, now: datetime, bars: BarLoader) -> tuple[dict, dict]:
+    day = session.day
+    traded = {item["ticker"] for item in account["trades"] if item["date"] == day}
+    tickers = sorted(traded | {item["ticker"] for item in account["positions"]})
+    loaded = _bars_for(tickers, session, now, bars)
+    account = check_bars(account, session, now, loaded)
+    closes = {ticker: (series[-1][0] + BAR_SECONDS, series[-1][4]) for ticker, series in loaded.items() if series}
+    account = settle(account, day, closes)
+    prices = {ticker: close for ticker, (_, close) in closes.items()}
+    value = equity(account, prices)
+    day_trades = [item for item in account["trades"] if item["date"] == day]
+    summary = {"date": day, "equity": round(value, 2), "cash": round(account["cash"], 2),
+               "returnRate": value / account["initialCash"] - 1, "positions": len(account["positions"]),
+               "buys": sum(item["side"] == "BUY" for item in day_trades), "sells": sum(item["side"] == "SELL" for item in day_trades),
+               "realizedPnl": round(sum(item["realizedPnl"] for item in day_trades if item["side"] == "SELL"), 2)}
+    account = {**account, "days": [*[item for item in account["days"] if item["date"] != day], summary]}
+    record = {**record, "bars": loaded, "trades": day_trades, "summary": summary, "closed": True,
+              "positions": [{**item, "lastPrice": prices.get(item["ticker"])} for item in account["positions"]],
+              "stages": {**record["stages"], "close": iso(now.timestamp())}}
+    return account, record
+
+
+def run(account: dict | None, records: dict[str, dict], now: datetime, plans: PlanLoader, bars: BarLoader,
+        start: str | None = None) -> tuple[dict | None, dict[str, dict]]:
+    """Advance the account to ``now``; returns the account and the changed session records."""
+
+    changed: dict[str, dict] = {}
+    session = session_for(now)
+    # Settle an earlier session that a missed run left open.
+    for day in (account or {}).get("sessions", []):
+        record = records.get(day)
+        if record is not None and (session is None or day < session.day) and not record["closed"]:
+            earlier = session_of(day)
+            account, changed[day] = close_session(account, record, earlier, earlier.close + timedelta(minutes=30), bars)
+    if session is None or now < session.open:
+        return account, changed
+    account = account or new_account(start or session.day)
+    if session.day < account["startDate"]:
+        return account, changed
+    record = records.get(session.day) or empty_record(session.day)
+    if record["closed"]:
+        return account, changed
+    if session.day not in account["sessions"]:
+        account = {**account, "sessions": [*account["sessions"], session.day]}
+    if record["stages"]["open"] is None and now < session.close:
+        plan = plans(session.day)
+        tickers = [item["ticker"] for item in (plan or {}).get("candidates", [])]
+        account, record = open_session(account, record, session, now, plan, _bars_for(tickers, session, now, bars))
+    if now < session.close:
+        loaded = _bars_for([item["ticker"] for item in account["positions"]], session, now, bars)
+        account = check_bars(account, session, now, loaded)
+        changed[session.day] = {**record, "trades": [item for item in account["trades"] if item["date"] == session.day],
+                                "positions": account["positions"],
+                                "stages": {**record["stages"], "checks": [*record["stages"]["checks"], iso(now.timestamp())]}}
+        return account, changed
+    if record["stages"]["open"] is None:
+        record = {**record, "note": "장 중 실행이 없어 이 거래일에는 매수하지 않았습니다."}
+    account, changed[session.day] = close_session(account, record, session, now, bars)
+    return account, changed
+
+
+# --------------------------------------------------------------------------------------------
+# Command
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Advance the swing mock account to now.")
+    parser.add_argument("--now", help="ISO instant to run as (testing and replays); default: the current time")
+    parser.add_argument("--start", help="first session of a new account; default: the first session it runs in")
+    parser.add_argument("--dry-run", action="store_true", help="print the result without publishing")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    now = datetime.fromisoformat(args.now.replace("Z", "+00:00")) if args.now else utc_now()
+    if now.tzinfo is None:
+        raise SystemExit("--now needs a timezone offset")
+    store = ReportStore.from_environment("swing")
+    morning = ReportStore.from_environment("morning")
+    account = store.load(INDEX_KEY)
+    records = {day: store.load(session_key(day)) or empty_record(day) for day in (account or {}).get("sessions", [])[-3:]}
+    account, changed = run(account, records, now, lambda day: load_plan(morning, day), fetch_bars, args.start)
+    if not changed:
+        print(json.dumps({"status": "idle", "now": now.isoformat()}))
+        return 0
+    if args.dry_run:
+        print(json.dumps({"account": account, "sessions": changed}, ensure_ascii=False, indent=2, default=str))
+        return 0
+    for day, record in changed.items():
+        store.stage(session_key(day), record)
+    store.stage(INDEX_KEY, {**account, "updatedAt": now.isoformat()})
+    latest = max(changed)
+    store.commit(job_date=latest, details={"stage": "close" if changed[latest]["closed"] else "check"})
+    print(json.dumps({"status": "published", "sessions": sorted(changed), "trades": len(account["trades"])}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

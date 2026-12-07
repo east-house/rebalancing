@@ -145,6 +145,35 @@ describe("ETF research Worker API", () => {
   });
 });
 
+describe("swing account Worker API", () => {
+  const env = (objects) => ({
+    MARKET_DATA: { get: vi.fn().mockImplementation(async (key) => (key in objects ? { body: JSON.stringify(objects[key]) } : null)) },
+    ASSETS: { fetch: vi.fn() },
+  });
+
+  it("serves the account and one session from the swing publication", async () => {
+    const manifest = { releaseId: "r1", objects: {
+      "swing-reports/index.json": { key: "report-publications/swing/objects/a" },
+      "swing-reports/sessions/2026-12-07.json": { key: "report-publications/swing/objects/b" },
+    } };
+    const store = env({ "report-publications/swing/current.json": manifest,
+      "report-publications/swing/objects/a": { cash: 1 }, "report-publications/swing/objects/b": { date: "2026-12-07" } });
+    const worker = (await import("./index.js")).default;
+    const account = await worker.fetch(new Request("https://portfolio.example/api/swing-reports"), store, { waitUntil: vi.fn() });
+    await expect(account.json()).resolves.toEqual({ cash: 1 });
+    const session = await worker.fetch(new Request("https://portfolio.example/api/swing-reports/2026-12-07"), store, { waitUntil: vi.fn() });
+    await expect(session.json()).resolves.toEqual({ date: "2026-12-07" });
+  });
+
+  it("rejects an invalid session date before reading R2", async () => {
+    const store = env({});
+    const worker = (await import("./index.js")).default;
+    const response = await worker.fetch(new Request("https://portfolio.example/api/swing-reports/2026-02-30"), store, {});
+    expect(response.status).toBe(400);
+    expect(store.MARKET_DATA.get).not.toHaveBeenCalled();
+  });
+});
+
 describe("market report Worker API", () => {
   it("serves the dated market report from R2", async () => {
     const payload = {

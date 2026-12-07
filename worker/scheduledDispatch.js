@@ -10,10 +10,17 @@
 // 22:30 UTC Sunday–Thursday = 07:30 KST Monday–Friday (Korea has no daylight saving time).
 export const DAILY_REPORT_CRON = "30 22 * * SUN-THU";
 
+// Swing mock account (.github/workflows/swing-trading.yml): fires at :35 of 13–21 UTC on weekdays and
+// dispatches when it is 09:35–16:35 in New York, so daylight saving time needs no second cron. The
+// workflow itself decides from the XNYS calendar whether to buy, check or settle (holidays: no-op).
+export const SWING_CRON = "35 13-21 * * MON-FRI";
+const SWING_HOURS = { first: 9, last: 16 };
+
 const REPOSITORY = "east-house/rebalancing";
 const WORKFLOW_FILE = "daily-market-report.yml";
+const SWING_WORKFLOW_FILE = "swing-trading.yml";
 const REF = "main";
-const DISPATCH_URL = `https://api.github.com/repos/${REPOSITORY}/actions/workflows/${WORKFLOW_FILE}/dispatches`;
+const dispatchUrl = (file) => `https://api.github.com/repos/${REPOSITORY}/actions/workflows/${file}/dispatches`;
 
 /**
  * Ask GitHub to start the daily market report workflow. Throws on failure so the cron run is
@@ -22,10 +29,33 @@ const DISPATCH_URL = `https://api.github.com/repos/${REPOSITORY}/actions/workflo
  * @param {typeof fetch} [fetchImpl]
  * @returns {Promise<number>} the GitHub response status
  */
-export async function dispatchDailyReport(env, fetchImpl = fetch) {
+export function dispatchDailyReport(env, fetchImpl = fetch) {
+  return dispatchWorkflow(WORKFLOW_FILE, env, fetchImpl);
+}
+
+/** Ask GitHub to start the swing account workflow (same token and error handling). */
+export function dispatchSwing(env, fetchImpl = fetch) {
+  return dispatchWorkflow(SWING_WORKFLOW_FILE, env, fetchImpl);
+}
+
+/** New York wall-clock hour, minute and weekday (0 = Sunday) of an instant. */
+export function newYorkClock(instant) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York", hour: "numeric", minute: "numeric", weekday: "short", hourCycle: "h23",
+  }).formatToParts(instant).map((part) => [part.type, part.value]));
+  return { hour: Number(parts.hour), minute: Number(parts.minute), weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday) };
+}
+
+/** True when a swing cron firing falls on a New York weekday between 09:35 and 16:35. */
+export function swingDue(instant) {
+  const { hour, weekday } = newYorkClock(instant);
+  return weekday >= 1 && weekday <= 5 && hour >= SWING_HOURS.first && hour <= SWING_HOURS.last;
+}
+
+async function dispatchWorkflow(file, env, fetchImpl) {
   const token = env.GITHUB_DISPATCH_TOKEN;
   if (!token) throw new Error("GITHUB_DISPATCH_TOKEN is not configured.");
-  const response = await fetchImpl(DISPATCH_URL, {
+  const response = await fetchImpl(dispatchUrl(file), {
     method: "POST",
     headers: {
       authorization: `Bearer ${token}`,
@@ -43,13 +73,17 @@ export async function dispatchDailyReport(env, fetchImpl = fetch) {
 }
 
 /**
- * Cron entry point. Only the daily-report cron starts the workflow.
- * @param {{ cron: string }} controller
+ * Cron entry point: the daily-report cron starts the market report; the swing cron starts the swing
+ * account during New York market hours.
+ * @param {{ cron: string, scheduledTime?: number }} controller
  * @param {{ GITHUB_DISPATCH_TOKEN?: string }} env
  * @param {{ waitUntil(promise: Promise<unknown>): void }} context
  * @param {typeof fetch} [fetchImpl]
  */
 export function handleScheduled(controller, env, context, fetchImpl = fetch) {
-  if (controller.cron !== DAILY_REPORT_CRON) return;
-  context.waitUntil(dispatchDailyReport(env, fetchImpl));
+  if (controller.cron === DAILY_REPORT_CRON) {
+    context.waitUntil(dispatchDailyReport(env, fetchImpl));
+  } else if (controller.cron === SWING_CRON && swingDue(new Date(controller.scheduledTime ?? Date.now()))) {
+    context.waitUntil(dispatchSwing(env, fetchImpl));
+  }
 }

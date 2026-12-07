@@ -9,7 +9,7 @@ export const NAV_ITEMS: ReadonlyArray<{ section: Section; href: string; label: s
   { section: "home", href: "/", label: "홈", short: "홈", icon: Home },
   { section: "market", href: "/market", label: "시장 리포트", short: "시장", icon: ChartLine },
   { section: "trading", href: "/trading", label: "매매 리포트", short: "매매", icon: Crosshair },
-  { section: "portfolio", href: "/portfolio-report/mine", label: "포트폴리오 리포트", short: "포트폴리오", icon: Briefcase },
+  { section: "portfolio", href: "/portfolio-report", label: "포트폴리오 리포트", short: "포트폴리오", icon: Briefcase },
   { section: "themes", href: "/stocks", label: "테마 및 섹터", short: "테마·섹터", icon: Layers },
   { section: "tools", href: "/tools", label: "투자 도구", short: "도구", icon: Wrench },
   { section: "guide", href: "/guide", label: "가이드", short: "가이드", icon: BookOpen },

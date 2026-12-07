@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import worker from "./index.js";
-import { DAILY_REPORT_CRON, dispatchDailyReport, handleScheduled } from "./scheduledDispatch.js";
+import { DAILY_REPORT_CRON, SWING_CRON, dispatchDailyReport, handleScheduled, swingDue } from "./scheduledDispatch.js";
 
 const TOKEN = "test-token";
 
@@ -49,5 +49,30 @@ describe("daily report cron dispatch", () => {
     await Promise.all(pending);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(typeof worker.scheduled).toBe("function");
+  });
+});
+
+describe("swing account cron dispatch", () => {
+  it("dispatches 09:35–16:35 New York time in both standard and daylight time", () => {
+    expect(SWING_CRON).toBe("35 13-21 * * MON-FRI");
+    expect(readFileSync("wrangler.jsonc", "utf8")).toContain(`"${SWING_CRON}"`);
+    // December (EST, UTC−5): 14:35 UTC = 09:35, 21:35 UTC = 16:35; 13:35 UTC = 08:35 is too early.
+    expect(swingDue(new Date("2026-12-07T14:35:00Z"))).toBe(true);
+    expect(swingDue(new Date("2026-12-07T21:35:00Z"))).toBe(true);
+    expect(swingDue(new Date("2026-12-07T13:35:00Z"))).toBe(false);
+    // July (EDT, UTC−4): 13:35 UTC = 09:35, 21:35 UTC = 17:35 is too late.
+    expect(swingDue(new Date("2026-07-06T13:35:00Z"))).toBe(true);
+    expect(swingDue(new Date("2026-07-06T21:35:00Z"))).toBe(false);
+  });
+
+  it("starts swing-trading.yml from the swing cron only", async () => {
+    const fetchImpl = okFetch();
+    const pending = [];
+    const context = { waitUntil: (promise) => pending.push(promise) };
+    handleScheduled({ cron: SWING_CRON, scheduledTime: Date.parse("2026-12-07T13:35:00Z") }, { GITHUB_DISPATCH_TOKEN: TOKEN }, context, fetchImpl);
+    expect(pending).toHaveLength(0);
+    handleScheduled({ cron: SWING_CRON, scheduledTime: Date.parse("2026-12-07T15:35:00Z") }, { GITHUB_DISPATCH_TOKEN: TOKEN }, context, fetchImpl);
+    await Promise.all(pending);
+    expect(fetchImpl.mock.calls[0][0]).toBe("https://api.github.com/repos/east-house/rebalancing/actions/workflows/swing-trading.yml/dispatches");
   });
 });

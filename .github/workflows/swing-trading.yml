@@ -1,0 +1,61 @@
+name: Swing mock account (open, hourly, close)
+# Started by the Worker cron at 09:35–16:35 New York time on weekdays (worker/scheduledDispatch.js);
+# this schedule is the backup. Every run advances the account to its own clock (buys at the
+# open, hourly stop/take-profit checks, settlement after the close), so a duplicate or late
+# start changes nothing that was already done. Start times are requested, not guaranteed.
+on:
+  schedule:
+    - cron: "35 9-16 * * 1-5"
+      timezone: "America/New_York"
+  workflow_dispatch:
+    inputs:
+      now:
+        description: "ISO instant to run as (replays); empty = now"
+        required: false
+        type: string
+      dry_run:
+        description: "Print the result without publishing"
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: production-swing-account
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUNBUFFERED: "1"
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || vars.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME || vars.R2_BUCKET_NAME }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-market-report.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements-market-report.txt
+          npm ci --no-audit --no-fund
+      - name: Validate the swing account rules
+        run: python -m pytest tests/market_report_pipeline/test_swing_account.py -q
+      - name: Advance the swing account
+        shell: bash
+        env:
+          RUN_AS: ${{ inputs.now }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          args=()
+          if [[ -n "${RUN_AS}" ]]; then args+=(--now "${RUN_AS}"); fi
+          if [[ "${DRY_RUN}" == "true" ]]; then args+=(--dry-run); fi
+          python -m market_report_pipeline.swing_account "${args[@]}"

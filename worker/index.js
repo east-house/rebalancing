@@ -8,7 +8,19 @@ const CACHE_FORMAT_VERSION = "decoded-json-v2";
 const RESEARCH_MANIFEST_PATH = "/api/etf-research/manifest";
 const RESEARCH_VERSION_PREFIX = "/api/etf-research/versions/";
 
+/** Swing mock account: the account (index) and one session's record with its 5-minute bars. */
+function swingRoute(suffix) {
+  if (!suffix) return { product: "swing", logical: "swing-reports/index.json", fallback: "/data/swing-reports/index.json", type: "application/json" };
+  if (suffix === "status") return { product: "swing", status: true };
+  const date = /^(\d{4}-\d{2}-\d{2})$/.exec(suffix);
+  const instant = date ? new Date(`${date[1]}T00:00:00Z`) : null;
+  if (!date || !Number.isFinite(instant.getTime()) || instant.toISOString().slice(0, 10) !== date[1]) return { invalid: true };
+  return { product: "swing", logical: `swing-reports/sessions/${date[1]}.json`, fallback: `/data/swing-reports/${date[1]}.json`, type: "application/json" };
+}
+
 function reportRoute(path) {
+  const swing = /^\/api\/swing-reports(?:\/(.*))?$/.exec(path);
+  if (swing) return swingRoute(swing[1] ?? "");
   const match = /^\/api\/(market-reports|portfolio-reports|trading-test-reports)(?:\/(.*))?$/.exec(path);
   if (!match) return null;
   const [, group, suffix = ""] = match;
