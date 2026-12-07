@@ -164,6 +164,14 @@ describe("과열·넓은 손절", () => {
     expect(panw.plan).toMatchObject({ entry: 351.64, stop: null });
   });
 
+  it("puts the take-profit points two and four ATRs above the entry", () => {
+    const plan = pricePlan("돌파", level({ close: 200, ma20: 190, prior_high_55: 195, atr14: 5 }))!;
+    expect(plan.targets).toEqual([{ atr: 2, price: 210, pct: 0.05 }, { atr: 4, price: 220, pct: 0.1 }]);
+    // A pullback setup measures from the 20-day line it waits for.
+    expect(pricePlan("추격 금지", level({ close: 200, ma20: 180, atr14: 5 }))!.targets.map((target) => target.price)).toEqual([190, 200]);
+    expect(pricePlan("돌파", level({ close: 200, ma20: 190, atr14: Number.NaN }))!.targets).toEqual([]);
+  });
+
   it("flags a chart stop more than three ATRs away", () => {
     const near = level({ close: 380, ma20: 360, atr14: 20 }); // stop at the 20-day low 301.28: 3.9 ATRs
     expect(pricePlan("전환 관찰", near)!.wide).toBe(true);
@@ -178,7 +186,7 @@ describe("먼저 볼 후보", () => {
     key: ticker, kind: "종목", ticker, name: ticker, group: "G", groupRank, phase: "", setup, entry: "", stop: "", return20d: null, volumeRatio: null,
     warnings: [], close: 100,
     plan: { close: 100, entry: 100, entryBasis: "종가", stop: stopPct === null ? null : 100 * (1 + stopPct), stopBasis: stopPct === null ? null : "50일선",
-      stopPct, atrStop: null, atrStopPct: null, wide: false },
+      stopPct, atrStop: null, atrStopPct: null, wide: false, targets: [] },
     ...extra,
   });
 

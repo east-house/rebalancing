@@ -140,6 +140,13 @@ export interface SwingCandidate {
 
 /** Stop below the entry by two 14-session ATRs: the reference stop shown beside the chart stop. */
 export const ATR_STOP_MULTIPLE = 2;
+/**
+ * Take-profit points above the entry in 14-session ATRs: the first (sell part) at the ATR stop's
+ * distance (1:1), the second at twice it (2:1). After the first, the rest trails TRAIL_ATR ATRs
+ * under the highest close.
+ */
+export const TARGET_ATR_MULTIPLES = [2, 4] as const;
+export const TRAIL_ATR = 3;
 /** A breakout stop sits this many ATRs under the old high, so ordinary noise does not trigger it. */
 export const BREAKOUT_BUFFER_ATR = 0.5;
 /** A chart stop farther than this many ATRs is flagged: the position must be smaller to keep the same risk. */
@@ -170,6 +177,8 @@ export interface PricePlan {
   stopPct: number | null;
   atrStop: number | null;
   atrStopPct: number | null;
+  /** First and second take-profit points (entry + TARGET_ATR_MULTIPLES ATRs). */
+  targets: { price: number; pct: number; atr: number }[];
   /** Chart stop more than WIDE_STOP_ATR ATRs away. */
   wide: boolean;
 }
@@ -197,8 +206,11 @@ export function pricePlan(setup: Setup, level: TradeLevel | undefined): PricePla
   if (!finite(stop) || stop >= entry) [stop, stopBasis] = [null, null];
   const atrStop = setup !== "추격 금지" && finite(level.atr14) ? entry - ATR_STOP_MULTIPLE * level.atr14 : null;
   const wide = stop !== null && finite(level.atr14) && level.atr14 > 0 && (entry - stop) / level.atr14 > WIDE_STOP_ATR;
+  const targets = finite(level.atr14) && level.atr14 > 0
+    ? TARGET_ATR_MULTIPLES.map((atr) => ({ atr, price: entry + atr * level.atr14!, pct: (atr * level.atr14!) / entry }))
+    : [];
   return {
-    wide,
+    wide, targets,
     close: level.close, entry, entryBasis: waitsForPullback ? "20일선" : "종가",
     stop, stopBasis, stopPct: stop === null ? null : stop / entry - 1,
     atrStop, atrStopPct: atrStop === null ? null : atrStop / entry - 1,

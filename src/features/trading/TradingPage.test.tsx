@@ -62,22 +62,28 @@ describe("매매 리포트 화면", () => {
     expect(within(avgoRow).getByText("I1 보유")).toBeTruthy();
   });
 
-  it("lists the first candidates and opens a candle chart with the stop when a ticker is pressed", async () => {
+  it("marks the first candidates in the table, shows take-profit points and opens a candle chart", async () => {
     render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
-    const priority = await screen.findByRole("region", { name: "먼저 볼 후보" });
-
-    // CRWD: a pullback with its 50-day stop; AVGO is left out for its trade-date earnings.
-    expect(within(priority).getByText("CRWD")).toBeTruthy();
-    expect(within(priority).getByText(/현재가 400\.00 · 손절 380\.00 \(−5\.0%\)/)).toBeTruthy();
-    expect(within(priority).queryByText("AVGO")).toBeNull();
+    await screen.findByRole("columnheader", { name: "익절 예상" });
+    expect(screen.queryByRole("region", { name: "먼저 볼 후보" })).toBeNull();
     const table = screen.getByRole("columnheader", { name: "현재가" }).closest("table")!;
+
+    // CRWD: a pullback with its 50-day stop is marked; AVGO is left out for its trade-date earnings.
     const crwd = within(table).getByRole("button", { name: /^CRWD/ });
-    expect(within(crwd.closest("tr")!).getByText("400.00")).toBeTruthy();
+    const crwdRow = crwd.closest("tr")!;
+    expect(within(crwdRow).getByText("우선 후보")).toBeTruthy();
+    expect(within(crwdRow).getByText("400.00")).toBeTruthy();
+    // ATR 10 above the 400 entry: 2× and 4×.
+    expect(within(crwdRow).getByText(/1차 420\.00 \(\+5\.0%, ATR 2배\)/)).toBeTruthy();
+    expect(within(crwdRow).getByText(/2차 440\.00 \(\+10\.0%, ATR 4배\)/)).toBeTruthy();
+    const avgoRow = within(table).getByRole("button", { name: /^AVGO/ }).closest("tr")!;
+    expect(within(avgoRow).queryByText("우선 후보")).toBeNull();
 
     fireEvent.click(crwd);
     expect(crwd.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("img", { name: /CRWD 일봉 2개.*손절 380\.00/ })).toBeTruthy();
+    expect(screen.getByRole("img", { name: /CRWD 일봉 2개.*손절 380\.00, 1차 익절 420\.00, 2차 익절 440\.00/ })).toBeTruthy();
     expect(screen.getByText(/빨간 점선: 손절 기준 380\.00 \(50일선\)/)).toBeTruthy();
+    expect(screen.getByText(/초록 점선: 익절 예상 1차 익절 420\.00, 2차 익절 440\.00/)).toBeTruthy();
 
     fireEvent.click(within(table).getByRole("button", { name: /^AVGO/ }));
     expect(screen.queryByRole("img", { name: /CRWD 일봉/ })).toBeNull();
