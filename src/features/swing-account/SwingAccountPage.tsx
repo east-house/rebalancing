@@ -10,12 +10,14 @@ import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
 import PortfolioTabs from "../my-portfolio/PortfolioTabs";
 import IntradayChart from "./IntradayChart";
+import { markPrice, unrealized, valuation } from "./valuation";
 
 const money = (value: number) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const price = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (value: number) => `${value >= 0 ? "+" : "−"}${Math.abs(value * 100).toFixed(2)}%`;
 const signed = (value: number) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`;
 const tone = (value: number) => (value > 0 ? "text-up" : value < 0 ? "text-down" : "");
+const nyDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(iso));
 /** Times are shown on the session's own clock (New York). */
 const nyTime = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)) : "—");
 
@@ -27,18 +29,18 @@ const RULES = [
 ] as const;
 
 function Summary({ account }: { account: SwingAccount }) {
-  const last = account.days.at(-1);
   const realized = account.trades.reduce((sum, trade) => sum + (trade.side === "SELL" ? trade.realizedPnl : 0), 0);
-  const equity = last?.equity ?? account.cash;
+  const { equity, stocks, returnRate, asOf } = valuation(account);
+  const basis = asOf == null ? "가격 기록 전" : asOf.length === 10 ? `${asOf} 장 종료 기준` : `${nyDate(asOf)} ${nyTime(asOf)} 시세 기준`;
   const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
   return (
     <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="계좌 요약">
       <div className={cn(metric, "border-primary bg-primary text-primary-foreground")}><span className="text-xs opacity-80">총자산</span>
-        <strong className="text-lg tabular-nums">{money(equity)}</strong><small className="text-xs opacity-80">{last ? `${last.date} 장 종료 기준` : "첫 장 종료 전"}</small></div>
+        <strong className="text-lg tabular-nums">{money(equity)}</strong><small className="text-xs opacity-80">{basis}</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">수익률</span>
-        <strong className={cn("text-lg tabular-nums", tone(equity - account.initialCash))}>{pct(equity / account.initialCash - 1)}</strong><small className="text-xs text-muted-foreground">초기 {money(account.initialCash)} 대비</small></div>
+        <strong className={cn("text-lg tabular-nums", tone(equity - account.initialCash))}>{pct(returnRate)}</strong><small className="text-xs text-muted-foreground">초기 {money(account.initialCash)} 대비</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">현금</span>
-        <strong className="text-lg tabular-nums">{money(account.cash)}</strong><small className="text-xs text-muted-foreground">보유 {account.positions.length}종목</small></div>
+        <strong className="text-lg tabular-nums">{money(account.cash)}</strong><small className="text-xs text-muted-foreground">주식 평가 {money(stocks)} · {account.positions.length}종목</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">실현손익</span>
         <strong className={cn("text-lg tabular-nums", tone(realized))}>{signed(realized)}</strong><small className="text-xs text-muted-foreground">매도 {account.trades.filter((trade) => trade.side === "SELL").length}건 · 수수료 차감</small></div>
     </section>
@@ -48,14 +50,15 @@ function Summary({ account }: { account: SwingAccount }) {
 function Positions({ positions }: { positions: SwingPosition[] }) {
   if (!positions.length) return <p className="m-0 text-sm text-muted-foreground">보유 종목이 없습니다.</p>;
   return (
-    <Table minWidth={760} stack>
-      <THead><Tr><Th>종목</Th><Th>매수일</Th><Th className="text-right">매수가 · 수량</Th><Th className="text-right">손절</Th><Th className="text-right">익절(1차 · MDD · 2차)</Th><Th className="text-right">보유</Th></Tr></THead>
+    <Table minWidth={880} stack>
+      <THead><Tr><Th>종목</Th><Th>매수일</Th><Th className="text-right">매수가 · 수량</Th><Th className="text-right">현재가 · 평가손익</Th><Th className="text-right">손절</Th><Th className="text-right">익절(1차 · MDD · 2차)</Th><Th className="text-right">보유</Th></Tr></THead>
       <TBody>{positions.map((item) => (
         <Tr key={item.ticker}>
           <Td><Link href={`/stocks/${encodeURIComponent(item.ticker)}`} className="font-semibold">{item.ticker}</Link> <span className="text-xs text-muted-foreground">{item.name}</span>
             {item.firstHit && <Badge variant="buy" className="ml-1">1차 도달</Badge>}</Td>
           <Td>{item.entryDate}</Td>
           <Td className="text-right tabular-nums">{price(item.entryPrice)} · {item.shares}주</Td>
+          <Td className={cn("text-right tabular-nums", tone(unrealized(item)))}>{price(markPrice(item))} · {signed(unrealized(item))}</Td>
           <Td className="text-right tabular-nums text-destructive">{price(item.stop)}</Td>
           <Td className="text-right tabular-nums text-success">{price(item.target1)} · {item.mddTarget ? price(item.mddTarget) : "—"} · {price(item.target2)}</Td>
           <Td className="text-right tabular-nums">{item.sessionsHeld}거래일</Td>

@@ -13,7 +13,9 @@ export interface SwingPosition {
   ticker: string; name: string; setup: string; entryDate: string; entryAt: string; entryPrice: number;
   shares: number; initialShares: number; cost: number; stop: number; stopBasis: string; atr: number;
   target1: number; target2: number; mddTarget: number | null; firstHit: boolean;
-  highestClose: number | null; sessionsHeld: number; lastPrice?: number | null;
+  highestClose: number | null; sessionsHeld: number;
+  /** Close of the latest bar the account has seen (the buy price right after a buy) and when it was observed. */
+  lastPrice?: number | null; lastPriceAt?: string;
 }
 
 export interface SwingDay {

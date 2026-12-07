@@ -190,7 +190,8 @@ def apply_bar(account: dict, ticker: str, bar: Bar, day: str) -> dict:
     if position is None or bar[0] <= position["lastBarTs"]:
         return account
     stamp, open_, high, low = bar[0], bar[1], bar[2], bar[3]
-    position = {**position, "lastBarTs": stamp}
+    # The latest known price values the account between runs (cash + shares × lastPrice).
+    position = {**position, "lastBarTs": stamp, "lastPrice": bar[4], "lastPriceAt": iso(stamp + BAR_SECONDS)}
     account = {**account, "positions": _replace(account, position, ticker)}
     if low <= position["stop"]:
         account, _ = sell(account, position, day, stamp, position["shares"], min(position["stop"], open_), f"손절({position['stopBasis']})")
@@ -228,7 +229,8 @@ def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: b
                 "entryPrice": round(price, 4), "shares": shares, "initialShares": shares, "cost": shares * price + fee,
                 "stop": item["stop"], "stopBasis": item["stopBasis"], "atr": item["atr"], "target1": item["target1"],
                 "target2": item["target2"], "mddTarget": item.get("mddTarget"), "firstHit": False,
-                "highestClose": None, "sessionsHeld": 0, "lastBarTs": int(stamp)}
+                "highestClose": None, "sessionsHeld": 0, "lastBarTs": int(stamp),
+                "lastPrice": round(price, 4), "lastPriceAt": iso(stamp)}
     return ({**account, "cash": account["cash"] - shares * price - fee, "trades": [*account["trades"], trade],
              "positions": [*account["positions"], position]}, None)
 

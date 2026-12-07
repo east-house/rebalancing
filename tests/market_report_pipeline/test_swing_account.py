@@ -176,3 +176,17 @@ def test_a_whole_missed_session_still_checks_held_positions():
     assert sell["date"] == "2026-12-08" and sell["reason"] == "손절(돌파 전 고점)"
     assert "일괄 처리" in changed["2026-12-08"]["note"] and changed["2026-12-08"]["closed"]
     assert [day["date"] for day in account["days"]] == ["2026-12-07", "2026-12-08"]
+
+
+def test_positions_carry_their_latest_price_for_valuation_between_runs():
+    bars = bars_from([(0, 100, 101, 99, 100.5), (5, 100.5, 102, 100, 101.5), (10, 101.5, 102, 101, 101.8)])
+    account, records = step(None, {}, at(1), bars)
+    position = account["positions"][0]
+    assert position["lastPrice"] == 100 and position["lastPriceAt"] == swing.iso(OPEN.timestamp())
+
+    account, records = step(account, records, at(12), bars)
+    position = account["positions"][0]
+    # Last completed bar (09:35–09:40) closes at 101.5; the 09:40 bar is still forming at 09:42.
+    assert position["lastPrice"] == 101.5 and position["lastPriceAt"] == swing.iso(OPEN.timestamp() + 600)
+    value = account["cash"] + position["shares"] * position["lastPrice"]
+    assert round(value, 2) == round(swing.INITIAL_CASH - position["cost"] + position["shares"] * 101.5, 2)
