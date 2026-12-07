@@ -159,3 +159,20 @@ def test_meritz_pages_back_until_the_start(monkeypatch):
     bars, reached = meritz_quotes.fetch_minute_bars("AAA", OPEN, at(80))
     assert reached and len(bars) == 16 and bars[0][0] == int(OPEN.timestamp())
     assert [p for p, _ in seen] == [meritz_quotes.MINUTES_PATH] * 2 and seen[1][1] == "1"
+
+
+def test_a_whole_missed_session_still_checks_held_positions():
+    # Bought Monday; no run at all on Tuesday (a stop hit at 11:00); the next run is Wednesday.
+    tuesday = OPEN + timedelta(days=1)
+    rows = [[int(OPEN.timestamp()), 100, 101, 99, 100], [int((OPEN + timedelta(minutes=385)).timestamp()), 100, 100.5, 99.5, 100],
+            [int((tuesday + timedelta(minutes=90)).timestamp()), 97, 97, 94, 94.5]]
+    bars = lambda ticker, start, end, need=None: [bar for bar in rows if start.timestamp() <= bar[0] <= end.timestamp()]
+    account, records = step(None, {}, at(1), bars)
+    wednesday = OPEN + timedelta(days=2, minutes=65)
+    account, changed = swing.run(account, records, wednesday, lambda day: None, bars)
+    assert sorted(changed) == ["2026-12-07", "2026-12-08", "2026-12-09"]
+    assert account["sessions"] == ["2026-12-07", "2026-12-08", "2026-12-09"]
+    sell = account["trades"][-1]
+    assert sell["date"] == "2026-12-08" and sell["reason"] == "손절(돌파 전 고점)"
+    assert "일괄 처리" in changed["2026-12-08"]["note"] and changed["2026-12-08"]["closed"]
+    assert [day["date"] for day in account["days"]] == ["2026-12-07", "2026-12-08"]

@@ -353,6 +353,20 @@ def close_session(account: dict, record: dict, session: Session, now: datetime, 
     return account, record
 
 
+def missed_sessions(account: dict, now: datetime, current: Session | None) -> list[str]:
+    """XNYS sessions after the account's last recorded one that closed before ``now`` without any run."""
+
+    if not account["sessions"]:
+        return []
+    last = pd.Timestamp(max(account["sessions"]))
+    end = pd.Timestamp(now.astimezone(NEW_YORK).date())
+    if end <= last:
+        return []
+    calendar = market_calendar(end.year)
+    days = [stamp.strftime("%Y-%m-%d") for stamp in calendar.sessions_in_range(last + pd.Timedelta(days=1), end)]
+    return [day for day in days if (current is None or day != current.day) and session_of(day).close <= now]
+
+
 def run(account: dict | None, records: dict[str, dict], now: datetime, plans: PlanLoader, bars: BarLoader,
         start: str | None = None) -> tuple[dict | None, dict[str, dict]]:
     """Advance the account to ``now``; returns the account and the changed session records."""
@@ -365,6 +379,14 @@ def run(account: dict | None, records: dict[str, dict], now: datetime, plans: Pl
         if record is not None and (session is None or day < session.day) and not record["closed"]:
             earlier = session_of(day)
             account, changed[day] = close_session(account, record, earlier, earlier.close + timedelta(minutes=30), bars)
+    # Whole sessions with no run at all: no buys (the open price was not known in time), but held
+    # positions still get that session's stop/take-profit checks and daily rules, in order.
+    if account:
+        for day in missed_sessions(account, now, session):
+            missed = session_of(day)
+            record = {**empty_record(day), "note": "이 거래일에는 실행이 없어 다음 실행에서 일괄 처리했습니다. 이날은 매수하지 않았습니다."}
+            account = {**account, "sessions": [*account["sessions"], day]}
+            account, changed[day] = close_session(account, record, missed, missed.close + timedelta(minutes=30), bars)
     if session is None or now < session.open:
         return account, changed
     account = account or new_account(start or session.day)
