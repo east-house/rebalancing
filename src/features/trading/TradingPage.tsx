@@ -13,15 +13,13 @@ import MarketSidebar from "../market-report/MarketSidebar";
 import NoNewSession from "../market-report/NoNewSession";
 import { useMarketReportFor } from "../market-report/useLatestMarketReport";
 import CandleChart from "./CandleChart";
+import SwingCards from "./SwingCards";
+import { price, SETUP_BADGE, targetLines, useIsPhone } from "./swingDisplay";
 import I1SignalCard, { useI1Reports } from "./I1SignalCard";
 import { i1Marks } from "./i1Signal";
 import {
   eventGate, eventRisks, FIRST_TARGET_SESSIONS, MAX_HOLD_SESSIONS, principles, priorityCandidates, qualityText, sizeGuide, stateChange, swingCandidates, type SwingCandidate,
 } from "./tradingRules";
-
-const SETUP_BADGE: Record<string, "buy" | "primary" | "warning" | "default"> = {
-  "돌파": "buy", "눌림 매수": "buy", "추세 추종": "primary", "전환 관찰": "default", "추격 금지": "warning", "제외": "default",
-};
 
 function Environment({ report, archive }: { report: MarketReportBundle; archive: MarketReportIndexItem[] }) {
   const state = String(report.summary.state.state ?? "");
@@ -118,8 +116,6 @@ function Changes({ report }: { report: MarketReportBundle }) {
   );
 }
 
-const price = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
 function EntryCell({ item }: { item: SwingCandidate }) {
   const plan = item.plan;
   return (
@@ -158,11 +154,6 @@ function TargetCell({ item }: { item: SwingCandidate }) {
 }
 
 const COLUMNS = 10;
-
-const targetLines = (item: SwingCandidate) => [
-  ...(item.plan?.targets ?? []).map((target, index) => ({ price: target.price, label: `${index + 1}차 익절` })),
-  ...(item.mddTarget ? [{ price: item.mddTarget.price, label: "MDD 익절" }] : []),
-];
 
 function ChartRow({ item, bars }: { item: SwingCandidate; bars: CandleBar[] | undefined }) {
   return (
@@ -212,6 +203,7 @@ function Candidates({ report, i1 }: { report: MarketReportBundle; i1: Map<string
   const rows = swingCandidates(report);
   const priority = new Set(priorityCandidates(rows).map((item) => item.key));
   const toggle = (key: string) => setOpenKey((current) => (current === key ? null : key));
+  const phone = useIsPhone();
   return (
     <Card>
       <CardHeader>
@@ -223,6 +215,9 @@ function Candidates({ report, i1 }: { report: MarketReportBundle; i1: Map<string
           {" "}<strong>우선 후보</strong>는 돌파·눌림 매수·추세 추종 중 손절이 가깝고 매매일 실적 발표가 없는 최대 5종목입니다. 티커를 누르면 캔들 차트가 열립니다. 규모는 위의 신규 진입 규모를 따릅니다.
         </CardDescription>
       </CardHeader>
+      {phone
+        ? <SwingCards rows={rows} priority={priority} i1={i1} candles={report.tradeCandles} openKey={openKey} onToggle={toggle} />
+        : (
       <Table minWidth={1100}>
         <THead><Tr><Th>구분</Th><Th>티커</Th><Th>그룹</Th><Th>차트 단계</Th><Th>셋업</Th><Th>진입 조건</Th><Th>손절 기준</Th><Th>익절 예상</Th><Th>20일</Th><Th>현재가</Th></Tr></THead>
         <TBody>
@@ -235,6 +230,7 @@ function Candidates({ report, i1 }: { report: MarketReportBundle; i1: Map<string
           {rows.length === 0 && <Tr><Td colSpan={COLUMNS} className="text-muted-foreground">조건을 충족한 후보가 없습니다.</Td></Tr>}
         </TBody>
       </Table>
+        )}
     </Card>
   );
 }

@@ -89,4 +89,36 @@ describe("매매 리포트 화면", () => {
     expect(screen.queryByRole("img", { name: /CRWD 일봉/ })).toBeNull();
     expect(screen.getByText("이 리포트에는 AVGO의 캔들 자료가 없습니다.")).toBeTruthy();
   });
+
+  it("shows the candidates as cards on a phone: priority first, the rest behind a button", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 767px)", media: query, addEventListener() {}, removeEventListener() {} }));
+    try {
+      render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
+      const first = await screen.findByRole("list", { name: "우선 후보" });
+      expect(screen.queryByRole("columnheader", { name: "현재가" })).toBeNull();
+      expect(within(first).getByRole("button", { name: /^CRWD/ })).toBeTruthy();
+      expect(within(first).getByText(/1차 420\.00 \(\+5\.0%\)/)).toBeTruthy();
+      expect(within(first).getByText(/380\.00 \(−5\.0%\)/)).toBeTruthy();
+      expect(screen.queryByRole("list", { name: "관찰 후보" })).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: /관찰 후보 \d+개 더 보기/ }));
+      const rest = screen.getByRole("list", { name: "관찰 후보" });
+      expect(within(rest).getByRole("button", { name: /^AVGO/ })).toBeTruthy();
+
+      fireEvent.click(within(first).getByRole("button", { name: /^CRWD/ }));
+      expect(screen.getByRole("img", { name: /CRWD 일봉 2개/ })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("closes the chart when another ticker opens", async () => {
+    render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
+    await screen.findByRole("columnheader", { name: "익절 예상" });
+    const table = screen.getByRole("columnheader", { name: "현재가" }).closest("table")!;
+    fireEvent.click(within(table).getByRole("button", { name: /^CRWD/ }));
+    fireEvent.click(within(table).getByRole("button", { name: /^AVGO/ }));
+    expect(screen.queryByRole("img", { name: /CRWD 일봉/ })).toBeNull();
+    expect(screen.getByText("이 리포트에는 AVGO의 캔들 자료가 없습니다.")).toBeTruthy();
+  });
 });
