@@ -138,8 +138,9 @@ def test_meritz_client_refuses_anything_but_quote_paths(monkeypatch):
 
 def test_meritz_rows_become_bars_keyed_by_their_start():
     # 23:35 KST end = 09:35 New York (EST) end = the 09:30 bar.
-    row = {"korea_date": "20261207", "korea_hour": "233500", "oprc": "100.5", "hprc": "101", "lprc": "99.5", "prpr": "100.25"}
-    assert meritz_quotes._bar(row) == [int(OPEN.timestamp()), 100.5, 101.0, 99.5, 100.25]
+    row = {"korea_date": "20261207", "korea_hour": "233500", "oprc": "100.5", "hprc": "101", "lprc": "99.5", "prpr": "100.25", "cntg_vol": 1520}
+    assert meritz_quotes._bar(row) == [int(OPEN.timestamp()), 100.5, 101.0, 99.5, 100.25, 1520]
+    assert meritz_quotes._bar({k: v for k, v in row.items() if k != "cntg_vol"})[5] is None
     assert meritz_quotes._bar({**row, "prpr": ""}) is None
 
 

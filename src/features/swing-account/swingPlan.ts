@@ -3,8 +3,8 @@
  * levels the account trades on. Shared by the pipeline (scripts/swing/swingPlan.ts) and tests, so
  * the account and the trading page can never disagree about the candidates.
  */
-import type { MarketReportBundle } from "../../api/marketReports";
-import { priorityCandidates, swingCandidates } from "../trading/tradingRules";
+import type { MarketReportBundle, TradeLevel } from "../../api/marketReports";
+import { eventGate, eventRisks, priorityCandidates, sizeGuide, swingCandidates, type EventRisk, type SwingCandidate } from "../trading/tradingRules";
 
 export interface SwingPlanItem {
   ticker: string;
@@ -27,6 +27,31 @@ export interface SwingPlan {
   marketDate: string;
   tradeDate: string | null;
   candidates: SwingPlanItem[];
+}
+
+/**
+ * Strategy-research snapshot of the same report: every swing candidate (not only the priority ones
+ * the account buys) with its raw trade levels, and the market context the report gave that day.
+ * Collected next to the account so alternative entry and exit rules can be tested later.
+ */
+export interface SwingResearch {
+  market: { state: string | null; risk: string | null; sizeMultiplier: number | null; stance: string; eventGate: string | null; events: EventRisk[] };
+  universe: (SwingCandidate & { priority: boolean; level: TradeLevel | null })[];
+}
+
+export function swingResearch(bundle: MarketReportBundle): SwingResearch {
+  const text = (value: unknown) => (value === null || value === undefined || value === "" ? null : String(value));
+  const state = text(bundle.summary.state?.state);
+  const risk = text(bundle.summary.state?.risk_level);
+  const guide = sizeGuide(state ?? "", risk ?? "");
+  const risks = eventRisks(bundle);
+  const rows = swingCandidates(bundle);
+  const priority = new Set(priorityCandidates(rows).map((row) => row.key));
+  const levels = new Map((bundle.tradeLevels ?? []).map((level) => [level.ticker, level]));
+  return {
+    market: { state, risk, sizeMultiplier: guide.multiplier, stance: guide.stance, eventGate: eventGate(risks), events: risks },
+    universe: rows.map((row) => ({ ...row, priority: priority.has(row.key), level: levels.get(row.ticker) ?? null })),
+  };
 }
 
 export function swingPlan(bundle: MarketReportBundle): SwingPlan {

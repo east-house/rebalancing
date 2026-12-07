@@ -64,7 +64,7 @@ def session_key(day: str) -> str:
     return f"swing-reports/sessions/{day}.json"
 
 
-Bar = list  # [epoch seconds (bar start, UTC), open, high, low, close]
+Bar = list  # [epoch seconds (bar start, UTC), open, high, low, close, volume or None]
 #: (ticker, start, end, need): bars between start and end; the source must cover from `need`.
 BarLoader = Callable[[str, datetime, datetime, datetime], list[Bar]]
 #: The chart keeps the pre-market from 04:00 New York time (the open is 09:30).
@@ -93,7 +93,9 @@ def fetch_bars(symbol: str, start: datetime, end: datetime, *, retries: int = 4,
             for index, stamp in enumerate(result.get("timestamp") or []):
                 values = [quote[key][index] for key in ("open", "high", "low", "close")]
                 if all(isinstance(value, (int, float)) and math.isfinite(value) for value in values):
-                    bars.append([int(stamp), *(round(float(value), 4) for value in values)])
+                    volume = (quote.get("volume") or [None] * (index + 1))[index]
+                    bars.append([int(stamp), *(round(float(value), 4) for value in values),
+                                 int(volume) if isinstance(volume, (int, float)) and math.isfinite(volume) else None])
             return bars
         except Exception as error:  # noqa: BLE001 - retried, then raised with context
             last = error
@@ -417,6 +419,42 @@ def run(account: dict | None, records: dict[str, dict], now: datetime, plans: Pl
 
 
 # --------------------------------------------------------------------------------------------
+# Strategy research (market_report_pipeline/swing_research.py)
+
+
+def collect_research(store: ReportStore, account: dict | None, records: dict[str, dict], now: datetime,
+                     plans: PlanLoader, bars: BarLoader | None = None) -> tuple[dict[str, dict], dict[str, str]]:
+    """Research records for closed sessions that have none yet. A failure is reported and retried by
+    the next run; it never stops the account from being published."""
+
+    from . import swing_research as research  # imports this module, so not at the top
+
+    if not account:
+        return {}, {}
+    closed = [day for day, record in records.items() if record.get("closed")]
+    existing = set(store.keys(research.RESEARCH_PREFIX))
+    collected: dict[str, dict] = {}
+    status: dict[str, str] = {}
+    previous = None
+    for day in research.pending_days(closed, existing):
+        try:
+            previous = previous or research.previous_record(existing, day, store.load)
+            record = research.collect(day, plans(day), account, records[day], previous, bars or BarSource(), fetch_bars, now)
+        except Exception as error:  # noqa: BLE001 - reported below and retried by the next run
+            LOGGER.exception("research for %s failed", day)
+            status[day] = f"failed: {type(error).__name__}: {error}"[:300]
+            continue
+        collected[day], previous = record, record
+        status[day] = f"{len(record['bars'])} tickers" + (f", {len(record['errors'])} errors" if record["errors"] else "")
+    return collected, status
+
+
+def _memo(load: PlanLoader) -> PlanLoader:
+    cache: dict[str, dict | None] = {}
+    return lambda day: cache[day] if day in cache else cache.setdefault(day, load(day))
+
+
+# --------------------------------------------------------------------------------------------
 # Command
 
 
@@ -434,19 +472,34 @@ def main(argv: list[str] | None = None) -> int:
     morning = ReportStore.from_environment("morning")
     account = store.load(INDEX_KEY)
     records = {day: store.load(session_key(day)) or empty_record(day) for day in (account or {}).get("sessions", [])[-3:]}
-    account, changed = run(account, records, now, lambda day: load_plan(morning, day), BarSource(), args.start)
-    if not changed:
+    plans = _memo(lambda day: load_plan(morning, day))
+    account, changed = run(account, records, now, plans, BarSource(), args.start)
+    research, research_status = collect_research(store, account, {**records, **changed}, now, plans)
+    for day, text in research_status.items():
+        if text.startswith("failed"):
+            print(f"::warning title=swing research {day}::{text}")
+    if not changed and not research:
         print(json.dumps({"status": "idle", "now": now.isoformat()}))
         return 0
     if args.dry_run:
-        print(json.dumps({"account": account, "sessions": changed}, ensure_ascii=False, indent=2, default=str))
+        print(json.dumps({"account": account, "sessions": changed, "research": research_status}, ensure_ascii=False, indent=2, default=str))
         return 0
+    from .swing_research import research_key
+
     for day, record in changed.items():
         store.stage(session_key(day), record)
-    store.stage(INDEX_KEY, {**account, "updatedAt": now.isoformat()})
-    latest = max(changed)
-    store.commit(job_date=latest, details={"stage": "close" if changed[latest]["closed"] else "check"})
-    print(json.dumps({"status": "published", "sessions": sorted(changed), "trades": len(account["trades"])}))
+    for day, record in research.items():
+        store.stage(research_key(day), record)
+    if changed:
+        store.stage(INDEX_KEY, {**account, "updatedAt": now.isoformat()})
+    if changed:
+        latest = max(changed)
+        stage = "close" if changed[latest]["closed"] else "check"
+    else:
+        latest, stage = max(research), "research"
+    store.commit(job_date=latest, details={"stage": stage})
+    print(json.dumps({"status": "published", "sessions": sorted(changed), "trades": len(account["trades"]), "research": research_status},
+                     ensure_ascii=False))
     return 0
 
 

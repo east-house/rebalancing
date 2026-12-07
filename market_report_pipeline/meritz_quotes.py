@@ -48,7 +48,8 @@ def market_get(path: str, params: dict, *, timeout: int = 20) -> dict:
 
 
 def _bar(row: dict) -> list | None:
-    """Meritz rows carry the bar's end time in Korean time; bars here are keyed by their start (UTC)."""
+    """Meritz rows carry the bar's end time in Korean time; bars here are keyed by their start (UTC).
+    The sixth value is the bar's own volume (cntg_vol), None when missing."""
 
     try:
         end = datetime.strptime(f"{row['korea_date']}{row['korea_hour']}", "%Y%m%d%H%M%S").replace(tzinfo=KST)
@@ -57,7 +58,11 @@ def _bar(row: dict) -> list | None:
         return None
     if min(values) <= 0:
         return None
-    return [int(end.astimezone(timezone.utc).timestamp()) - BAR_SECONDS, *values]
+    try:
+        volume = int(float(row["cntg_vol"]))
+    except (KeyError, TypeError, ValueError):
+        volume = None
+    return [int(end.astimezone(timezone.utc).timestamp()) - BAR_SECONDS, *values, volume]
 
 
 def _pages(exchange: str, symbol: str, start: datetime) -> tuple[list[list], bool]:

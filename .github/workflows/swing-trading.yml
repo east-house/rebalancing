@@ -51,7 +51,7 @@ jobs:
           python -m pip install -r requirements-market-report.txt
           npm ci --no-audit --no-fund
       - name: Validate the swing account rules
-        run: python -m pytest tests/market_report_pipeline/test_swing_account.py -q
+        run: python -m pytest tests/market_report_pipeline/test_swing_account.py tests/market_report_pipeline/test_swing_research.py -q
       - name: Advance the swing account
         shell: bash
         env:

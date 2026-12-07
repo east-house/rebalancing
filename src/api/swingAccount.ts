@@ -1,8 +1,8 @@
 /** The swing mock account published by market_report_pipeline/swing_account.py. */
 import { reportJson } from "./reportTransport";
 
-/** [bar start (epoch seconds, UTC), open, high, low, close] */
-export type IntradayBar = [number, number, number, number, number];
+/** [bar start (epoch seconds, UTC), open, high, low, close, volume (newer records; null when unknown)] */
+export type IntradayBar = [number, number, number, number, number] | [number, number, number, number, number, number | null];
 
 export interface SwingTrade {
   id: string; date: string; at: string; ticker: string; side: "BUY" | "SELL";
