@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { TradeLevel } from "../../api/marketReports";
+import type { CandleBar, TradeLevel } from "../../api/marketReports";
 import { context, tradingReport } from "./tradingFixture";
 import {
-  eventGate, eventRisks, overextended, posture, pricePlan, principles, priorityCandidates, qualityText, setupOf, sizeGuide, stateChange,
+  eventGate, eventRisks, mddTarget, overextended, posture, pricePlan, principles, priorityCandidates, qualityText, setupOf, sizeGuide, stateChange,
   swingCandidates, type SwingCandidate,
 } from "./tradingRules";
 
@@ -172,6 +172,20 @@ describe("과열·넓은 손절", () => {
     expect(pricePlan("돌파", level({ close: 200, ma20: 190, atr14: Number.NaN }))!.targets).toEqual([]);
   });
 
+  it("puts the MDD take-profit a rise as large as the candles' deepest fall above the entry", () => {
+    // Closes 100 → 120 → 102 → 110: the deepest fall is 120 → 102, −15%.
+    const bars: CandleBar[] = [["d1", 100, 100, 100, 100], ["d2", 120, 120, 120, 120], ["d3", 102, 102, 102, 102], ["d4", 110, 110, 110, 110]];
+    const target = mddTarget(bars, 110)!;
+    expect(target.mdd).toBeCloseTo(-0.15);
+    expect(target.price).toBeCloseTo(126.5);
+    expect(mddTarget([["d1", 1, 1, 1, 1], ["d2", 2, 2, 2, 2]], 2)).toBeNull(); // never fell
+    expect(mddTarget(undefined, 110)).toBeNull();
+
+    const report = tradingReport({ leaders: [{ scope: "sector", group: "Utilities", group_display: "유틸리티", name: "PANW", ticker: "PANW", chart_phase: "추세 전환" }], tradeLevels: [level()] });
+    const rows = swingCandidates({ ...report, tradeCandles: { PANW: bars } });
+    expect(rows.find((row) => row.ticker === "PANW")!.mddTarget!.pct).toBeCloseTo(0.15);
+  });
+
   it("flags a chart stop more than three ATRs away", () => {
     const near = level({ close: 380, ma20: 360, atr14: 20 }); // stop at the 20-day low 301.28: 3.9 ATRs
     expect(pricePlan("전환 관찰", near)!.wide).toBe(true);
@@ -184,7 +198,7 @@ describe("과열·넓은 손절", () => {
 describe("먼저 볼 후보", () => {
   const candidate = (ticker: string, setup: SwingCandidate["setup"], groupRank: number, stopPct: number | null, extra: Partial<SwingCandidate> = {}): SwingCandidate => ({
     key: ticker, kind: "종목", ticker, name: ticker, group: "G", groupRank, phase: "", setup, entry: "", stop: "", return20d: null, volumeRatio: null,
-    warnings: [], close: 100,
+    warnings: [], close: 100, mddTarget: null,
     plan: { close: 100, entry: 100, entryBasis: "종가", stop: stopPct === null ? null : 100 * (1 + stopPct), stopBasis: stopPct === null ? null : "50일선",
       stopPct, atrStop: null, atrStopPct: null, wide: false, targets: [] },
     ...extra,

@@ -16,7 +16,7 @@ import CandleChart from "./CandleChart";
 import I1SignalCard, { useI1Reports } from "./I1SignalCard";
 import { i1Marks } from "./i1Signal";
 import {
-  eventGate, eventRisks, principles, priorityCandidates, qualityText, sizeGuide, stateChange, swingCandidates, type SwingCandidate,
+  eventGate, eventRisks, FIRST_TARGET_SESSIONS, MAX_HOLD_SESSIONS, principles, priorityCandidates, qualityText, sizeGuide, stateChange, swingCandidates, type SwingCandidate,
 } from "./tradingRules";
 
 const SETUP_BADGE: Record<string, "buy" | "primary" | "warning" | "default"> = {
@@ -143,7 +143,8 @@ function StopCell({ item }: { item: SwingCandidate }) {
 
 function TargetCell({ item }: { item: SwingCandidate }) {
   const targets = item.plan?.targets ?? [];
-  if (!targets.length) return <Td>—</Td>;
+  const mdd = item.mddTarget;
+  if (!targets.length && !mdd) return <Td>—</Td>;
   return (
     <Td className="whitespace-normal tabular-nums">
       {targets.map((target, index) => (
@@ -151,13 +152,17 @@ function TargetCell({ item }: { item: SwingCandidate }) {
           {index + 1}차 {price(target.price)} ({pct(target.pct)}, ATR {target.atr}배)
         </small>
       ))}
+      {mdd && <small className="block text-xs">MDD {price(mdd.price)} ({pct(mdd.pct)}, 60일 낙폭만큼)</small>}
     </Td>
   );
 }
 
 const COLUMNS = 10;
 
-const targetLines = (item: SwingCandidate) => (item.plan?.targets ?? []).map((target, index) => ({ price: target.price, label: `${index + 1}차 익절` }));
+const targetLines = (item: SwingCandidate) => [
+  ...(item.plan?.targets ?? []).map((target, index) => ({ price: target.price, label: `${index + 1}차 익절` })),
+  ...(item.mddTarget ? [{ price: item.mddTarget.price, label: "MDD 익절" }] : []),
+];
 
 function ChartRow({ item, bars }: { item: SwingCandidate; bars: CandleBar[] | undefined }) {
   return (
@@ -213,7 +218,8 @@ function Candidates({ report, i1 }: { report: MarketReportBundle; i1: Map<string
         <CardTitle className="flex items-center gap-2"><Crosshair className="size-4 text-primary" />스윙 후보 (종목 · ETF)</CardTitle>
         <CardDescription>
           상위 3개 섹터·테마의 대장주와 섹터·테마 대표 ETF를 차트 단계에 따라 셋업으로 분류했습니다. 현재가는 미국장 {koreanDate(report.marketDate)} 종가이며, 손절은 차트 기준(돌파 전 고점·50일선·20일 저점)을 먼저 보고 ATR 2배 손절을 함께 봅니다.
-          {" "}익절 예상은 진입 참고가에서 ATR 2배(1차, 손익비 1:1 · 일부 매도)와 4배(2차, 2:1)이며, 1차 뒤 남은 물량은 최고 종가에서 ATR 3배 아래로 마감하면 정리합니다.
+          {" "}익절 예상은 진입 참고가에서 ATR 2배(1차, 손익비 1:1 · 일부 매도)와 4배(2차, 2:1)이며, MDD 익절은 최근 60거래일의 최대 낙폭만큼 오른 가격(그 종목의 평소 흔들림 크기)입니다. 1차 뒤 남은 물량은 최고 종가에서 ATR 3배 아래로 마감하면 정리합니다.
+          {" "}<strong>보유 기한</strong>: 진입 후 {FIRST_TARGET_SESSIONS}거래일 안에 1차 익절에 닿지 않으면 정리하고, 어떤 경우에도 {MAX_HOLD_SESSIONS}거래일을 넘겨 보유하지 않습니다.
           {" "}<strong>우선 후보</strong>는 돌파·눌림 매수·추세 추종 중 손절이 가깝고 매매일 실적 발표가 없는 최대 5종목입니다. 티커를 누르면 캔들 차트가 열립니다. 규모는 위의 신규 진입 규모를 따릅니다.
         </CardDescription>
       </CardHeader>

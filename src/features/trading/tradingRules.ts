@@ -4,7 +4,7 @@
  * the reader applies, never a buy or sell recommendation. No dates are read or converted — the
  * trade date is the bundle's existing `tradeDate`.
  */
-import type { MarketReportBundle, MarketReportIndexItem, MarketReportRow, TradeLevel, TradingContext } from "../../api/marketReports";
+import type { CandleBar, MarketReportBundle, MarketReportIndexItem, MarketReportRow, TradeLevel, TradingContext } from "../../api/marketReports";
 import { phaseTerm } from "../../lib/marketTerms";
 
 const num = (row: MarketReportRow | null | undefined, key: string): number | null => {
@@ -136,6 +136,8 @@ export interface SwingCandidate {
   plan: PricePlan | null;
   /** The market date's close (the last price the report knew). */
   close: number | null;
+  /** Take-profit by the candles' maximum drawdown (needs the report's candles). */
+  mddTarget: { price: number; pct: number; mdd: number } | null;
 }
 
 /** Stop below the entry by two 14-session ATRs: the reference stop shown beside the chart stop. */
@@ -147,6 +149,35 @@ export const ATR_STOP_MULTIPLE = 2;
  */
 export const TARGET_ATR_MULTIPLES = [2, 4] as const;
 export const TRAIL_ATR = 3;
+/**
+ * Holding limits in trading sessions. A move of k ATRs takes about k² sessions on a random walk,
+ * so the 2-ATR first point is ~4 sessions and the 4-ATR second ~16: without the first point by
+ * FIRST_TARGET_SESSIONS the setup has failed, and nothing is held past MAX_HOLD_SESSIONS.
+ */
+export const FIRST_TARGET_SESSIONS = 10;
+export const MAX_HOLD_SESSIONS = 20;
+
+/** Largest close-to-close fall from a running peak over the bars, as a negative ratio (0 if none). */
+export function maxDrawdown(bars: CandleBar[]): number {
+  let peak = -Infinity;
+  let worst = 0;
+  for (const bar of bars) {
+    peak = Math.max(peak, bar[4]);
+    worst = Math.min(worst, bar[4] / peak - 1);
+  }
+  return worst;
+}
+
+/**
+ * Take-profit by the period's maximum drawdown: a rise as large as the deepest fall of the last
+ * bars (the stock's own swing size) above the entry. Null without bars or without a fall.
+ */
+export function mddTarget(bars: CandleBar[] | undefined, entry: number | null | undefined): { price: number; pct: number; mdd: number } | null {
+  if (!bars?.length || !finite(entry)) return null;
+  const mdd = maxDrawdown(bars);
+  if (mdd >= 0) return null;
+  return { mdd, pct: -mdd, price: entry * (1 - mdd) };
+}
 /** A breakout stop sits this many ATRs under the old high, so ordinary noise does not trigger it. */
 export const BREAKOUT_BUFFER_ATR = 0.5;
 /** A chart stop farther than this many ATRs is flagged: the position must be smaller to keep the same risk. */
@@ -271,7 +302,7 @@ export function swingCandidates(report: MarketReportBundle, topRanks = CANDIDATE
       group: str(row, "group_display") || group, groupRank: rank, phase, ...setup,
       return20d: num(row, "return_20d"), volumeRatio: num(row, "volume_ratio_20"),
       warnings: [...warningsFor(report, ticker, scope === "theme" ? group : null), ...planWarnings(plan)],
-      plan, close: closeOf(levels.get(ticker)),
+      plan, close: closeOf(levels.get(ticker)), mddTarget: null,
     });
   }
   const etfs: SwingCandidate[] = report.themes
@@ -285,7 +316,7 @@ export function swingCandidates(report: MarketReportBundle, topRanks = CANDIDATE
         group: str(row, "theme"), groupRank: num(row, "rank") ?? Infinity, phase, ...setup,
         return20d: num(row, "return_20d"), volumeRatio: null,
         warnings: [...warningsFor(report, str(row, "proxy"), str(row, "theme")), ...planWarnings(plan)],
-        plan, close: closeOf(levels.get(str(row, "proxy"))),
+        plan, close: closeOf(levels.get(str(row, "proxy"))), mddTarget: null,
       };
     });
   // Sector ETFs of the top sectors; only reports with trade levels know their ETF and phase.
@@ -301,10 +332,12 @@ export function swingCandidates(report: MarketReportBundle, topRanks = CANDIDATE
         key: `etf-${level.ticker}`, kind: "ETF" as const, ticker: level.ticker, name: `${display.split(" (")[0]} 섹터 ETF`,
         group: display, groupRank: rankOf("sector", level.group), phase, ...setup,
         return20d: null, volumeRatio: null, warnings: [...warningsFor(report, level.ticker, null), ...planWarnings(plan)],
-        plan, close: closeOf(level),
+        plan, close: closeOf(level), mddTarget: null,
       };
     });
-  return [...stocks, ...etfs, ...sectorEtfs].sort((a, b) => SETUP_ORDER.indexOf(a.setup) - SETUP_ORDER.indexOf(b.setup) || a.groupRank - b.groupRank);
+  return [...stocks, ...etfs, ...sectorEtfs]
+    .map((row) => ({ ...row, mddTarget: row.plan && row.setup !== "제외" ? mddTarget(report.tradeCandles?.[row.ticker], row.plan.entry) : null }))
+    .sort((a, b) => SETUP_ORDER.indexOf(a.setup) - SETUP_ORDER.indexOf(b.setup) || a.groupRank - b.groupRank);
 }
 
 /** Setups that can be acted on at the reference price with a chart stop under it. */

@@ -1,4 +1,5 @@
 import type { CandleBar } from "../../api/marketReports";
+import { maxDrawdown } from "./tradingRules";
 
 const WIDTH = 640;
 const HEIGHT = 240;
@@ -18,17 +19,6 @@ type Props = {
   /** Take-profit points, drawn as green dashed lines. */
   targets?: { price: number; label: string }[];
 };
-
-/** Largest close-to-close fall from a running peak over the bars, as a negative ratio (0 if none). */
-export function maxDrawdown(bars: CandleBar[]): number {
-  let peak = -Infinity;
-  let worst = 0;
-  for (const bar of bars) {
-    peak = Math.max(peak, bar[4]);
-    worst = Math.min(worst, bar[4] / peak - 1);
-  }
-  return worst;
-}
 
 /** Daily candles (up red, down blue, as Korean charts) with the stop and take-profit points as dashed lines. */
 export default function CandleChart({ ticker, bars, stop = null, stopLabel = null, targets = [] }: Props) {

@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { CandleBar } from "../../api/marketReports";
-import CandleChart, { maxDrawdown } from "./CandleChart";
+import CandleChart from "./CandleChart";
+import { maxDrawdown } from "./tradingRules";
 
 const bars: CandleBar[] = [["2026-12-02", 100, 104, 99, 103], ["2026-12-03", 103, 104, 97, 98]];
 
