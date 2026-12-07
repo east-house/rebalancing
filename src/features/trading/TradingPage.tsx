@@ -1,6 +1,7 @@
 import { AlertTriangle, CalendarClock, Crosshair, Gauge, ListChecks } from "lucide-react";
+import { Fragment, useState } from "react";
 
-import type { MarketReportBundle, MarketReportIndexItem } from "../../api/marketReports";
+import type { CandleBar, MarketReportBundle, MarketReportIndexItem } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
@@ -11,10 +12,11 @@ import { marketStructure } from "../market-report/outlookRules";
 import MarketSidebar from "../market-report/MarketSidebar";
 import NoNewSession from "../market-report/NoNewSession";
 import { useMarketReportFor } from "../market-report/useLatestMarketReport";
+import CandleChart from "./CandleChart";
 import I1SignalCard, { useI1Reports } from "./I1SignalCard";
 import { i1Marks } from "./i1Signal";
 import {
-  eventGate, eventRisks, principles, qualityText, sizeGuide, stateChange, swingCandidates, type SwingCandidate,
+  eventGate, eventRisks, principles, priorityCandidates, qualityText, sizeGuide, stateChange, swingCandidates, type SwingCandidate,
 } from "./tradingRules";
 
 const SETUP_BADGE: Record<string, "buy" | "primary" | "warning" | "default"> = {
@@ -139,39 +141,94 @@ function StopCell({ item }: { item: SwingCandidate }) {
   );
 }
 
-function CandidateRow({ item, i1 }: { item: SwingCandidate; i1?: string }) {
+const COLUMNS = 9;
+
+function ChartRow({ item, bars }: { item: SwingCandidate; bars: CandleBar[] | undefined }) {
+  return (
+    <Tr>
+      <Td colSpan={COLUMNS} className="whitespace-normal bg-muted/30">
+        {bars?.length
+          ? <CandleChart ticker={item.ticker} bars={bars} stop={item.plan?.stop ?? null} stopLabel={item.plan?.stopBasis ?? null} />
+          : <p className="m-0 text-sm text-muted-foreground">이 리포트에는 {item.ticker}의 캔들 자료가 없습니다.</p>}
+        <Link href={`/stocks/${encodeURIComponent(item.ticker)}`} className="mt-1 inline-block text-xs">{item.ticker} 종목 화면으로 이동</Link>
+      </Td>
+    </Tr>
+  );
+}
+
+function CandidateRow({ item, i1, open, onToggle }: { item: SwingCandidate; i1?: string; open: boolean; onToggle: () => void }) {
   return (
     <Tr>
       <Td>{item.kind}</Td>
-      <Td><Link href={`/stocks/${encodeURIComponent(item.ticker)}`}><strong>{item.ticker}</strong></Link><small className="block text-xs text-muted-foreground">{item.name}</small></Td>
+      <Td className="whitespace-normal">
+        <button type="button" id={`candidate-${item.key}`} onClick={onToggle} aria-expanded={open}
+          className="cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-primary underline-offset-2 hover:underline">
+          {item.ticker} <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+        </button>
+        <small className="block text-xs text-muted-foreground">{item.name}</small>
+        {i1 && <Badge variant="primary" className="mr-1 mt-1">{i1}</Badge>}
+        {item.warnings.map((warning) => <Badge key={warning} variant="warning" className="mr-1 mt-1">{warning}</Badge>)}
+      </Td>
       <Td className="whitespace-normal">{item.group} <small className="text-muted-foreground">({item.groupRank}위)</small></Td>
       <Td>{item.phase || "—"}</Td>
       <Td><Badge variant={SETUP_BADGE[item.setup]}>{item.setup}</Badge></Td>
       <EntryCell item={item} />
       <StopCell item={item} />
       <Td className="tabular-nums">{pct(item.return20d)}</Td>
-      <Td className="whitespace-normal">
-        {i1 && <Badge variant="primary" className="mr-1">{i1}</Badge>}
-        {item.warnings.map((warning) => <Badge key={warning} variant="warning" className="mr-1">{warning}</Badge>)}
-        {!i1 && !item.warnings.length && "—"}
-      </Td>
+      <Td className="tabular-nums">{item.close === null ? "—" : price(item.close)}</Td>
     </Tr>
   );
 }
 
+function Priority({ rows, onOpen }: { rows: SwingCandidate[]; onOpen: (key: string) => void }) {
+  return (
+    <section aria-label="먼저 볼 후보" className="mb-3 rounded-md border border-primary/20 bg-primary-soft/40 p-3">
+      <p className="m-0 text-sm font-semibold">먼저 볼 후보</p>
+      <p className="m-0 mb-2 text-xs text-muted-foreground">돌파·눌림 매수·추세 추종 셋업 중 손절 기준이 가깝고 매매일 실적 발표가 없는 종목입니다. 셋업, 그룹 순위, 손절폭 순서입니다.</p>
+      {rows.length === 0
+        ? <p className="m-0 text-sm text-muted-foreground">오늘은 조건을 충족한 후보가 없습니다. 아래 표의 관찰 후보만 확인합니다.</p>
+        : (
+          <ol className="m-0 grid list-none gap-1.5 p-0 sm:grid-cols-2 lg:grid-cols-3">
+            {rows.map((item) => (
+              <li key={item.key}>
+                <button type="button" onClick={() => onOpen(item.key)}
+                  className="grid w-full cursor-pointer gap-0.5 rounded-md border border-border bg-card px-3 py-2 text-left hover:border-primary">
+                  <span className="text-sm"><strong>{item.ticker}</strong> <small className="text-muted-foreground">{item.group} {item.groupRank}위 · {item.setup}</small></span>
+                  <span className="text-xs tabular-nums">현재가 {item.close === null ? "—" : price(item.close)} · 손절 {price(item.plan!.stop!)} ({pct(item.plan!.stopPct)})</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+    </section>
+  );
+}
+
 function Candidates({ report, i1 }: { report: MarketReportBundle; i1: Map<string, string> }) {
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const rows = swingCandidates(report);
+  const toggle = (key: string) => setOpenKey((current) => (current === key ? null : key));
+  const reveal = (key: string) => {
+    setOpenKey(key);
+    document.getElementById(`candidate-${key}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  };
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><Crosshair className="size-4 text-primary" />스윙 후보 (종목 · ETF)</CardTitle>
-        <CardDescription>상위 3개 섹터·테마의 대장주와 섹터·테마 대표 ETF를 차트 단계에 따라 셋업으로 분류했습니다. 가격은 미국장 종가 기준 참고값이며, 손절은 차트 기준(돌파 전 고점·50일선·20일 저점)을 먼저 보고 ATR 2배 손절을 함께 봅니다. 규모는 위의 신규 진입 규모를 따릅니다.</CardDescription>
+        <CardDescription>상위 3개 섹터·테마의 대장주와 섹터·테마 대표 ETF를 차트 단계에 따라 셋업으로 분류했습니다. 현재가는 미국장 {koreanDate(report.marketDate)} 종가이며, 손절은 차트 기준(돌파 전 고점·50일선·20일 저점)을 먼저 보고 ATR 2배 손절을 함께 봅니다. 티커를 누르면 캔들 차트가 열립니다. 규모는 위의 신규 진입 규모를 따릅니다.</CardDescription>
       </CardHeader>
+      <Priority rows={priorityCandidates(rows)} onOpen={reveal} />
       <Table minWidth={980}>
-        <THead><Tr><Th>구분</Th><Th>티커</Th><Th>그룹</Th><Th>차트 단계</Th><Th>셋업</Th><Th>진입 조건</Th><Th>손절 기준</Th><Th>20일</Th><Th>확인</Th></Tr></THead>
+        <THead><Tr><Th>구분</Th><Th>티커</Th><Th>그룹</Th><Th>차트 단계</Th><Th>셋업</Th><Th>진입 조건</Th><Th>손절 기준</Th><Th>20일</Th><Th>현재가</Th></Tr></THead>
         <TBody>
-          {rows.map((item) => <CandidateRow key={item.key} item={item} i1={i1.get(item.ticker)} />)}
-          {rows.length === 0 && <Tr><Td colSpan={9} className="text-muted-foreground">조건을 충족한 후보가 없습니다.</Td></Tr>}
+          {rows.map((item) => (
+            <Fragment key={item.key}>
+              <CandidateRow item={item} i1={i1.get(item.ticker)} open={openKey === item.key} onToggle={() => toggle(item.key)} />
+              {openKey === item.key && <ChartRow item={item} bars={report.tradeCandles?.[item.ticker]} />}
+            </Fragment>
+          ))}
+          {rows.length === 0 && <Tr><Td colSpan={COLUMNS} className="text-muted-foreground">조건을 충족한 후보가 없습니다.</Td></Tr>}
         </TBody>
       </Table>
     </Card>

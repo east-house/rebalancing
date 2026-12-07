@@ -89,3 +89,32 @@ def build_trade_levels(
         rows.append({"ticker": ticker, "role": role, "group": group_name, **price_levels(ordered),
                      "chart_phase": chart_phase(ordered)})
     return pd.DataFrame(rows, columns=LEVEL_COLUMNS)
+
+
+# Daily bars the trading report draws as a candle chart beside each candidate's stop.
+CANDLE_SESSIONS = 60
+CANDLE_COLUMNS = ["ticker", "date", "open", "high", "low", "close"]
+
+
+def build_trade_candles(prices: pd.DataFrame, tickers: list[str], sessions: int = CANDLE_SESSIONS) -> pd.DataFrame:
+    """The last ``sessions`` complete daily bars of each ticker in ``prices`` (already cut at the market date).
+
+    A bar missing its open, high or low is skipped rather than drawn from the close.
+    """
+
+    wanted = set(tickers)
+    frame = prices.loc[prices["ticker"].astype(str).isin(wanted), CANDLE_COLUMNS]
+    frame = frame.dropna(subset=["open", "high", "low", "close"]).sort_values(["ticker", "date"])
+    return frame.groupby("ticker", sort=False).tail(sessions).reset_index(drop=True)
+
+
+def candles_by_ticker(rows: list[dict[str, Any]]) -> dict[str, list[list[Any]]]:
+    """``{ticker: [[date, open, high, low, close], ...]}`` with prices rounded to 4 decimals."""
+
+    result: dict[str, list[list[Any]]] = {}
+    for row in rows:
+        date = row["date"]
+        day = date.strftime("%Y-%m-%d") if hasattr(date, "strftime") else str(date)[:10]
+        result.setdefault(str(row["ticker"]), []).append(
+            [day, *(round(float(row[key]), 4) for key in ("open", "high", "low", "close"))])
+    return result

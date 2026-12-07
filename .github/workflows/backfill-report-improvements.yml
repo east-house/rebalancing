@@ -18,6 +18,10 @@ on:
         description: "Add tradeDate (the publisher's next_execution_date) to reports that predate it"
         default: false
         type: boolean
+      add_candles:
+        description: "Add 60 daily bars per trade-level ticker (from stored input prices) for the candle charts"
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -53,11 +57,13 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           KEEP_PUBLISHED_PHASES: ${{ inputs.keep_published_phases }}
           FILL_TRADE_DATES: ${{ inputs.fill_trade_dates }}
+          ADD_CANDLES: ${{ inputs.add_candles }}
         run: |
           args=()
           if [[ "${DRY_RUN}" == "true" ]]; then args+=(--dry-run); fi
           if [[ "${KEEP_PUBLISHED_PHASES}" == "true" ]]; then args+=(--keep-published-phases); fi
           if [[ "${FILL_TRADE_DATES}" == "true" ]]; then args+=(--fill-trade-dates); fi
+          if [[ "${ADD_CANDLES}" == "true" ]]; then args+=(--add-candles); fi
           python -m market_report_pipeline.backfill_report_improvements "${args[@]}"
       - uses: actions/upload-artifact@v6
         if: always()

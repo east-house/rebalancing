@@ -63,7 +63,11 @@ export interface MarketReportBundle {
   tradingContext?: TradingContext;
   /** Price levels per leader / theme ETF / sector ETF for entry and stop conditions (reports from 2026-12 on). */
   tradeLevels?: TradeLevel[];
+  /** Last 60 daily bars [date, open, high, low, close] of each trade-level ticker, up to the market date (reports from 2026-12 on). */
+  tradeCandles?: Record<string, CandleBar[]>;
 }
+
+export type CandleBar = [date: string, open: number, high: number, low: number, close: number];
 
 export interface TradeLevel {
   ticker: string;

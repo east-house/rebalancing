@@ -61,3 +61,22 @@ def test_targets_cover_leaders_and_etfs_once_each():
     ]  # XLE has no prices
     assert result["chart_phase"].eq("phase@60").all()
     assert list(result.columns) == levels.LEVEL_COLUMNS
+
+
+def test_candles_keep_the_last_complete_bars_per_ticker():
+    bars = pd.concat([frame(list(np.linspace(10, 20, 70)), "AAA"), frame([5.0, 6.0, 7.0], "BBB"), frame([1.0, 2.0], "ZZZ")])
+    bars["open"] = bars["close"] - 0.5
+
+    result = levels.build_trade_candles(bars, ["AAA", "BBB"], sessions=60)
+
+    assert list(result.columns) == levels.CANDLE_COLUMNS
+    assert set(result["ticker"]) == {"AAA", "BBB"}  # ZZZ was not asked for
+    assert len(result[result["ticker"].eq("AAA")]) == 60
+    assert result[result["ticker"].eq("AAA")]["date"].max() == bars[bars["ticker"].eq("AAA")]["date"].max()
+
+
+def test_candles_by_ticker_is_compact_and_dated():
+    rows = [{"ticker": "AAA", "date": pd.Timestamp("2026-12-04"), "open": 1.23456, "high": 2, "low": 1, "close": 1.5},
+            {"ticker": "AAA", "date": "2026-12-05", "open": 1.5, "high": 2, "low": 1, "close": 1.75}]
+
+    assert levels.candles_by_ticker(rows) == {"AAA": [["2026-12-04", 1.2346, 2.0, 1.0, 1.5], ["2026-12-05", 1.5, 2.0, 1.0, 1.75]]}

@@ -3,7 +3,7 @@ import copy
 import numpy as np
 import pandas as pd
 
-from market_report_pipeline.backfill_report_improvements import improve_bundle, label_rows, levels_with_published_phases, with_trade_date
+from market_report_pipeline.backfill_report_improvements import improve_bundle, label_rows, levels_with_published_phases, with_trade_candles, with_trade_date
 from market_report_pipeline.us_market_report import _chart_phase
 
 PROXIES = {"Information Technology": "XLK"}
@@ -95,3 +95,20 @@ def test_trade_date_comes_from_the_publishers_rule_only_when_missing():
     weekday = with_trade_date(bundle())
     assert weekday["tradeDate"] == "2026-12-04"
     assert with_trade_date(weekday) is weekday
+
+
+def test_candles_come_from_the_reports_own_prices_up_to_its_market_date():
+    levelled, _ = improve_bundle(bundle(), PRICES, PROXIES)
+    frozen = copy.deepcopy(levelled)
+
+    result, note = with_trade_candles(levelled, PRICES)
+
+    assert levelled == frozen
+    assert note == "3 tickers"
+    assert set(result["tradeCandles"]) == {"AAA", "THM", "XLK"}
+    assert len(result["tradeCandles"]["AAA"]) == 60
+    assert result["tradeCandles"]["AAA"][-1][0] == "2026-12-03"  # the 12-04 bar is after the market date
+    assert "tradeCandles" in result["improvementRevision"]["added"]
+    assert with_trade_candles(result, PRICES) == (result, "already present")
+    assert with_trade_candles(levelled, None) == (levelled, "no stored input prices")
+    assert with_trade_candles(bundle(), PRICES) == (bundle(), "no trade levels")

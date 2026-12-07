@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { TradeLevel } from "../../api/marketReports";
 import { context, tradingReport } from "./tradingFixture";
 import {
-  eventGate, eventRisks, overextended, posture, pricePlan, principles, qualityText, setupOf, sizeGuide, stateChange, swingCandidates,
+  eventGate, eventRisks, overextended, posture, pricePlan, principles, priorityCandidates, qualityText, setupOf, sizeGuide, stateChange,
+  swingCandidates, type SwingCandidate,
 } from "./tradingRules";
 
 const report = tradingReport;
@@ -169,5 +170,41 @@ describe("과열·넓은 손절", () => {
     expect(pricePlan("전환 관찰", { ...near, atr14: 30 })!.wide).toBe(false); // 2.6 ATRs
     const rows = swingCandidates(tradingReport({ leaders: [{ scope: "sector", group: "Utilities", group_display: "유틸리티", name: "PANW", ticker: "PANW", chart_phase: "추세 전환" }], tradeLevels: [near] }));
     expect(rows.find((row) => row.ticker === "PANW")!.warnings).toEqual(["손절폭 큼(−20.7%) · 규모 축소"]);
+  });
+});
+
+describe("먼저 볼 후보", () => {
+  const candidate = (ticker: string, setup: SwingCandidate["setup"], groupRank: number, stopPct: number | null, extra: Partial<SwingCandidate> = {}): SwingCandidate => ({
+    key: ticker, kind: "종목", ticker, name: ticker, group: "G", groupRank, phase: "", setup, entry: "", stop: "", return20d: null, volumeRatio: null,
+    warnings: [], close: 100,
+    plan: { close: 100, entry: 100, entryBasis: "종가", stop: stopPct === null ? null : 100 * (1 + stopPct), stopBasis: stopPct === null ? null : "50일선",
+      stopPct, atrStop: null, atrStopPct: null, wide: false },
+    ...extra,
+  });
+
+  it("keeps actionable setups with a near chart stop, best setup and group first, then the shortest stop", () => {
+    const rows = [
+      candidate("PULL", "눌림 매수", 1, -0.03),
+      candidate("FAR", "돌파", 2, -0.022),
+      candidate("NEAR", "돌파", 2, -0.019),
+      candidate("TOP", "돌파", 1, -0.016),
+      candidate("WATCH", "전환 관찰", 1, -0.05),
+      candidate("CHASE", "추격 금지", 1, null),
+      candidate("NOSTOP", "돌파", 1, null),
+      candidate("WIDE", "돌파", 1, -0.2, { plan: { ...candidate("x", "돌파", 1, -0.2).plan!, wide: true } }),
+      candidate("EARN", "돌파", 1, -0.01, { warnings: ["매매일 실적 발표(장 마감 후)"] }),
+    ];
+
+    expect(priorityCandidates(rows).map((row) => row.ticker)).toEqual(["TOP", "NEAR", "FAR", "PULL"]);
+    expect(priorityCandidates(rows, 2).map((row) => row.ticker)).toEqual(["TOP", "NEAR"]);
+  });
+
+  it("carries the market date's close as the current price", () => {
+    const rows = swingCandidates(tradingReport({ tradeLevels: [{
+      ticker: "CRWD", role: "theme_leader", group: "사이버보안", date: "2026-12-03", close: 400, ma20: 390, ma50: 380,
+      prior_high_55: 410, swing_low_20: 370, atr14: 10, atr_stop: 380, chart_phase: "눌림목",
+    }] }));
+    expect(rows.find((row) => row.ticker === "CRWD")!.close).toBe(400);
+    expect(rows.find((row) => row.ticker === "AVGO")!.close).toBeNull(); // no level in the report
   });
 });

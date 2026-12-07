@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from .report_time import next_execution_date
+from .trade_levels import candles_by_ticker
 from .trading_context import build_trading_context
 
 
@@ -120,6 +121,9 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
     # Trading levels (added 2026-12): optional so earlier reports still publish.
     levels_path = source / "trade_levels.csv"
     trade_levels = _records(levels_path) if levels_path.exists() else []
+    # Daily bars for the trading report's candle charts (added 2026-12): optional as well.
+    candles_path = source / "trade_candles.csv"
+    trade_candles = candles_by_ticker(_records(candles_path)) if candles_path.exists() else {}
 
     market_date = pd.Timestamp(state["market_date"]).normalize()
     display_date = report_display_date(manifest)
@@ -161,6 +165,7 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
             "transmissions": transmissions,
             "earnings": earnings,
             "tradeLevels": trade_levels,
+            "tradeCandles": trade_candles,
             "quality": quality,
             # Input for the trading report; the market report itself stays descriptive.
             "tradingContext": build_trading_context(

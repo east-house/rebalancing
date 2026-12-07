@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { tradingReport } from "./tradingFixture";
@@ -12,6 +12,9 @@ vi.mock("../../api/marketReports", async (original) => ({
   loadMarketReport: vi.fn(async () => ({
     ...tradingReport(),
     indices: [], risks: [], macro: [], todayEvents: [], news: [], quality: {},
+    tradeLevels: [{ ticker: "CRWD", role: "theme_leader", group: "사이버보안", date: "2026-12-03", close: 400, ma20: 390, ma50: 380,
+      prior_high_55: 410, swing_low_20: 370, atr14: 10, atr_stop: 380, chart_phase: "눌림목" }],
+    tradeCandles: { CRWD: [["2026-12-02", 395, 402, 390, 398], ["2026-12-03", 398, 405, 396, 400]] },
     tradingContext: {
       ...tradingReport().tradingContext!,
       sectorShifts: [{ name: "정보기술 (Information Technology)", rank: 2, change1d: 6, change5d: 6 }],
@@ -45,7 +48,8 @@ describe("매매 리포트 화면", () => {
     expect(screen.getByText(/정보기술 \(Information Technology\)/, { selector: "strong" })).toBeTruthy();
     expect(screen.getByText("원인 미확인")).toBeTruthy();
     const table = screen.getByRole("heading", { name: "스윙 후보 (종목 · ETF)" }).closest("section, article, div")!.parentElement!;
-    expect(within(table).getByRole("link", { name: "AVGO" }).getAttribute("href")).toBe("/stocks/AVGO");
+    expect(within(table).getByRole("columnheader", { name: "현재가" })).toBeTruthy();
+    expect(within(table).queryByRole("columnheader", { name: "확인" })).toBeNull();
     expect(screen.getByText("매매일 실적 발표(장 마감 후)")).toBeTruthy();
     expect(screen.getByText("거래가 끝난 종목 제외: AES, TECH")).toBeTruthy();
     // I1: the card and the mark on a swing candidate that I1 also holds.
@@ -54,7 +58,29 @@ describe("매매 리포트 화면", () => {
     // The strategy's internal "Unknown::AVGO" code reads as unclassified, with the reason.
     expect(screen.getByText("섹터 미분류")).toBeTruthy();
     expect(screen.queryByText(/Unknown::/)).toBeNull();
-    const avgoRow = within(table).getByRole("link", { name: "AVGO" }).closest("tr")!;
+    const avgoRow = within(table).getByRole("button", { name: /^AVGO/ }).closest("tr")!;
     expect(within(avgoRow).getByText("I1 보유")).toBeTruthy();
+  });
+
+  it("lists the first candidates and opens a candle chart with the stop when a ticker is pressed", async () => {
+    render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
+    const priority = await screen.findByRole("region", { name: "먼저 볼 후보" });
+
+    // CRWD: a pullback with its 50-day stop; AVGO is left out for its trade-date earnings.
+    expect(within(priority).getByText("CRWD")).toBeTruthy();
+    expect(within(priority).getByText(/현재가 400\.00 · 손절 380\.00 \(−5\.0%\)/)).toBeTruthy();
+    expect(within(priority).queryByText("AVGO")).toBeNull();
+    const table = screen.getByRole("columnheader", { name: "현재가" }).closest("table")!;
+    const crwd = within(table).getByRole("button", { name: /^CRWD/ });
+    expect(within(crwd.closest("tr")!).getByText("400.00")).toBeTruthy();
+
+    fireEvent.click(crwd);
+    expect(crwd.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("img", { name: /CRWD 일봉 2개.*손절 380\.00/ })).toBeTruthy();
+    expect(screen.getByText(/빨간 점선: 손절 기준 380\.00 \(50일선\)/)).toBeTruthy();
+
+    fireEvent.click(within(table).getByRole("button", { name: /^AVGO/ }));
+    expect(screen.queryByRole("img", { name: /CRWD 일봉/ })).toBeNull();
+    expect(screen.getByText("이 리포트에는 AVGO의 캔들 자료가 없습니다.")).toBeTruthy();
   });
 });

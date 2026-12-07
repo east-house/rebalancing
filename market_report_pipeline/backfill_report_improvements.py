@@ -19,6 +19,9 @@ With --fill-trade-dates, reports published before ``tradeDate`` existed get it f
 rule the publisher uses (report_time.next_execution_date of the Korean report date); no other
 date is computed or changed.
 
+With --add-candles, reports with trade levels but no ``tradeCandles`` get the last 60 daily bars of
+those tickers from the same stored prices, cut at the report's market date.
+
 Nothing else changes: dates, keys, prices, ranks, news and the index stay as published. What was
 replaced is kept in ``improvementRevision``. Run with --dry-run first; it writes a comparison.
 """
@@ -38,7 +41,7 @@ from .io_utils import write_json
 from .market_state import NO_LEADER, cross_asset_trend, leader_strength, theme_basket_reliability
 from .report_store import ReportStore
 from .report_time import next_execution_date
-from .trade_levels import build_trade_levels
+from .trade_levels import build_trade_candles, build_trade_levels, candles_by_ticker
 from .us_market_report import _chart_phase
 
 CONFIG = Path(__file__).resolve().parents[1] / "config/market-report.yaml"
@@ -146,7 +149,30 @@ def with_trade_date(bundle: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def run(store: Any, output: Path, *, dry_run: bool, keep_published_phases: bool = False, fill_trade_dates: bool = False) -> dict[str, Any]:
+def with_trade_candles(bundle: dict[str, Any], prices: pd.DataFrame | None) -> tuple[dict[str, Any], str]:
+    """Daily bars of the report's trade-level tickers from its own prices up to its market date."""
+    if bundle.get("tradeCandles"):
+        return bundle, "already present"
+    tickers = [str(row["ticker"]) for row in bundle.get("tradeLevels") or []]
+    if not tickers:
+        return bundle, "no trade levels"
+    if prices is None:
+        return bundle, "no stored input prices"
+    prices = prices.assign(date=pd.to_datetime(prices["date"]).dt.normalize())
+    prices = prices.loc[prices["date"].le(pd.Timestamp(bundle["marketDate"]))]
+    candles = candles_by_ticker(build_trade_candles(prices, tickers).to_dict("records"))
+    if not candles:
+        return bundle, "no bars"
+    revision = bundle.get("improvementRevision") or {"added": []}
+    return {
+        **bundle,
+        "tradeCandles": candles,
+        "improvementRevision": {**revision, "added": sorted({*revision.get("added", []), "tradeCandles"})},
+    }, f"{len(candles)} tickers"
+
+
+def run(store: Any, output: Path, *, dry_run: bool, keep_published_phases: bool = False, fill_trade_dates: bool = False,
+        add_candles: bool = False) -> dict[str, Any]:
     index = store.load("market-reports/index.json")
     if not index:
         raise RuntimeError("Market report index is missing")
@@ -158,7 +184,8 @@ def run(store: Any, output: Path, *, dry_run: bool, keep_published_phases: bool 
         if not bundle:
             raise RuntimeError(f"Indexed report is missing: {day}")
         wanted = not bundle.get("tradeLevels") and (keep_published_phases or "improvementRevision" not in bundle)
-        raw = store.read(f"report-inputs/morning/{day}/input_prices.parquet") if wanted else None
+        wants_candles = add_candles and not bundle.get("tradeCandles")
+        raw = store.read(f"report-inputs/morning/{day}/input_prices.parquet") if wanted or wants_candles else None
         prices = pd.read_parquet(io.BytesIO(raw)) if raw else None
         if keep_published_phases:
             result, notes = levels_with_published_phases(bundle, prices, sector_proxies) if prices is not None else (bundle, {"tradeLevels": "no stored input prices" if wanted else "already present"})
@@ -169,6 +196,9 @@ def run(store: Any, output: Path, *, dry_run: bool, keep_published_phases: bool 
             if dated is not result:
                 notes = {**notes, "tradeDate": dated["tradeDate"]}
             result = dated
+        if add_candles:
+            result, note = with_trade_candles(result, prices)
+            notes = {**notes, "tradeCandles": note}
         if result is not bundle:
             improved[day] = result
         changes.append({"displayDate": day, "changed": result is not bundle, **notes})
@@ -186,11 +216,12 @@ def main(argv: Iterable[str] | None = None) -> None:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--keep-published-phases", action="store_true")
     parser.add_argument("--fill-trade-dates", action="store_true")
+    parser.add_argument("--add-candles", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("action-output/improvements"))
     args = parser.parse_args(list(argv) if argv is not None else None)
     args.output.mkdir(parents=True, exist_ok=True)
     print(json.dumps(run(ReportStore.from_environment("morning"), args.output, dry_run=args.dry_run, keep_published_phases=args.keep_published_phases,
-                                fill_trade_dates=args.fill_trade_dates), ensure_ascii=False))
+                                fill_trade_dates=args.fill_trade_dates, add_candles=args.add_candles), ensure_ascii=False))
 
 
 if __name__ == "__main__":

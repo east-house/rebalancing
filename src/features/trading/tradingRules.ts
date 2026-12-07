@@ -134,6 +134,8 @@ export interface SwingCandidate {
   volumeRatio: number | null;
   warnings: string[];
   plan: PricePlan | null;
+  /** The market date's close (the last price the report knew). */
+  close: number | null;
 }
 
 /** Stop below the entry by two 14-session ATRs: the reference stop shown beside the chart stop. */
@@ -232,6 +234,8 @@ function warningsFor(report: MarketReportBundle, ticker: string, theme: string |
   return warnings;
 }
 
+const closeOf = (level: TradeLevel | undefined): number | null => (level && finite(level.close) ? level.close : null);
+
 const SETUP_ORDER: Setup[] = ["돌파", "눌림 매수", "추세 추종", "전환 관찰", "추격 금지", "제외"];
 
 /** Leaders of the top sectors and themes plus the top themes' proxy ETFs, best setups first. */
@@ -255,7 +259,7 @@ export function swingCandidates(report: MarketReportBundle, topRanks = CANDIDATE
       group: str(row, "group_display") || group, groupRank: rank, phase, ...setup,
       return20d: num(row, "return_20d"), volumeRatio: num(row, "volume_ratio_20"),
       warnings: [...warningsFor(report, ticker, scope === "theme" ? group : null), ...planWarnings(plan)],
-      plan,
+      plan, close: closeOf(levels.get(ticker)),
     });
   }
   const etfs: SwingCandidate[] = report.themes
@@ -269,7 +273,7 @@ export function swingCandidates(report: MarketReportBundle, topRanks = CANDIDATE
         group: str(row, "theme"), groupRank: num(row, "rank") ?? Infinity, phase, ...setup,
         return20d: num(row, "return_20d"), volumeRatio: null,
         warnings: [...warningsFor(report, str(row, "proxy"), str(row, "theme")), ...planWarnings(plan)],
-        plan,
+        plan, close: closeOf(levels.get(str(row, "proxy"))),
       };
     });
   // Sector ETFs of the top sectors; only reports with trade levels know their ETF and phase.
@@ -285,10 +289,29 @@ export function swingCandidates(report: MarketReportBundle, topRanks = CANDIDATE
         key: `etf-${level.ticker}`, kind: "ETF" as const, ticker: level.ticker, name: `${display.split(" (")[0]} 섹터 ETF`,
         group: display, groupRank: rankOf("sector", level.group), phase, ...setup,
         return20d: null, volumeRatio: null, warnings: [...warningsFor(report, level.ticker, null), ...planWarnings(plan)],
-        plan,
+        plan, close: closeOf(level),
       };
     });
   return [...stocks, ...etfs, ...sectorEtfs].sort((a, b) => SETUP_ORDER.indexOf(a.setup) - SETUP_ORDER.indexOf(b.setup) || a.groupRank - b.groupRank);
+}
+
+/** Setups that can be acted on at the reference price with a chart stop under it. */
+const ACTIONABLE: Setup[] = ["돌파", "눌림 매수", "추세 추종"];
+export const PRIORITY_LIMIT = 5;
+
+/**
+ * Candidates to look at first: an actionable setup with a chart stop that is not too far (a wide
+ * stop is flagged instead) and no earnings on the trade date; best setup, strongest group, then
+ * the shortest stop first.
+ */
+export function priorityCandidates(rows: SwingCandidate[], limit = PRIORITY_LIMIT): SwingCandidate[] {
+  const stopDistance = (row: SwingCandidate) => Math.abs(row.plan?.stopPct ?? Infinity);
+  return rows
+    .filter((row) => ACTIONABLE.includes(row.setup) && row.plan?.stop != null && !row.plan.wide
+      && !row.warnings.some((warning) => warning.startsWith("매매일 실적")))
+    .sort((a, b) => SETUP_ORDER.indexOf(a.setup) - SETUP_ORDER.indexOf(b.setup) || a.groupRank - b.groupRank
+      || stopDistance(a) - stopDistance(b))
+    .slice(0, limit);
 }
 
 const QUALITY_TEXT: Record<string, string> = {
