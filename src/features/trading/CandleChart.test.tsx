@@ -16,14 +16,15 @@ describe("캔들 차트", () => {
     expect(candles[0].getAttribute("stroke")).toBe("var(--color-up)");
     expect(candles[1].getAttribute("stroke")).toBe("var(--color-down)");
     expect(screen.getByTestId("stop-line")).toBeTruthy();
-    expect(screen.getByText(/빨간 점선: 손절 기준 95\.00 \(50일선\)/)).toBeTruthy();
+    expect(screen.getByTestId("stop-line").querySelector("title")?.textContent).toBe("손절 기준 95.00 (50일선)");
+    expect(screen.queryByText(/빨간 점선|빨강 상승/)).toBeNull();
   });
 
   it("draws the take-profit points and states the period's maximum drawdown", () => {
     render(<CandleChart ticker="AAA" bars={bars} stop={95} targets={[{ price: 110, label: "1차 익절" }, { price: 120, label: "2차 익절" }]} />);
 
     expect(screen.getAllByTestId("target-line")).toHaveLength(2);
-    expect(screen.getByText(/초록 점선: 익절 예상 1차 익절 110\.00, 2차 익절 120\.00/)).toBeTruthy();
+    expect(screen.getByRole("img", { name: /1차 익절 110\.00, 2차 익절 120\.00/ })).toBeTruthy();
     // Closes 103 → 98: −4.9% from the peak.
     expect(screen.getByText(/최대 낙폭\(MDD\) −4\.9%/)).toBeTruthy();
     expect(maxDrawdown(bars)).toBeCloseTo(98 / 103 - 1);
@@ -33,6 +34,6 @@ describe("캔들 차트", () => {
     render(<CandleChart ticker="AAA" bars={bars} stop={null} />);
 
     expect(screen.queryByTestId("stop-line")).toBeNull();
-    expect(screen.getByText(/손절 기준이 없어 캔들만 표시합니다/)).toBeTruthy();
+    expect(screen.getByText(/손절 기준 없음/)).toBeTruthy();
   });
 });

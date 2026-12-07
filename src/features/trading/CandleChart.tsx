@@ -66,18 +66,15 @@ export default function CandleChart({ ticker, bars, stop = null, stopLabel = nul
         ))}
         {stopPrice !== null && (
           <g data-testid="stop-line">
+            <title>손절 기준 {price(stopPrice)}{stopLabel ? ` (${stopLabel})` : ""}</title>
             <line x1={PAD.left} x2={WIDTH - PAD.right} y1={y(stopPrice)} y2={y(stopPrice)} stroke="var(--color-destructive)" strokeDasharray="5 4" strokeWidth="1.5" />
             <text x={WIDTH - PAD.right + 4} y={y(stopPrice) + 4} fontSize="11" fontWeight="600" fill="var(--color-destructive)">손절</text>
           </g>
         )}
       </svg>
       <figcaption className="text-xs text-muted-foreground">
-        미국장 일봉 {bars.length}개 ({shortDate(bars[0][0])}~{shortDate(last[0])}) · 빨강 상승, 파랑 하락
-        {stopPrice === null
-          ? " · 이 셋업은 손절 기준이 없어 캔들만 표시합니다"
-          : ` · 빨간 점선: 손절 기준 ${price(stopPrice)}${stopLabel ? ` (${stopLabel})` : ""}`}
-        {goals.length > 0 && ` · 초록 점선: 익절 예상 ${goals.map((target) => `${target.label} ${price(target.price)}`).join(", ")}`}
-        {` · 이 기간 최대 낙폭(MDD) ${(drawdown * 100).toFixed(1).replace("-", "−")}%`}
+        최대 낙폭(MDD) {(drawdown * 100).toFixed(1).replace("-", "−")}%
+        {stopPrice === null && " · 손절 기준 없음"}
       </figcaption>
     </figure>
   );

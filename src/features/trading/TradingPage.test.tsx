@@ -84,8 +84,7 @@ describe("매매 리포트 화면", () => {
     fireEvent.click(crwd);
     expect(crwd.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("img", { name: /CRWD 일봉 2개.*손절 380\.00, 1차 익절 420\.00, 2차 익절 440\.00/ })).toBeTruthy();
-    expect(screen.getByText(/빨간 점선: 손절 기준 380\.00 \(50일선\)/)).toBeTruthy();
-    expect(screen.getByText(/초록 점선: 익절 예상 1차 익절 420\.00, 2차 익절 440\.00/)).toBeTruthy();
+    expect(screen.getByTestId("stop-line").querySelector("title")?.textContent).toBe("손절 기준 380.00 (50일선)");
 
     fireEvent.click(within(table).getByRole("button", { name: /^AVGO/ }));
     expect(screen.queryByRole("img", { name: /CRWD 일봉/ })).toBeNull();
