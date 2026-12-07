@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
-from market_report_pipeline import swing_account as swing
+import pytest
+
+from market_report_pipeline import meritz_quotes, swing_account as swing
 
 DAY = "2026-12-07"  # a Monday XNYS session; the open is 14:30 UTC (EST)
 OPEN = datetime(2026, 12, 7, 14, 30, tzinfo=timezone.utc)
@@ -16,7 +18,7 @@ def at(minutes: float) -> datetime:
 def bars_from(rows):
     """rows: (minutes after open, open, high, low, close) for AAA."""
     series = [[int(at(m).timestamp()), o, h, l, c] for m, o, h, l, c in rows]
-    return lambda ticker, start, end: [bar for bar in series if start.timestamp() <= bar[0] <= end.timestamp()]
+    return lambda ticker, start, end, need=None: [bar for bar in series if start.timestamp() <= bar[0] <= end.timestamp()]
 
 
 def step(account, records, now, bars, plan=PLAN):
@@ -100,3 +102,60 @@ def test_a_missed_close_is_settled_by_the_next_run():
 def test_weekends_do_nothing():
     saturday = datetime(2026, 12, 5, 15, 0, tzinfo=timezone.utc)
     assert swing.run(None, {}, saturday, lambda day: PLAN, bars_from([])) == (None, {})
+
+
+def test_premarket_bars_are_charted_but_never_traded():
+    # A pre-market dip under the stop (08:00) must not sell; the chart still keeps that bar.
+    bars = bars_from([(-90, 96, 96, 90, 91), (0, 100, 101, 99, 100), (385, 101, 102, 100.5, 101.5)])
+    account, records = step(None, {}, at(1), bars)
+    account, records = step(account, records, at(400), bars)
+    assert [t["side"] for t in account["trades"]] == ["BUY"]
+    assert records[DAY]["bars"]["AAA"][0][0] == int(at(-90).timestamp())
+
+
+def test_bar_source_uses_meritz_and_falls_back_to_yahoo():
+    meritz_bars = [[int(at(0).timestamp()), 1, 2, 0.5, 1.5]]
+    source = swing.BarSource(meritz=lambda t, s, e: (meritz_bars, True), yahoo=lambda t, s, e: [["yahoo"]])
+    assert source("AAA", at(0), at(60), at(0)) == meritz_bars and source.used == {"AAA": "메리츠"}
+
+    short = swing.BarSource(meritz=lambda t, s, e: ([[int(at(300).timestamp()), 1, 1, 1, 1]], False), yahoo=lambda t, s, e: [["yahoo"]])
+    assert short("AAA", at(0), at(390), at(0)) == [["yahoo"]] and short.used == {"AAA": "Yahoo"}
+
+    def down(*args):
+        raise meritz_quotes.MeritzUnavailable("no credentials")
+    failing = swing.BarSource(meritz=down, yahoo=lambda t, s, e: [["yahoo"]])
+    assert failing("AAA", at(0), at(60), at(0)) == [["yahoo"]]
+
+
+def test_meritz_client_refuses_anything_but_quote_paths(monkeypatch):
+    calls = []
+    monkeypatch.setattr(meritz_quotes.requests, "get", lambda *a, **k: calls.append(a))
+    for path in ["/trading/v1/overseas/orders/buy", "/accounts/v1/me/holdings", "/market/../trading/v1/orders"]:
+        with pytest.raises(PermissionError):
+            meritz_quotes.market_get(path, {})
+    assert calls == []
+
+
+def test_meritz_rows_become_bars_keyed_by_their_start():
+    # 23:35 KST end = 09:35 New York (EST) end = the 09:30 bar.
+    row = {"korea_date": "20261207", "korea_hour": "233500", "oprc": "100.5", "hprc": "101", "lprc": "99.5", "prpr": "100.25"}
+    assert meritz_quotes._bar(row) == [int(OPEN.timestamp()), 100.5, 101.0, 99.5, 100.25]
+    assert meritz_quotes._bar({**row, "prpr": ""}) is None
+
+
+def test_meritz_pages_back_until_the_start(monkeypatch):
+    def page(start_minute):
+        rows = []
+        for m in range(start_minute + 35, start_minute - 5, -5):  # newest first, 8 bars
+            end = OPEN + timedelta(minutes=m + 5)
+            kst = end.astimezone(meritz_quotes.KST)
+            rows.append({"korea_date": kst.strftime("%Y%m%d"), "korea_hour": kst.strftime("%H%M%S"), "oprc": "1", "hprc": "1", "lprc": "1", "prpr": "1"})
+        return rows
+    answers = iter([{"rsp_cd": "0000", "data": page(40), "tr_cont": "1", "tr_cont_key": "k"},
+                    {"rsp_cd": "0000", "data": page(0), "tr_cont": "1", "tr_cont_key": "k2"}])
+    seen = []
+    monkeypatch.setattr(meritz_quotes, "market_get", lambda path, params: seen.append((path, params.get("tr_cont"))) or next(answers))
+    monkeypatch.setitem(meritz_quotes._exchange_of, "AAA", "NY")
+    bars, reached = meritz_quotes.fetch_minute_bars("AAA", OPEN, at(80))
+    assert reached and len(bars) == 16 and bars[0][0] == int(OPEN.timestamp())
+    assert [p for p, _ in seen] == [meritz_quotes.MINUTES_PATH] * 2 and seen[1][1] == "1"

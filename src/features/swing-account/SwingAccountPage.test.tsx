@@ -76,6 +76,18 @@ describe("스윙 계좌 매수 목록", () => {
 });
 
 describe("5분 봉 차트", () => {
+  it("dims extended-hours bars, shades the regular session and labels the hours", () => {
+    const bars = [bar(-90, 98), bar(-30, 99), bar(0, 100), bar(30, 101), bar(390, 100.5)];
+    render(<IntradayChart ticker="AAA" bars={bars} trades={[buy]} levels={[]} source="메리츠" />);
+    expect(screen.getAllByTestId("extended-bar")).toHaveLength(3);
+    expect(screen.getAllByTestId("regular-bar")).toHaveLength(2);
+    expect(screen.getByTestId("regular-session")).toBeTruthy();
+    expect(screen.getAllByTestId("hour-tick").map((tick) => tick.textContent)).toEqual(["08:00", "09:00", "10:00", "16:00"]);
+    expect(screen.getByRole("img", { name: /5분 봉 5개\(시간외 3개 포함\), 08:00~16:00/ })).toBeTruthy();
+    expect(screen.getByText(/흐린 봉은 시간외 거래/).textContent).toContain("시세 메리츠");
+  });
+
+
   it("says so when there are no bars", () => {
     render(<IntradayChart ticker="AAA" bars={[]} trades={[]} levels={[]} />);
     expect(screen.getByText("AAA의 5분 봉 자료가 없습니다.")).toBeTruthy();

@@ -10,7 +10,9 @@ Every run is the same command; what it does follows from the clock and the XNYS 
 * after the close: checks the remaining bars, applies the daily rules (trailing exit, holding
   limits) at the last bar's close and saves the session's 5-minute bars for the chart.
 
-A session left unsettled by a missed run is settled by the next run. Runs are idempotent, so a
+Bars come from Meritz real-time 5-minute candles (extended hours included, kept for the chart);
+Yahoo is used only when Meritz fails or cannot reach back far enough. The rules use regular-session
+bars only. A session left unsettled by a missed run is settled by the next run. Runs are idempotent, so a
 duplicate start (Worker cron and GitHub schedule) changes nothing. The candidates come from the
 market report whose ``tradeDate`` is the session (no date conversion here); the levels are the
 trading page's (scripts/swing/swingPlan.ts). The session date is the XNYS session of the run's
@@ -35,6 +37,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
+from .meritz_quotes import MeritzUnavailable, fetch_minute_bars
 from .report_store import ReportStore
 from .report_time import market_calendar, utc_now
 from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
@@ -62,7 +65,10 @@ def session_key(day: str) -> str:
 
 
 Bar = list  # [epoch seconds (bar start, UTC), open, high, low, close]
-BarLoader = Callable[[str, datetime, datetime], list[Bar]]
+#: (ticker, start, end, need): bars between start and end; the source must cover from `need`.
+BarLoader = Callable[[str, datetime, datetime, datetime], list[Bar]]
+#: The chart keeps the pre-market from 04:00 New York time (the open is 09:30).
+PREMARKET = timedelta(hours=5, minutes=30)
 PlanLoader = Callable[[str], dict | None]
 
 
@@ -94,6 +100,27 @@ def fetch_bars(symbol: str, start: datetime, end: datetime, *, retries: int = 4,
             if attempt < retries:
                 time.sleep(min(20, 2 ** attempt))
     raise RuntimeError(f"Yahoo 5m {symbol} 수집 실패: {last}") from last
+
+
+class BarSource:
+    """Meritz real-time 5-minute bars first (extended hours included); Yahoo regular-session bars when
+    Meritz fails or its pages (about a day) do not reach back to `need` (a missed day being settled)."""
+
+    def __init__(self, meritz: Callable = fetch_minute_bars, yahoo: Callable = fetch_bars):
+        self.meritz, self.yahoo = meritz, yahoo
+        self.used: dict[str, str] = {}
+
+    def __call__(self, ticker: str, start: datetime, end: datetime, need: datetime) -> list[Bar]:
+        try:
+            bars, reached = self.meritz(ticker, start, end)
+            if reached or (bars and bars[0][0] <= need.timestamp()):
+                self.used[ticker] = "메리츠"
+                return bars
+            LOGGER.warning("%s: Meritz bars do not reach back to %s; using Yahoo", ticker, need.isoformat())
+        except (MeritzUnavailable, requests.RequestException) as error:
+            LOGGER.warning("%s: Meritz unavailable (%s); using Yahoo", ticker, error)
+        self.used[ticker] = "Yahoo"
+        return self.yahoo(ticker, start, end)
 
 
 def load_plan(morning: ReportStore, day: str) -> dict | None:
@@ -264,12 +291,15 @@ def empty_record(day: str) -> dict:
             "stages": {"open": None, "checks": [], "close": None}, "bars": {}, "closed": False}
 
 
-def _bars_for(tickers: list[str], session: Session, now: datetime, bars: BarLoader) -> dict[str, list[Bar]]:
-    """Regular-session bars only: Yahoo sometimes adds a bar starting at the close itself."""
+def regular(series: list[Bar], session: Session) -> list[Bar]:
+    """Trading decisions use regular-session bars only (09:30–16:00 New York, early closes included)."""
 
+    return [bar for bar in series if session.open.timestamp() <= bar[0] < session.close.timestamp()]
+
+
+def _bars_for(tickers: list[str], session: Session, now: datetime, bars: BarLoader) -> dict[str, list[Bar]]:
     end = min(now, session.close + timedelta(minutes=5))
-    close = session.close.timestamp()
-    return {ticker: [bar for bar in bars(ticker, session.open, end) if bar[0] < close] for ticker in sorted(set(tickers))}
+    return {ticker: regular(bars(ticker, session.open, end, session.open), session) for ticker in sorted(set(tickers))}
 
 
 def open_session(account: dict, record: dict, session: Session, now: datetime, plan: dict | None,
@@ -303,7 +333,9 @@ def close_session(account: dict, record: dict, session: Session, now: datetime, 
     day = session.day
     traded = {item["ticker"] for item in account["trades"] if item["date"] == day}
     tickers = sorted(traded | {item["ticker"] for item in account["positions"]})
-    loaded = _bars_for(tickers, session, now, bars)
+    # The chart keeps the extended-hours bars; the rules see the regular session only.
+    chart = {ticker: bars(ticker, session.open - PREMARKET, min(now, session.close + timedelta(hours=4)), session.open) for ticker in tickers}
+    loaded = {ticker: regular(series, session) for ticker, series in chart.items()}
     account = check_bars(account, session, now, loaded)
     closes = {ticker: (series[-1][0] + BAR_SECONDS, series[-1][4]) for ticker, series in loaded.items() if series}
     account = settle(account, day, closes)
@@ -315,7 +347,7 @@ def close_session(account: dict, record: dict, session: Session, now: datetime, 
                "buys": sum(item["side"] == "BUY" for item in day_trades), "sells": sum(item["side"] == "SELL" for item in day_trades),
                "realizedPnl": round(sum(item["realizedPnl"] for item in day_trades if item["side"] == "SELL"), 2)}
     account = {**account, "days": [*[item for item in account["days"] if item["date"] != day], summary]}
-    record = {**record, "bars": loaded, "trades": day_trades, "summary": summary, "closed": True,
+    record = {**record, "bars": chart, "sources": dict(getattr(bars, "used", {})), "trades": day_trades, "summary": summary, "closed": True,
               "positions": [{**item, "lastPrice": prices.get(item["ticker"])} for item in account["positions"]],
               "stages": {**record["stages"], "close": iso(now.timestamp())}}
     return account, record
@@ -378,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
     morning = ReportStore.from_environment("morning")
     account = store.load(INDEX_KEY)
     records = {day: store.load(session_key(day)) or empty_record(day) for day in (account or {}).get("sessions", [])[-3:]}
-    account, changed = run(account, records, now, lambda day: load_plan(morning, day), fetch_bars, args.start)
+    account, changed = run(account, records, now, lambda day: load_plan(morning, day), BarSource(), args.start)
     if not changed:
         print(json.dumps({"status": "idle", "now": now.isoformat()}))
         return 0

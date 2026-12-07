@@ -118,7 +118,7 @@ function SessionView({ session, account }: { session: SwingSession; account: Swi
         ? tickers.map((ticker) => (
           <div key={ticker} className="grid gap-1">
             <h3 className="m-0 text-sm font-semibold">{ticker}</h3>
-            <IntradayChart ticker={ticker} bars={session.bars[ticker]} trades={session.trades.filter((trade) => trade.ticker === ticker)} levels={levelsFor(ticker, session, account)} />
+            <IntradayChart ticker={ticker} bars={session.bars[ticker]} trades={session.trades.filter((trade) => trade.ticker === ticker)} levels={levelsFor(ticker, session, account)} source={session.sources?.[ticker]} />
           </div>
         ))
         : <p className="m-0 text-sm text-muted-foreground">5분 봉 차트는 장 종료 후 갱신에서 저장됩니다.</p>}

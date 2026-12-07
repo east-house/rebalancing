@@ -35,6 +35,8 @@ export interface SwingSession {
   date: string; planDate: string | null; candidates: SwingCandidateNote[]; trades: SwingTrade[];
   stages: { open: string | null; checks: string[]; close: string | null };
   bars: Record<string, IntradayBar[]>; closed: boolean; note?: string;
+  /** Quote source per ticker for the saved bars ("메리츠" or "Yahoo"). */
+  sources?: Record<string, string>;
   positions?: SwingPosition[]; summary?: SwingDay;
 }
 
