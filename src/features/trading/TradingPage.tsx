@@ -116,44 +116,51 @@ function Changes({ report }: { report: MarketReportBundle }) {
   );
 }
 
+/** A price with its distance from the entry, kept on one line. */
+function Level({ label, value, change, muted = false }: { label?: string; value: number; change: number | null; muted?: boolean }) {
+  return (
+    <span className={`block whitespace-nowrap text-xs tabular-nums ${muted ? "text-muted-foreground" : ""}`}>
+      {label && <span className="mr-1 text-muted-foreground">{label}</span>}{price(value)} <span className="text-muted-foreground">{pct(change)}</span>
+    </span>
+  );
+}
+
 function EntryCell({ item }: { item: SwingCandidate }) {
   const plan = item.plan;
   return (
     <Td className="whitespace-normal">
-      {item.entry}
-      {plan && <small className="block text-xs text-muted-foreground tabular-nums">참고 {price(plan.entry)} ({plan.entryBasis}{plan.entryBasis === "20일선" ? ` · 종가 ${price(plan.close)}` : ""})</small>}
+      <span className="text-sm">{item.entry}</span>
+      {plan && <span className="block whitespace-nowrap text-xs text-muted-foreground tabular-nums">참고 {price(plan.entry)}{plan.entryBasis === "20일선" ? " (20일선)" : ""}</span>}
     </Td>
   );
 }
 
 function StopCell({ item }: { item: SwingCandidate }) {
   const plan = item.plan;
+  if (plan?.stop == null) return <Td className="whitespace-normal text-xs text-muted-foreground">{item.stop}</Td>;
   return (
-    <Td className="whitespace-normal">
-      {item.stop}
-      {plan?.stop != null && <small className="block text-xs tabular-nums">{price(plan.stop)} ({plan.stopBasis}, {pct(plan.stopPct)})</small>}
-      {plan?.atrStop != null && <small className="block text-xs text-muted-foreground tabular-nums">ATR 2배 {price(plan.atrStop)} ({pct(plan.atrStopPct)})</small>}
+    <Td title={item.stop}>
+      <span className="block whitespace-nowrap text-sm font-semibold tabular-nums text-destructive">{price(plan.stop)} <span className="text-xs font-normal">{pct(plan.stopPct)}</span></span>
+      <span className="block text-xs text-muted-foreground">{plan.stopBasis}</span>
+      {plan.atrStop != null && <Level label="ATR" value={plan.atrStop} change={plan.atrStopPct} muted />}
     </Td>
   );
 }
 
 function TargetCell({ item }: { item: SwingCandidate }) {
-  const targets = item.plan?.targets ?? [];
+  const [first, second] = item.plan?.targets ?? [];
   const mdd = item.mddTarget;
-  if (!targets.length && !mdd) return <Td>—</Td>;
+  if (!first && !mdd) return <Td>—</Td>;
   return (
-    <Td className="whitespace-normal tabular-nums">
-      {targets.map((target, index) => (
-        <small key={target.atr} className={`block text-xs ${index ? "text-muted-foreground" : ""}`}>
-          {index + 1}차 {price(target.price)} ({pct(target.pct)}, ATR {target.atr}배)
-        </small>
-      ))}
-      {mdd && <small className="block text-xs">MDD {price(mdd.price)} ({pct(mdd.pct)}, 60일 낙폭만큼)</small>}
+    <Td>
+      {first && <Level label="1차" value={first.price} change={first.pct} />}
+      {mdd && <Level label="MDD" value={mdd.price} change={mdd.pct} />}
+      {second && <Level label="2차" value={second.price} change={second.pct} />}
     </Td>
   );
 }
 
-const COLUMNS = 10;
+const COLUMNS = 8;
 
 function ChartRow({ item, bars }: { item: SwingCandidate; bars: CandleBar[] | undefined }) {
   return (
@@ -173,27 +180,26 @@ type RowProps = { item: SwingCandidate; i1?: string; isPriority: boolean; open: 
 function CandidateRow({ item, i1, isPriority, open, onToggle }: RowProps) {
   return (
     <Tr className={isPriority ? "bg-primary-soft/50" : undefined}>
-      <Td>
-        {item.kind}
-        {isPriority && <Badge variant="buy" className="mt-1 block w-fit">우선 후보</Badge>}
-      </Td>
       <Td className="whitespace-normal">
         <button type="button" id={`candidate-${item.key}`} onClick={onToggle} aria-expanded={open}
           className="cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-primary underline-offset-2 hover:underline">
           {item.ticker} <span aria-hidden="true">{open ? "▾" : "▸"}</span>
         </button>
-        <small className="block text-xs text-muted-foreground">{item.name}</small>
+        <small className="block text-xs text-muted-foreground">{item.kind} · {item.name}</small>
+        {isPriority && <Badge variant="buy" className="mr-1 mt-1">우선 후보</Badge>}
         {i1 && <Badge variant="primary" className="mr-1 mt-1">{i1}</Badge>}
         {item.warnings.map((warning) => <Badge key={warning} variant="warning" className="mr-1 mt-1">{warning}</Badge>)}
       </Td>
-      <Td className="whitespace-normal">{item.group} <small className="text-muted-foreground">({item.groupRank}위)</small></Td>
-      <Td>{item.phase || "—"}</Td>
-      <Td><Badge variant={SETUP_BADGE[item.setup]}>{item.setup}</Badge></Td>
+      <Td className="whitespace-normal" title={item.group}>{item.group.split(" (")[0]} <small className="text-muted-foreground">({item.groupRank}위)</small></Td>
+      <Td>
+        <Badge variant={SETUP_BADGE[item.setup]}>{item.setup}</Badge>
+        <small className="block text-xs text-muted-foreground">{item.phase || "—"}</small>
+      </Td>
       <EntryCell item={item} />
       <StopCell item={item} />
       <TargetCell item={item} />
       <Td className="tabular-nums">{pct(item.return20d)}</Td>
-      <Td className="tabular-nums">{item.close === null ? "—" : price(item.close)}</Td>
+      <Td className="tabular-nums font-semibold">{item.close === null ? "—" : price(item.close)}</Td>
     </Tr>
   );
 }
@@ -208,18 +214,18 @@ function Candidates({ report, i1 }: { report: MarketReportBundle; i1: Map<string
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><Crosshair className="size-4 text-primary" />스윙 후보 (종목 · ETF)</CardTitle>
-        <CardDescription>
-          상위 3개 섹터·테마의 대장주와 섹터·테마 대표 ETF를 차트 단계에 따라 셋업으로 분류했습니다. 현재가는 미국장 {koreanDate(report.marketDate)} 종가이며, 손절은 차트 기준(돌파 전 고점·50일선·20일 저점)을 먼저 보고 ATR 2배 손절을 함께 봅니다.
-          {" "}익절 예상은 진입 참고가에서 ATR 2배(1차, 손익비 1:1 · 일부 매도)와 4배(2차, 2:1)이며, MDD 익절은 최근 60거래일의 최대 낙폭만큼 오른 가격(그 종목의 평소 흔들림 크기)입니다. 1차 뒤 남은 물량은 최고 종가에서 ATR 3배 아래로 마감하면 정리합니다.
-          {" "}<strong>보유 기한</strong>: 진입 후 {FIRST_TARGET_SESSIONS}거래일 안에 1차 익절에 닿지 않으면 정리하고, 어떤 경우에도 {MAX_HOLD_SESSIONS}거래일을 넘겨 보유하지 않습니다.
-          {" "}<strong>우선 후보</strong>는 돌파·눌림 매수·추세 추종 중 손절이 가깝고 매매일 실적 발표가 없는 최대 5종목입니다. 티커를 누르면 캔들 차트가 열립니다. 규모는 위의 신규 진입 규모를 따릅니다.
-        </CardDescription>
+        <CardDescription>현재가는 미국장 {koreanDate(report.marketDate)} 종가입니다. 티커를 누르면 캔들 차트가 열립니다.</CardDescription>
       </CardHeader>
+      <ul className="m-0 mb-3 grid list-none gap-0.5 p-0 text-xs text-muted-foreground">
+        <li><strong className="text-foreground">익절</strong> 1차(ATR 2배)에서 일부 매도 → MDD(60일 최대 낙폭만큼)·2차(ATR 4배)에서 나머지 정리</li>
+        <li><strong className="text-foreground">보유</strong> {FIRST_TARGET_SESSIONS}거래일 안에 1차 미도달 시 정리, 최대 {MAX_HOLD_SESSIONS}거래일</li>
+        <li><strong className="text-foreground">우선 후보</strong> 손절이 가깝고 실적 발표가 없는 돌파·눌림·추세 종목</li>
+      </ul>
       {phone
         ? <SwingCards rows={rows} priority={priority} i1={i1} candles={report.tradeCandles} openKey={openKey} onToggle={toggle} />
         : (
-      <Table minWidth={1100}>
-        <THead><Tr><Th>구분</Th><Th>티커</Th><Th>그룹</Th><Th>차트 단계</Th><Th>셋업</Th><Th>진입 조건</Th><Th>손절 기준</Th><Th>익절 예상</Th><Th>20일</Th><Th>현재가</Th></Tr></THead>
+      <Table minWidth={900}>
+        <THead><Tr><Th>티커</Th><Th>그룹</Th><Th>셋업</Th><Th>진입 조건</Th><Th>손절</Th><Th>익절 예상</Th><Th>20일</Th><Th>현재가</Th></Tr></THead>
         <TBody>
           {rows.map((item) => (
             <Fragment key={item.key}>

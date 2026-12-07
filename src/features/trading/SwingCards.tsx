@@ -50,7 +50,7 @@ function SwingCard({ item, i1, isPriority, open, onToggle, bars }: CardProps) {
         </span>
       </div>
       <p className="m-0 text-xs text-muted-foreground">
-        {item.kind} · {item.group} {item.groupRank}위 · {item.phase || "—"} · 20일 {pct(item.return20d)}
+        {item.kind} · {item.group.split(" (")[0]} {item.groupRank}위 · {item.phase || "—"} · 20일 {pct(item.return20d)}
       </p>
       <Levels item={item} />
       <p className="m-0 text-xs">

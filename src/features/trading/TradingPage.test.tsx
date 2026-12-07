@@ -74,8 +74,10 @@ describe("매매 리포트 화면", () => {
     expect(within(crwdRow).getByText("우선 후보")).toBeTruthy();
     expect(within(crwdRow).getByText("400.00")).toBeTruthy();
     // ATR 10 above the 400 entry: 2× and 4×.
-    expect(within(crwdRow).getByText(/1차 420\.00 \(\+5\.0%, ATR 2배\)/)).toBeTruthy();
-    expect(within(crwdRow).getByText(/2차 440\.00 \(\+10\.0%, ATR 4배\)/)).toBeTruthy();
+    const line = (text: string) => (_: string, element: Element | null) => element?.tagName === "SPAN" && element.textContent === text;
+    expect(within(crwdRow).getByText(line("1차420.00 +5.0%"))).toBeTruthy();
+    expect(within(crwdRow).getByText(line("2차440.00 +10.0%"))).toBeTruthy();
+    expect(within(crwdRow).getByText(line("380.00 −5.0%"))).toBeTruthy();
     const avgoRow = within(table).getByRole("button", { name: /^AVGO/ }).closest("tr")!;
     expect(within(avgoRow).queryByText("우선 후보")).toBeNull();
 
