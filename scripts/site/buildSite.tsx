@@ -14,13 +14,15 @@ import path from "node:path";
 import { renderToString } from "react-dom/server";
 import type { ReactElement } from "react";
 
-import { reportsAvailableForKoreaDate, type MarketReportBundle, type MarketReportIndex, type MarketReportRow } from "../../src/api/marketReports";
+import { reportsAvailableForKoreaDate, type MarketReportBundle, type MarketReportIndex, type MarketReportIndexItem, type MarketReportRow } from "../../src/api/marketReports";
 import { canonicalUrl, pathOf, robotsContent, routeMeta, slugify, SITE_ORIGIN, type CalculatorKind, type Route } from "../../src/app/routes";
 import { setServerPath } from "../../src/app/navigation";
 import { GLOSSARY } from "../../src/content/glossary";
 import { GUIDES } from "../../src/content/guides";
 import { GlossaryPage, GuideIndexPage, GuidePage } from "../../src/features/guide/GuidePages";
+import { previousSessionReport, sessionChanges } from "../../src/features/market-report/sessionChanges";
 import { eventTimeText, rowNumber, rowText } from "../../src/features/market-report/rowValues";
+import { reportSummary } from "../../src/features/market-report/summaryRules";
 import { buildNewsDigest, primeNewsDigest, type NewsDigest } from "../../src/features/news/newsDigest";
 import SiteInfoPage from "../../src/features/site-info/SiteInfoPage";
 import GroupPage, { groupSummary } from "../../src/features/stocks/GroupPage";
@@ -87,7 +89,16 @@ const table = (head: string[], rows: string[][]) =>
 const link = (href: string, label: string) => `<a href="${esc(href)}">${esc(label)}</a>`;
 const shell = (body: string) => `<div class="mx-auto flex max-w-page flex-col gap-4 px-4 py-6 md:px-6">${body}</div>`;
 
-function reportHtml(report: MarketReportBundle): string {
+/** 핵심 요약 and 전일 대비 달라진 점: the same rule-written text the report page shows above its tables. */
+function commentaryHtml(report: MarketReportBundle, previous: MarketReportBundle | undefined, items: MarketReportIndexItem[]): string {
+  const summary = reportSummary(report);
+  const changes = sessionChanges(report, previous, items);
+  const summaryHtml = `<h2>핵심 요약</h2><p><strong>${esc(summary.headline)}</strong></p><ul>${summary.points.map((p) => `<li><b>${esc(p.label)}</b> ${esc(p.text)}</li>`).join("")}</ul>`;
+  const changesHtml = changes.length ? `<h2>전일 대비 변화</h2>${changes.map((c) => `<h3>${esc(c.title)}</h3><p>${esc(c.text)}</p>`).join("")}` : "";
+  return `${summaryHtml}${changesHtml}<p>규칙에 따라 리포트 수치로 자동 작성한 해설이며 매수·매도 추천이 아닙니다.</p>`;
+}
+
+function reportHtml(report: MarketReportBundle, previous: MarketReportBundle | undefined, items: MarketReportIndexItem[]): string {
   const state = report.summary.state;
   const groupRows = (rows: MarketReportRow[], kind: "sector" | "theme") => rows.slice(0, 11).map((row) => {
     const name = rowText(row, kind === "sector" ? "sector_display" : "theme");
@@ -97,6 +108,7 @@ function reportHtml(report: MarketReportBundle): string {
     <p>${esc(report.displayDate)} 한국 보고일 · 미국장 ${esc(report.marketDate)} 종가 기준</p>
     <h1>${esc(report.displayDate)} 미국 시장 리포트: ${esc(rowText(state, "state"))}</h1>
     <p>시장 상태 ${esc(rowText(state, "state"))}, 위험 수준 ${esc(rowText(state, "risk_level"))}, VIX ${esc(fixed(rowNumber(state, "vix"), 1))}. ${esc(rowText(state, "interpretation", ""))}</p>
+    ${commentaryHtml(report, previous, items)}
     <h2>주요 지수</h2>${table(["지수", "종가", "1일", "20일", "차트 단계"], [...report.indices, ...report.risks].map((row) => [link(`/stocks/${encodeURIComponent(standardTicker(rowText(row, "ticker")))}`, rowText(row, "name")), esc(fixed(rowNumber(row, "close"))), esc(signedPct(rowNumber(row, "return_1d"))), esc(signedPct(rowNumber(row, "return_20d"))), esc(rowText(row, "chart_phase"))]))}
     <h2>섹터 순위</h2>${table(["순위", "섹터", "점수", "20일", "대장주", "흐름"], groupRows(report.sectors, "sector"))}
     <h2>테마 순위</h2>${table(["순위", "테마", "점수", "20일", "대장주", "흐름"], groupRows(report.themes, "theme"))}
@@ -196,11 +208,16 @@ async function main() {
   ];
   if (data && snapshot) {
     pages.push({ route: { page: "market" }, body: marketHubHtml(data.index), lastmod: today });
+    const byDate = new Map(data.reports.map((report) => [report.displayDate, report]));
+    const previousOf = (displayDate: string) => {
+      const item = previousSessionReport(data.index.reports, displayDate);
+      return item ? byDate.get(item.displayDate) : undefined;
+    };
     for (const report of data.reports) {
       const route: Route = { page: "market", date: report.displayDate };
       const state = report.summary.state;
       pages.push({
-        route, body: reportHtml(report), lastmod: report.displayDate,
+        route, body: reportHtml(report, previousOf(report.displayDate), data.index.reports), lastmod: report.displayDate,
         meta: routeMeta(route, { description: `${report.displayDate} 미국 시장: ${rowText(state, "state")}, 위험 수준 ${rowText(state, "risk_level")}. ${rowText(state, "interpretation", "")}`.slice(0, 160) }),
         jsonLd: { "@context": "https://schema.org", "@type": "Article", headline: `${report.displayDate} 미국 시장 리포트`, inLanguage: "ko", mainEntityOfPage: canonicalUrl(route), publisher: { "@type": "Organization", name: "TM Reports" } },
       });

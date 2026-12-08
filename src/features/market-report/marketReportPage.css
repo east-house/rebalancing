@@ -572,3 +572,9 @@
 }
 
 .report-news-note { margin: 0 0 8px; color: var(--text-secondary); font-size: .875rem; }
+
+/* 전일 대비 변화: prose paragraphs written from the two sessions' reports */
+.report-changes__body { display: grid; gap: 14px; padding: 20px 24px 22px; }
+.report-changes__body h3 { margin: 0 0 4px; font-size: 14px; color: var(--accent); }
+.report-changes__body p { margin: 0; font-size: 15px; line-height: 1.7; word-break: keep-all; }
+.report-changes__body .report-changes__note { font-size: 12px; color: var(--muted, #6b7280); }

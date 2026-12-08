@@ -233,6 +233,19 @@ describe("시장 리포트 화면", () => {
     expect(screen.getByText("2026년 8월분")).toBeTruthy(); // monthly CPI
     expect(within(document.getElementById("macro") as HTMLElement).getByText("2026.08.14")).toBeTruthy(); // daily 10-year yield keeps its date
   });
+  it("직전 미국장 리포트와 비교한 전일 대비 변화 단락을 핵심 요약 다음에 보여 준다", async () => {
+    const previousItem = { ...indexJson.reports[0]!, displayDate: "2026-08-14", marketDate: "2026-08-13", state: "조정" };
+    loadMarketReportIndex.mockResolvedValue({ ...indexJson, reports: [indexJson.reports[0]!, previousItem] });
+    const previous = { ...reportJson, displayDate: "2026-08-14", marketDate: "2026-08-13", summary: { ...reportJson.summary, state: { ...reportJson.summary.state, state: "조정" } } };
+    loadMarketReport.mockResolvedValueOnce(reportJson).mockResolvedValueOnce(previous);
+    render(<MarketReportPage onOpenReport={vi.fn()} onOpenPortfolioReport={vi.fn()} now={new Date("2026-08-17T01:00:00Z")} />);
+
+    const section = await screen.findByRole("region", { name: "전일 대비 변화" });
+    expect(within(section).getByText(/전일 '조정'에서/)).toBeTruthy();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings.slice(0, 3)).toEqual(["핵심 요약", "전일 대비 변화", "전일 시장"]);
+  });
+
   it("다시 작성한 리포트에서 발행 시각 이후 뉴스를 뺐으면 그 사실과 빈 목록을 알려 준다", async () => {
     loadMarketReport.mockResolvedValue({ ...reportJson, news: [], newsClusters: [], newsRevision: { cutoff: "2026-08-16T22:30:00+00:00", removed: [{ title: "late" }, { title: "later" }] } });
     render(<MarketReportPage onOpenReport={vi.fn()} onOpenPortfolioReport={vi.fn()} now={new Date("2026-08-17T01:00:00Z")} />);

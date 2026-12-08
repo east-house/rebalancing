@@ -23,6 +23,8 @@ import NoNewSession from "./NoNewSession";
 import MarketStructureSection, { DASHBOARD_HEIGHT, DASHBOARD_WIDTH, dashboardSrc, showStaticDashboard } from "./MarketStructureSection";
 import { leadersByRank } from "./outlookRules";
 import ReportOutlook from "./ReportOutlook";
+import ChangesSection from "./ChangesSection";
+import { previousSessionReport, sessionChanges } from "./sessionChanges";
 import { eventClock, eventLabel, isTradeDay, scheduledEarnings, scheduledEvents } from "./summaryRules";
 import { fixed, koreanDate, number, pct, phaseClass, signedChange, text } from "./reportFormat";
 import "./marketReportPage.css";
@@ -90,6 +92,7 @@ export default function MarketReportPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dashboardExpanded, setDashboardExpanded] = useState(false);
+  const [previousReport, setPreviousReport] = useState<MarketReportBundle | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -138,6 +141,18 @@ export default function MarketReportPage({
     return () => { active = false; };
   }, [selectedDate, index?.releaseId, refresh]);
 
+  // The previous US session's report, for the 전일 대비 변화 paragraphs.
+  const previousDate = report && index ? previousSessionReport(index.reports, report.displayDate)?.displayDate : undefined;
+  useEffect(() => {
+    setPreviousReport(null);
+    if (!previousDate) return;
+    let active = true;
+    loadMarketReport(previousDate, index?.releaseId)
+      .then((value) => { if (active) setPreviousReport(value); })
+      .catch(() => { /* The comparison is optional; the report itself still shows. */ });
+    return () => { active = false; };
+  }, [previousDate, index?.releaseId]);
+
   useEffect(() => {
     if (!dashboardExpanded) return;
     const previousOverflow = document.body.style.overflow;
@@ -161,16 +176,18 @@ export default function MarketReportPage({
     [currentTime, index],
   );
 
+  const changes = report && index ? sessionChanges(report, previousReport?.displayDate === previousDate ? previousReport ?? undefined : undefined, index.reports) : [];
   const contents = report ? [
-    { href: "#outlook", label: "1 · 핵심 요약" },
-    { href: "#day", label: "2 · 전일 시장" },
-    { href: "#drivers", label: "3 · 움직임 배경" },
-    { href: "#leadership", label: "4 · 주도 업종과 대장주" },
-    { href: "#structure", label: "5 · 지수 추세와 위험" },
-    { href: "#macro-axes", label: "6 · 경제 배경" },
-    { href: "#watch", label: "7 · 다음 일정" },
-    { href: "#raw-data", label: "8 · 원자료" },
-  ] : [];
+    { href: "#outlook", label: "핵심 요약" },
+    ...(changes.length ? [{ href: "#changes", label: "전일 대비 변화" }] : []),
+    { href: "#day", label: "전일 시장" },
+    { href: "#drivers", label: "움직임 배경" },
+    { href: "#leadership", label: "주도 업종과 대장주" },
+    { href: "#structure", label: "지수 추세와 위험" },
+    { href: "#macro-axes", label: "경제 배경" },
+    { href: "#watch", label: "다음 일정" },
+    { href: "#raw-data", label: "원자료" },
+  ].map((item, i) => ({ ...item, label: `${i + 1} · ${item.label}` })) : [];
   const archive = availableReports.map((item) => ({
     href: `/market/${item.displayDate}`,
     label: koreanDate(item.displayDate),
@@ -206,6 +223,7 @@ export default function MarketReportPage({
               </section>
 
               <ReportOutlook report={report} />
+              <ChangesSection changes={changes} />
               <DaySection report={report} />
               <DriversSection report={report} />
               <LeadershipSection report={report} />
