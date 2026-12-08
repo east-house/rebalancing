@@ -26,7 +26,6 @@ import SiteInfoPage from "../../src/features/site-info/SiteInfoPage";
 import GroupPage, { groupSummary } from "../../src/features/stocks/GroupPage";
 import StockPage, { instrumentSummary } from "../../src/features/stocks/StockPage";
 import StocksPage from "../../src/features/stocks/StocksPage";
-import { INDEX_POLICY, indexDecision } from "../../src/features/stocks/indexPolicy";
 import { buildSnapshot, primeSiteSnapshot, type SiteSnapshot } from "../../src/features/stocks/siteSnapshot";
 import { displayBundle, displayIndexItem } from "../../src/lib/marketTerms";
 import { standardTicker } from "../../src/lib/ticker";
@@ -207,16 +206,11 @@ async function main() {
       });
     }
     pages.push({ route: { page: "stocks" }, body: renderAt({ page: "stocks" }, <StocksPage />), lastmod: today });
-    const excluded: string[] = [];
     for (const item of snapshot.instruments) {
       const route: Route = { page: "stock", ticker: item.ticker };
-      const decision = indexDecision(item, snapshot);
-      if (!decision.indexable) excluded.push(`${item.ticker}(${decision.reason})`);
       pages.push({ route, body: renderAt(route, <StockPage ticker={item.ticker} />), lastmod: item.leaderships[0]?.date ?? item.quotes[0]?.date,
-        meta: { ...routeMeta(route, { name: item.name !== item.ticker ? item.name : undefined, description: instrumentSummary(item, snapshot).slice(0, 160) }), noindex: !decision.indexable } });
+        meta: routeMeta(route, { name: item.name !== item.ticker ? item.name : undefined, description: instrumentSummary(item, snapshot).slice(0, 160) }) });
     }
-    console.log(`[site] search-exposure filter ${JSON.stringify(INDEX_POLICY)}: ${snapshot.instruments.length - excluded.length} ticker pages indexed, ${excluded.length} noindex`);
-    if (excluded.length) console.log(`[site] noindex: ${excluded.join(", ")}`);
     for (const group of snapshot.groups) {
       const route: Route = { page: group.kind, slug: group.slug };
       pages.push({ route, body: renderAt(route, <GroupPage kind={group.kind} slug={group.slug} />), lastmod: group.history[0]?.date,

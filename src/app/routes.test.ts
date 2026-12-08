@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseRoute, pathOf, sectionOf, slugify } from "./routes";
+import { parseRoute, pathOf, routeMeta, sectionOf, slugify } from "./routes";
 
 describe("site routes", () => {
   it.each([
@@ -41,5 +41,21 @@ describe("site routes", () => {
     expect(slugify("경기소비재 (Consumer Discretionary)")).toBe("consumer-discretionary");
     expect(slugify("원전·전력망")).toBe("원전-전력망");
     expect(slugify("AI 반도체")).toBe("ai-반도체");
+  });
+});
+
+describe("search exposure of generated pages", () => {
+  it("keeps ticker, sector and theme pages out of search results", () => {
+    expect(routeMeta({ page: "stock", ticker: "NVDA" }).noindex).toBe(true);
+    expect(routeMeta({ page: "stock", ticker: "NVDA" }, { name: "Nvidia", description: "x" }).noindex).toBe(true);
+    expect(routeMeta({ page: "sector", slug: "energy" }).noindex).toBe(true);
+    expect(routeMeta({ page: "theme", slug: "ai-semiconductor" }).noindex).toBe(true);
+  });
+
+  it("keeps reports, guides and tools indexable", () => {
+    expect(routeMeta({ page: "market", date: "2026-12-07" }).noindex).toBeFalsy();
+    expect(routeMeta({ page: "guide", slug: "vr-method" }).noindex).toBeFalsy();
+    expect(routeMeta({ page: "calculator", kind: "dca" }).noindex).toBeFalsy();
+    expect(routeMeta({ page: "stocks" }).noindex).toBeFalsy();
   });
 });

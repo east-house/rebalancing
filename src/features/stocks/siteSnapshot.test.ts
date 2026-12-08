@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import type { MarketReportBundle, MarketReportIndexItem } from "../../api/marketReports";
-import { indexDecision } from "./indexPolicy";
 import { buildSnapshot, tickerOf } from "./siteSnapshot";
 
 const item = (displayDate: string, marketDate: string): MarketReportIndexItem => ({ displayDate, marketDate, generatedAt: "", state: "상승 확산", riskLevel: "낮음", topSector: "", topTheme: "", publicationStatus: "published" });
@@ -40,29 +39,5 @@ describe("site snapshot", () => {
   it("extracts tickers from report labels", () => {
     expect(tickerOf("Walt Disney Company (The) (DIS)")).toBe("DIS");
     expect(tickerOf("No ticker")).toBe("");
-  });
-});
-
-describe("ticker page search-exposure filter", () => {
-  const reports = Array.from({ length: 50 }, (_, index) => ({ displayDate: `2026-01-${String(50 - index).padStart(2, "0")}`, marketDate: "", state: "", riskLevel: "", topSector: "", topTheme: "" }));
-  const leader = (date: string) => ({ date, marketDate: date, scope: "sector" as const, group: "G", slug: "g", score: 1, phase: "", return1d: 0, return20d: 0, return60d: 0, rsi14: 50, ma20Gap: 0, volumeRatio: 1, riskNote: "" });
-  const quote = (date: string) => ({ date, marketDate: date, close: 1, return1d: 0, return20d: 0, return60d: 0, ma200Gap: 0, rsi14: 50, phase: "" });
-  const stock = (dates: string[]) => ({ ticker: "AAA", name: "A", kind: "stock" as const, leaderships: dates.map(leader), quotes: [] });
-
-  it("indexes a stock selected at least three times within the recent reports", () => {
-    expect(indexDecision(stock(["2026-01-50", "2026-01-45", "2026-01-40"]), { reports }).indexable).toBe(true);
-    expect(indexDecision(stock(["2026-01-50", "2026-01-45"]), { reports })).toEqual({ indexable: false, reason: "대장주 선정 2회(기준 3회 미만)" });
-  });
-
-  it("drops tickers whose latest record is older than the recent-report window", () => {
-    // Reports are newest first; the 41st newest is outside the 40-report window.
-    expect(indexDecision(stock(["2026-01-10", "2026-01-09", "2026-01-08"]), { reports })).toEqual({ indexable: false, reason: "최근 40개 리포트에 기록 없음" });
-  });
-
-  it("indexes indices and ETFs by their recorded closes", () => {
-    const etf = (count: number) => ({ ticker: "SPY", name: "SPY", kind: "etf" as const, leaderships: [], quotes: reports.slice(0, count).map((r) => quote(r.displayDate)) });
-    expect(indexDecision(etf(20), { reports }).indexable).toBe(true);
-    expect(indexDecision(etf(19), { reports }).reason).toBe("종가 기록 19일(기준 20일 미만)");
-    expect(indexDecision({ ...etf(0), proxyFor: ["바이오테크"] }, { reports }).indexable).toBe(false);
   });
 });

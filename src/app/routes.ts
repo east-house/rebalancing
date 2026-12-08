@@ -129,6 +129,13 @@ export function robotsContent(noindex: boolean | undefined): string {
 
 const BRAND = "TM Reports";
 
+/**
+ * Ticker, sector and theme pages are assembled from report tables with the same template, so they
+ * stay reachable for visitors but carry `noindex,follow` and are left out of sitemap.xml. Search
+ * engines (and AdSense review) then judge the site by its reports, guides and tools.
+ */
+const GENERATED_PAGE_NOINDEX = true;
+
 const STATIC_META: Partial<Record<Route["page"], PageMeta>> = {
   home: { title: `${BRAND} — 미국 주식 시장 정보와 투자 도구`, description: "매일 정리하는 미국 시장 리포트, 섹터·테마·종목 흐름, 적립식·배당·환율 계산기와 투자 가이드를 한곳에서 확인합니다." },
   market: { title: `미국 시장 데일리 리포트 — ${BRAND}`, description: "미국 시장의 흐름, 위험자산, 주도 섹터·테마와 경제 일정을 날짜별로 정리한 리포트입니다." },
@@ -167,12 +174,12 @@ export function routeMeta(route: Route, detail: { name?: string; date?: string; 
         : STATIC_META.market!;
     case "stock": {
       const name = detail.name ? `${detail.name} (${route.ticker})` : route.ticker;
-      return { title: `${name} 리포트 기록 — ${BRAND}`, description: detail.description ?? `${name}가 시장 리포트에서 섹터·테마 대장주로 선정된 기록과 수익률·추세 지표를 날짜별로 모았습니다.` };
+      return { title: `${name} 리포트 기록 — ${BRAND}`, description: detail.description ?? `${name}가 시장 리포트에서 섹터·테마 대장주로 선정된 기록과 수익률·추세 지표를 날짜별로 모았습니다.`, noindex: GENERATED_PAGE_NOINDEX };
     }
     case "sector": case "theme": {
       const kind = route.page === "sector" ? "섹터" : "테마";
       const name = detail.name ?? route.slug;
-      return { title: `${name} ${kind} 흐름 — ${BRAND}`, description: detail.description ?? `${name} ${kind}의 순위·점수·대장주 변화를 최근 시장 리포트 기준으로 정리했습니다.` };
+      return { title: `${name} ${kind} 흐름 — ${BRAND}`, description: detail.description ?? `${name} ${kind}의 순위·점수·대장주 변화를 최근 시장 리포트 기준으로 정리했습니다.`, noindex: GENERATED_PAGE_NOINDEX };
     }
     case "calculator": return CALCULATOR_META[route.kind];
     case "guide": return { title: `${detail.title ?? "투자 가이드"} — ${BRAND}`, description: detail.description ?? STATIC_META.guides!.description };

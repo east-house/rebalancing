@@ -1,7 +1,6 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 
 import { Link } from "../../app/navigation";
-import { robotsContent } from "../../app/routes";
 import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import StocksSidebar from "./StocksSidebar";
@@ -10,7 +9,6 @@ import { Alert, Badge } from "../../components/ui/feedback";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { fixed, signedPct, toneClass } from "../../lib/format";
 import { cn } from "../../lib/utils";
-import { indexDecision } from "./indexPolicy";
 import type { InstrumentRecord, SiteSnapshot } from "./siteSnapshot";
 import { CloseTrend, SelectionStrip } from "./StockCharts";
 import { KIND_LABEL, SnapshotNote } from "./StocksPage";
@@ -34,12 +32,6 @@ export function instrumentSummary(item: InstrumentRecord, snapshot: Pick<SiteSna
 export default function StockPage({ ticker }: { ticker: string }) {
   const { snapshot, error } = useSiteSnapshot();
   const item = useMemo(() => snapshot?.instruments.find((entry) => entry.ticker === ticker), [snapshot, ticker]);
-  const indexable = item && snapshot ? indexDecision(item, snapshot).indexable : null;
-  // The search-exposure filter decides robots for ticker pages (RootApp leaves them to this page).
-  useEffect(() => {
-    if (indexable === null) return;
-    document.querySelector('meta[name="robots"]')?.setAttribute("content", robotsContent(!indexable));
-  }, [indexable]);
   const context = useMemo(() => {
     const latest = item?.leaderships[0];
     if (!latest || !snapshot) return null;

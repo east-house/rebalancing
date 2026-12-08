@@ -235,11 +235,7 @@ npm run deploy
 
 리포트 선택은 앱과 같은 `reportsAvailableForKoreaDate` 규칙을 그대로 쓰며, 빌드 스크립트가 날짜를 따로 계산하지 않습니다.
 
-종목 페이지는 검색 노출 필터([src/features/stocks/indexPolicy.ts](./src/features/stocks/indexPolicy.ts))를 통과한 것만 검색엔진에 노출합니다. 기준 미달 페이지도 방문자는 그대로 열 수 있지만 `noindex,follow`가 붙고 `sitemap.xml`에서 빠집니다. 기본 기준은 다음과 같고, 숫자는 `INDEX_POLICY`에서 바꿉니다. 빌드 로그에 노출·제외 개수와 제외 사유가 출력됩니다.
-
-- 개별 종목: 대장주 선정 3회 이상
-- 지수·ETF: 리포트 종가 기록 20일 이상
-- 공통: 마지막 기록이 최근 리포트 40개 안에 있음(달력 날짜가 아니라 리포트 개수로 셉니다)
+종목(`/stocks/{티커}`), 섹터(`/sectors/*`), 테마(`/themes/*`) 페이지는 리포트 표를 같은 틀로 모은 자동 생성 페이지라 검색엔진에 노출하지 않습니다. 방문자는 그대로 열 수 있고 내부 링크도 유지되지만, `noindex,follow`가 붙고 `sitemap.xml`에서 빠집니다(애드센스 "가치가 별로 없는 콘텐츠" 대응). 기준은 [src/app/routes.ts](./src/app/routes.ts)의 `GENERATED_PAGE_NOINDEX`입니다.
 일반 `npm run build`는 데이터를 못 읽으면 경고 후 정적 페이지만 만들고, `npm run deploy`는 `--require-data`로 실패시킵니다.
 새 리포트의 정적 페이지와 종목 기록은 다음 배포 때 생기므로, 검색 노출을 최신으로 유지하려면 주기적으로 다시 배포해야 합니다.
 

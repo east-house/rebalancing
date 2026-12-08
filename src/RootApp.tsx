@@ -71,8 +71,7 @@ function writeMeta(route: Route, detail: { title: string; description: string } 
   const url = canonicalUrl(route);
   document.title = meta.title;
   ensureMeta("name", "description").setAttribute("content", meta.description);
-  // Ticker pages set robots themselves from the search-exposure filter once their data loads.
-  if (route.page !== "stock") ensureMeta("name", "robots").setAttribute("content", robotsContent(meta.noindex));
+  ensureMeta("name", "robots").setAttribute("content", robotsContent(meta.noindex));
   ensureCanonical().setAttribute("href", url);
   ensureMeta("property", "og:title").setAttribute("content", meta.title);
   ensureMeta("property", "og:description").setAttribute("content", meta.description);
