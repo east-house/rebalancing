@@ -76,10 +76,13 @@ PlanLoader = Callable[[str], dict | None]
 # Data sources
 
 
-def fetch_bars(symbol: str, start: datetime, end: datetime, *, retries: int = 4, timeout: int = 20) -> list[Bar]:
-    """5-minute regular-session bars from Yahoo Chart between two instants (bar starts, UTC)."""
+def fetch_bars(symbol: str, start: datetime, end: datetime, *, retries: int = 4, timeout: int = 20,
+               prepost: bool = False) -> list[Bar]:
+    """5-minute bars from Yahoo Chart between two instants (bar starts, UTC): the regular session
+    only, or with ``prepost`` also 04:00-09:30 and 16:00-20:00 New York (research records only)."""
 
-    params = {"period1": int(start.timestamp()), "period2": int(end.timestamp()), "interval": "5m", "includePrePost": "false"}
+    params = {"period1": int(start.timestamp()), "period2": int(end.timestamp()), "interval": "5m",
+              "includePrePost": "true" if prepost else "false"}
     headers = {"Accept": "application/json", "User-Agent": "rebalancing-swing-account/1.0 data-pipeline"}
     last: Exception | None = None
     for attempt in range(1, retries + 1):
@@ -423,9 +426,11 @@ def run(account: dict | None, records: dict[str, dict], now: datetime, plans: Pl
 
 
 def collect_research(store: ReportStore, account: dict | None, records: dict[str, dict], now: datetime,
-                     plans: PlanLoader, bars: BarLoader | None = None) -> tuple[dict[str, dict], dict[str, str]]:
-    """Research records for closed sessions that have none yet. A failure is reported and retried by
-    the next run; it never stops the account from being published."""
+                     plans: PlanLoader, bars: BarLoader | None = None,
+                     extended: Callable | None = None) -> tuple[dict[str, dict], dict[str, str]]:
+    """Research records for closed sessions that have none yet, and the extended-hours fill of saved
+    ones once their post-market is over. A failure is reported and retried by the next run; it never
+    stops the account from being published."""
 
     from . import swing_research as research  # imports this module, so not at the top
 
@@ -435,11 +440,20 @@ def collect_research(store: ReportStore, account: dict | None, records: dict[str
     existing = set(store.keys(research.RESEARCH_PREFIX))
     collected: dict[str, dict] = {}
     status: dict[str, str] = {}
+    extended = extended or (lambda ticker, start, end: fetch_bars(ticker, start, end, prepost=True))
     previous = None
-    for day in research.pending_days(closed, existing):
+    for day in sorted(closed):
+        key = research.research_key(day)
         try:
+            if key in existing:
+                saved = store.load(key)
+                filled = research.fill_extended(saved, extended, now) if saved else None
+                if filled is not None:
+                    collected[day], status[day] = filled, research.fill_status(filled)
+                continue
             previous = previous or research.previous_record(existing, day, store.load)
             record = research.collect(day, plans(day), account, records[day], previous, bars or BarSource(), fetch_bars, now)
+            record = research.fill_extended(record, extended, now) or record
         except Exception as error:  # noqa: BLE001 - reported below and retried by the next run
             LOGGER.exception("research for %s failed", day)
             status[day] = f"failed: {type(error).__name__}: {error}"[:300]

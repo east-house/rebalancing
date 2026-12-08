@@ -101,6 +101,53 @@ def test_an_open_session_or_no_account_collects_nothing():
     assert swing.collect_research(Store(), None, {}, at(1), lambda day: PLAN, Bars()) == ({}, {})
 
 
+def stamp(minutes: float) -> int:
+    return int(at(minutes).timestamp())
+
+
+def test_yahoo_fills_missing_extended_hours_once_the_post_market_is_over():
+    # Meritz started at 07:00 (pre-market cut short) and the close run saw a forming 16:35 bar.
+    meritz = [[stamp(-150), 1, 1, 1, 1, 5], [stamp(0), 2, 2, 2, 2, 50], [stamp(365), 3, 3, 3, 3.5, 9]]
+    record = {"date": DAY, "collectedAt": swing.iso(at(366).timestamp()), "bars": {"AAA": meritz, "^VIX": [[stamp(0), 9, 9, 9, 9, 0]]}}
+    yahoo = [[stamp(-330), 0.5, 0.5, 0.5, 0.5, 1], [stamp(0), 2.1, 2.1, 2.1, 2.1, 60], [stamp(365), 3, 3, 3, 3.9, 30],
+             [stamp(600), 4, 4, 4, 4, 2], [stamp(629.5), 8, 8, 8, 8, 0],  # Yahoo's off-grid last-trade point
+             [stamp(630), 9, 9, 9, 9, 9]]  # 20:00 is past the post-market
+    loader = lambda ticker, start, end: yahoo  # noqa: E731
+
+    assert research.fill_extended(record, loader, at(400)) is None  # post-market not over yet
+    filled = research.fill_extended(record, loader, at(630))
+    assert [bar[0] for bar in filled["bars"]["AAA"]] == [stamp(-330), stamp(-150), stamp(0), stamp(365), stamp(600)]
+    assert filled["bars"]["AAA"][2] == meritz[1]  # Meritz bars are kept where both exist
+    assert filled["bars"]["AAA"][3][4] == 3.9  # the bar still forming at collection comes from Yahoo
+    assert filled["bars"]["^VIX"] == record["bars"]["^VIX"]
+    assert filled["extendedFill"]["added"] == {"AAA": 3} and research.fill_status(filled) == "extended hours filled (+3 bars)"
+    assert research.fill_extended(filled, loader, at(700)) is None
+
+
+def test_a_failed_fill_is_kept_and_retried():
+    record = {"date": DAY, "collectedAt": swing.iso(at(366).timestamp()), "bars": {"AAA": [[stamp(0), 1, 1, 1, 1, 1]], "BBB": []}}
+
+    def flaky(ticker, start, end):
+        if ticker == "BBB":
+            raise RuntimeError("timeout")
+        return [[stamp(-330), 1, 1, 1, 1, 1]]
+    partial = research.fill_extended(record, flaky, at(630))
+    assert "extendedFill" not in partial and partial["extendedErrors"] == {"BBB": "RuntimeError: timeout"}
+    assert len(partial["bars"]["AAA"]) == 2
+    done = research.fill_extended(partial, lambda ticker, start, end: [[stamp(-330), 1, 1, 1, 1, 1]], at(640))
+    assert done["extendedFill"]["added"] == {"AAA": 0, "BBB": 1} and "extendedErrors" not in done
+
+
+def test_the_next_run_fills_a_saved_record():
+    account, records = closed_day()
+    store = Store()
+    collected, _ = swing.collect_research(store, account, records, at(400), lambda day: PLAN, Bars(), lambda *a: [])
+    store.saved[research.research_key(DAY)] = collected[DAY]
+    filled, status = swing.collect_research(store, account, records, at(630), lambda day: PLAN, Bars(),
+                                            lambda ticker, start, end: [[stamp(-330), 1, 1, 1, 1, 1]])
+    assert status == {DAY: "extended hours filled (+6 bars)"} and filled[DAY]["extendedFill"]["source"] == "Yahoo"
+
+
 def test_tracking_starts_from_the_latest_earlier_record():
     store = Store({research.research_key("2026-12-03"): {"tracking": {"X": 9}},
                    research.research_key("2026-12-04"): {"tracking": {"Y": 4}},

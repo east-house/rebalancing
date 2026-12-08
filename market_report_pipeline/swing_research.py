@@ -12,6 +12,11 @@ research record with what the account did not need:
   not the account bought it; also everything held or traded that day, the benchmarks and the VIX;
 * the account's trades, positions and summary of that day, so a record stands on its own.
 
+Meritz pages reach back only so far, so early pre-market bars can be missing, and the close run
+comes before the post-market ends. Once a session's post-market is over (in practice the next
+session's first run), Yahoo's extended-hours bars fill the bar times a record lacks and replace bars
+that were still forming when it was collected; Meritz bars are otherwise kept.
+
 Records are written under ``swing-research/sessions/{session}.json`` in the swing product and are
 not served by the site. Nothing here changes the account, its dates or its schedule: the session
 and its open and close come from swing_account (XNYS calendar), unchanged.
@@ -22,7 +27,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Callable
 
-from .swing_account import MAX_HOLD_SESSIONS, PREMARKET, BarLoader, iso, session_of
+from .swing_account import BAR_SECONDS, MAX_HOLD_SESSIONS, PREMARKET, BarLoader, iso, session_of
 
 RESEARCH_PREFIX = "swing-research/sessions/"
 SCHEMA_VERSION = 1
@@ -102,10 +107,48 @@ def collect(day: str, plan: dict | None, account: dict, record: dict, previous: 
     }
 
 
-def pending_days(closed: list[str], existing: set[str]) -> list[str]:
-    """Closed sessions without a research record yet (a failed collection is retried by the next run)."""
+def fill_extended(record: dict, yahoo: YahooLoader, now: datetime) -> dict | None:
+    """The record with Yahoo's extended-hours bars merged in, or None when it is already filled or
+    the post-market is not over yet. If any ticker fails the record is saved without
+    ``extendedFill`` and the next run tries again (merging is idempotent)."""
 
-    return sorted(day for day in closed if research_key(day) not in existing)
+    if record.get("extendedFill"):
+        return None
+    session = session_of(record["date"])
+    start, end = session.open - PREMARKET, session.close + AFTER_CLOSE
+    if now < end:
+        return None
+    collected = datetime.fromisoformat(record["collectedAt"].replace("Z", "+00:00")).timestamp()
+    bars: dict[str, list] = {}
+    added: dict[str, int] = {}
+    errors: dict[str, str] = {}
+    for ticker, series in record["bars"].items():
+        if ticker == VIX:
+            bars[ticker] = series
+            continue
+        try:
+            extra = yahoo(ticker, start, end)
+        except Exception as error:  # noqa: BLE001 - retried by the next run
+            bars[ticker], errors[ticker] = series, _error(error)
+            continue
+        # Bars still forming when the record was collected give way to Yahoo's finished ones.
+        complete = [bar for bar in series if bar[0] + BAR_SECONDS <= collected]
+        have = {bar[0] for bar in complete}
+        # Yahoo appends an off-grid "last trade" point; only whole 5-minute bars are kept.
+        new = [bar for bar in extra if bar[0] not in have and bar[0] % BAR_SECONDS == 0
+               and start.timestamp() <= bar[0] < end.timestamp()]
+        bars[ticker] = sorted([*complete, *new], key=lambda bar: bar[0])
+        added[ticker] = len(new)
+    merged = {key: value for key, value in record.items() if key != "extendedErrors"} | {"bars": bars}
+    if errors:
+        return {**merged, "extendedErrors": errors}
+    return {**merged, "extendedFill": {"at": iso(now.timestamp()), "source": "Yahoo", "added": added}}
+
+
+def fill_status(record: dict) -> str:
+    if record.get("extendedFill"):
+        return f"extended hours filled (+{sum(record['extendedFill']['added'].values())} bars)"
+    return f"extended hours partly filled, {len(record.get('extendedErrors', {}))} errors (retried next run)"
 
 
 def previous_record(existing: set[str], day: str, load: Callable[[str], dict | None]) -> dict | None:

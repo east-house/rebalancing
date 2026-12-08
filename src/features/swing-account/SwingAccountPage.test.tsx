@@ -43,7 +43,12 @@ describe("스윙 매매 모의계좌", () => {
     expect(screen.getByText("BBB · 매수가가 손절선 아래")).toBeTruthy();
     expect(screen.getByText("확인 1회 (마지막 10:35)")).toBeTruthy();
     expect(screen.getAllByText("손절(돌파 전 고점)").length).toBeGreaterThan(0);
-    expect(within(screen.getByRole("region", { name: "계좌 요약" })).getByText("−0.99%")).toBeTruthy();
+    const summary = within(screen.getByRole("region", { name: "계좌 요약" }));
+    expect(summary.getByText(/초기 대비 −0.99% · 2026-12-07 장 종료 기준/)).toBeTruthy();
+    expect(summary.getByText("(−0.97%)")).toBeTruthy(); // realized −$97 of $10,000, next to the realized P&L
+    expect(summary.getByText("평가손익")).toBeTruthy();
+    expect(screen.getByTestId("buy-marker").querySelector("text")?.textContent).toBe("B");
+    expect(screen.getByTestId("sell-marker").querySelector("text")?.textContent).toBe("S");
     fireEvent.change(screen.getByRole("combobox", { name: "거래일" }), { target: { value: "2026-12-07" } });
   });
 
@@ -87,6 +92,16 @@ describe("5분 봉 차트", () => {
     expect(screen.getByText(/흐린 봉은 시간외 거래/).textContent).toContain("시세 메리츠");
   });
 
+
+  it("keeps the scale on the bars and pins far levels to the edge with their distance", () => {
+    const bars = [bar(0, 100), bar(5, 101), bar(10, 100.5)];
+    const levels = [{ price: 99.5, label: "손절", tone: "stop" as const }, { price: 120, label: "1차", tone: "target" as const },
+      { price: 80, label: "바닥", tone: "stop" as const }];
+    render(<IntradayChart ticker="AAA" bars={bars} trades={[]} levels={levels} />);
+    expect(screen.getAllByTestId("level-label").map((label) => label.textContent)).toEqual(["손절 99.50"]);
+    expect(screen.getAllByTestId("offscale-label").map((label) => label.textContent).sort()).toEqual(["↑ 1차 120.00 (+19.4%)", "↓ 바닥 80.00 (−20.4%)"]);
+    expect(screen.getByText(/B 매수 · S 매도/).textContent).toContain("화살표(↑↓)는 차트 범위 밖 가격");
+  });
 
   it("says so when there are no bars", () => {
     render(<IntradayChart ticker="AAA" bars={[]} trades={[]} levels={[]} />);

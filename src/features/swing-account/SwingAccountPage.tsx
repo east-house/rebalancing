@@ -30,19 +30,22 @@ const RULES = [
 
 function Summary({ account }: { account: SwingAccount }) {
   const realized = account.trades.reduce((sum, trade) => sum + (trade.side === "SELL" ? trade.realizedPnl : 0), 0);
-  const { equity, stocks, returnRate, asOf } = valuation(account);
+  const { equity, stocks, unrealized: open, returnRate, asOf } = valuation(account);
   const basis = asOf == null ? "가격 기록 전" : asOf.length === 10 ? `${asOf} 장 종료 기준` : `${nyDate(asOf)} ${nyTime(asOf)} 시세 기준`;
+  const cost = account.positions.reduce((sum, position) => sum + position.cost, 0);
   const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
   return (
     <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="계좌 요약">
       <div className={cn(metric, "border-primary bg-primary text-primary-foreground")}><span className="text-xs opacity-80">총자산</span>
-        <strong className="text-lg tabular-nums">{money(equity)}</strong><small className="text-xs opacity-80">{basis}</small></div>
-      <div className={metric}><span className="text-xs text-muted-foreground">수익률</span>
-        <strong className={cn("text-lg tabular-nums", tone(equity - account.initialCash))}>{pct(returnRate)}</strong><small className="text-xs text-muted-foreground">초기 {money(account.initialCash)} 대비</small></div>
+        <strong className="text-lg tabular-nums">{money(equity)}</strong><small className="text-xs opacity-80">초기 대비 {pct(returnRate)} · {basis}</small></div>
+      <div className={metric}><span className="text-xs text-muted-foreground">평가손익</span>
+        <strong className={cn("text-lg tabular-nums", tone(open))}>{signed(open)}{cost > 0 && <span className="ml-1 text-sm">({pct(open / cost)})</span>}</strong>
+        <small className="text-xs text-muted-foreground">보유 {account.positions.length}종목 · {basis}</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">현금</span>
-        <strong className="text-lg tabular-nums">{money(account.cash)}</strong><small className="text-xs text-muted-foreground">주식 평가 {money(stocks)} · {account.positions.length}종목</small></div>
+        <strong className="text-lg tabular-nums">{money(account.cash)}</strong><small className="text-xs text-muted-foreground">주식 평가 {money(stocks)}</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">실현손익</span>
-        <strong className={cn("text-lg tabular-nums", tone(realized))}>{signed(realized)}</strong><small className="text-xs text-muted-foreground">매도 {account.trades.filter((trade) => trade.side === "SELL").length}건 · 수수료 차감</small></div>
+        <strong className={cn("text-lg tabular-nums", tone(realized))}>{signed(realized)}<span className="ml-1 text-sm">({pct(realized / account.initialCash)})</span></strong>
+        <small className="text-xs text-muted-foreground">매도 {account.trades.filter((trade) => trade.side === "SELL").length}건 · 초기 자금 대비 · 수수료 차감</small></div>
     </section>
   );
 }
@@ -178,7 +181,7 @@ export default function SwingAccountPage() {
           <Positions positions={account.positions} /></Card>
         <Card className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <CardHeader className="mb-0"><CardTitle>거래일 기록</CardTitle><CardDescription>5분 봉 위에 매수(▲)·매도(▼) 지점을 표시합니다.</CardDescription></CardHeader>
+            <CardHeader className="mb-0"><CardTitle>거래일 기록</CardTitle><CardDescription>5분 봉 위에 매수(B)·매도(S) 지점을 표시합니다.</CardDescription></CardHeader>
             <Field className="w-full sm:w-56">거래일<NativeSelect aria-label="거래일" value={day} onChange={(event) => setDay(event.target.value)}>
               {[...account.sessions].reverse().map((item) => <option key={item} value={item}>미국장 {item}</option>)}
             </NativeSelect></Field>
