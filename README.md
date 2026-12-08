@@ -283,6 +283,18 @@ bash scripts/r2-lifecycle.sh --list   # 현재 규칙만 확인
 bash scripts/r2-lifecycle.sh          # 규칙 추가
 ```
 
+같은 파일을 다시 공개하면 새 `objects/{sha256}`가 생기고 `current.json`은 더 이상 옛 객체를 가리키지 않습니다.
+[scripts/r2/prune.ts](./scripts/r2/prune.ts)는 어느 제품의 `current.json`도 가리키지 않고 7일이 지난 객체를 찾아 지웁니다(공개 작업이 진행 중인 객체를 보호하려고 7일을 둡니다).
+기본은 시험 실행이며 삭제 후보 목록을 `r2-prune-candidates.txt`에 씁니다. 객체 1만 개 기준 목록 조회에 10분쯤 걸립니다.
+
+```bash
+npm run r2:prune                       # 시험 실행: 후보와 용량만 출력
+npm run r2:prune -- --diagnostics      # 더는 쓰지 않는 price-diagnostics/ 폴더도 후보에 포함
+npm run r2:prune -- --apply            # 실제 삭제(삭제 직전 current.json을 다시 읽어 확인)
+```
+
+무료 한도(저장 10GB/월)를 넘으면 넘은 만큼 과금되므로 Cloudflare 대시보드 Billing → Notifications에서 사용량 알림을 켜 둡니다.
+
 ## Google AdSense 활성화 준비
 
 사이트에는 소개, 개인정보처리방침, 이용약관·투자 유의사항, 문의 페이지와

@@ -21,7 +21,8 @@
     "report:test": "uv run --with-requirements requirements-market-report.txt python -m pytest tests/market_report_pipeline -q",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "r2:prune": "vite-node scripts/r2/prune.ts --"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.3",
