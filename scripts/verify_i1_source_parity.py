@@ -20,7 +20,9 @@ from market_report_pipeline import us_daily_portfolio_report as live
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--original-root", type=Path, required=True)
+    # Byte-for-byte copies of the original research files (stock_strategy/stock_rank_prediction/src),
+    # kept in this repository; the SHA-256 of each is recorded in the output.
+    parser.add_argument("--original-root", type=Path, default=Path(__file__).resolve().parents[1] / "docs" / "history" / "i1-original")
     args = parser.parse_args()
     namespace = {"np": np, "pd": pd, "math": math}
     hashes = {}

@@ -33,9 +33,9 @@
 
 수동 I1 명령은 `npm run portfolio-report:i1`이다. 기존 `report:publish-r2`와 동일한
 현재 운영 경로이며 시장 보고서도 함께 게시한다. 혼동하기 쉬운
-`portfolio-report:update`는 과거 v3 연구 내보내기 명령이다. 원본 폴더를 참조하며
-날짜 규칙도 다르므로 이 명령의 동작은 이번 작업에서 바꾸지 않았다. 자동 운영은
-이 오래된 명령을 호출하지 않는다.
+`portfolio-report:update`는 과거 v3 연구 내보내기 명령이었다. 자동 운영은 이 명령을
+호출하지 않았고, 2026-12-08에 외부 `stock_strategy` 폴더 의존을 없애면서 명령과
+`scripts/update_v3_portfolio_report.py`를 제거했다.
 
 ## 원본 대조와 수정
 
@@ -46,10 +46,14 @@
 실제 시장 자료 수집·월말 날짜 선택까지 동일하다고 주장하지 않는다.
 
 ```powershell
-uv run --with-requirements requirements-market-report.txt python -m scripts.verify_i1_source_parity --original-root C:/Users/lee/Documents/workplace/stock_strategy/stock_rank_prediction
+uv run --with-requirements requirements-market-report.txt python -m scripts.verify_i1_source_parity
 ```
 
 출력 `action-output/i1-source-parity.json`에는 대조한 원본 SHA-256도 보관한다.
+대조용 원본 3개 파일(`us_long_only_research.py`, `us_strategy_improvement_research.py`,
+`us_institutional_hybrid_research.py`)은 2026-12-08에 `stock_strategy/stock_rank_prediction/src`에서
+바이트 그대로 `docs/history/i1-original/src/`로 옮겨 이 저장소에서 관리한다. 다른 폴더의 원본과
+대조하려면 `--original-root <폴더>`를 지정한다.
 
 발견한 매매 차이: 이전 계좌 엔진은 판단일에 전체 비중 차이를 검사하고, 한 종목이라도
 조건에 걸리면 전체 수량을 재조정했다. 원본은 월간 주문의 **체결 종가**에서 기존 종목별
