@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { SwingAccount, SwingSession } from "../../api/swingAccount";
 import { tradingReport } from "../trading/tradingFixture";
-import { priorityCandidates, swingCandidates } from "../trading/tradingRules";
+import { priorityCandidates, sizeGuide, swingCandidates } from "../trading/tradingRules";
 import IntradayChart from "./IntradayChart";
 import SwingAccountPage from "./SwingAccountPage";
 import { swingPlan } from "./swingPlan";
@@ -77,6 +77,13 @@ describe("스윙 계좌 매수 목록", () => {
       expect(item.target1).toBe(row.plan!.targets[0].price);
       expect(item.atr * 2).toBeCloseTo(row.plan!.targets[0].price - row.plan!.entry);
     }
+  });
+
+  it("carries the trading page's position-size guide for the account's buy amount", () => {
+    const report = tradingReport();
+    const defensive = { ...report, summary: { ...report.summary, state: { ...report.summary.state, state: "하락 추세", risk_level: "보통" } } };
+    expect(swingPlan(defensive).sizeMultiplier).toBe(0.25);
+    expect(swingPlan(defensive).sizeMultiplier).toBe(sizeGuide("하락 추세", "보통").multiplier);
   });
 });
 

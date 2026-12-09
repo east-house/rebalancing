@@ -56,6 +56,8 @@ class Rules:
     entry_delay: int = 0
     #: None: the report's stop; otherwise entry − stop_atr × ATR14.
     stop_atr: float | None = None
+    #: With the report's stop: keep at least this many ATR between the entry and the stop.
+    min_stop_atr: float | None = None
 
 
 SCENARIOS = (
@@ -66,6 +68,8 @@ SCENARIOS = (
     Rules("손절 1 ATR", stop_atr=1.0),
     Rules("손절 1.5 ATR", stop_atr=1.5),
     Rules("30분 뒤 + 손절 1 ATR", entry_delay=30, stop_atr=1.0),
+    Rules("손절폭 최소 0.5 ATR", min_stop_atr=0.5),
+    Rules("손절폭 최소 1 ATR", min_stop_atr=1.0),
 )
 
 
@@ -208,6 +212,8 @@ def simulate(c: Candidate, rules: Rules, sessions: list[Session | None]) -> Trad
         return "봉 없음"
     entry = bars[index][1]
     stop = c.stop if rules.stop_atr is None else entry - rules.stop_atr * c.atr
+    if rules.min_stop_atr is not None:
+        stop = min(stop, entry - rules.min_stop_atr * c.atr)
     if entry <= stop:
         return "매수가가 손절선 아래"
     if entry >= c.target1:

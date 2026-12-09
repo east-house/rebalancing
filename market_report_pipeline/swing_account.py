@@ -47,7 +47,8 @@ NEW_YORK = ZoneInfo("America/New_York")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 INITIAL_CASH = 10_000.0
-#: One position gets at most this share of the initial cash (the trading page lists up to 5).
+#: One position gets at most this share of the initial cash (the trading page lists up to 5),
+#: times the trading page's position-size guide for the day (×1 … ×0.25, see size_multiplier).
 SLOTS = 5
 #: Each side, the same rate as the long-term strategy accounts' default.
 FEE_RATE = 0.001
@@ -215,7 +216,15 @@ def apply_bar(account: dict, ticker: str, bar: Bar, day: str) -> dict:
     return account
 
 
-def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: bool) -> tuple[dict, str | None]:
+def size_multiplier(plan: dict) -> float:
+    """The trading page's size guide for the day; a plan without one (unknown market state) keeps ×1."""
+
+    value = plan.get("sizeMultiplier")
+    return float(value) if isinstance(value, (int, float)) and 0 < value <= 1 else 1.0
+
+
+def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: bool,
+        multiplier: float = 1.0) -> tuple[dict, str | None]:
     """Buy one candidate; returns the account and a skip reason when nothing was bought."""
 
     if any(position["ticker"] == item["ticker"] for position in account["positions"]):
@@ -224,12 +233,13 @@ def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: b
         return account, "매수가가 손절선 아래"
     if price >= item["target1"]:
         return account, "매수가가 1차 익절가 위"
-    budget = min(account["initialCash"] / SLOTS, account["cash"])
+    budget = min(account["initialCash"] / SLOTS * multiplier, account["cash"])
     shares = math.floor(budget / (price * (1 + FEE_RATE)))
     if shares < 1:
-        return account, "현금 부족"
+        return account, "현금 부족" if account["cash"] < price * (1 + FEE_RATE) else f"배정 금액(비중 ×{multiplier:g})으로 1주 미만"
     fee = shares * price * FEE_RATE
-    trade = _trade(account, day, stamp, item["ticker"], "BUY", shares, price, fee, 0.0, "장 시작 매수" + (" (지연)" if late else ""))
+    trade = _trade(account, day, stamp, item["ticker"], "BUY", shares, price, fee, 0.0, "장 시작 매수" + (" (지연)" if late else "")
+                   + (f" (비중 ×{multiplier:g})" if multiplier < 1 else ""))
     position = {"ticker": item["ticker"], "name": item["name"], "setup": item["setup"], "entryDate": day, "entryAt": iso(stamp),
                 "entryPrice": round(price, 4), "shares": shares, "initialShares": shares, "cost": shares * price + fee,
                 "stop": item["stop"], "stopBasis": item["stopBasis"], "atr": item["atr"], "target1": item["target1"],
@@ -315,6 +325,7 @@ def open_session(account: dict, record: dict, session: Session, now: datetime, p
     if plan is None:
         return account, {**record, "stages": stages, "candidates": [], "note": "이 거래일의 매매 리포트 후보가 없습니다."}
     late = now - session.open > OPEN_WINDOW
+    multiplier = size_multiplier(plan)
     notes = []
     for item in plan["candidates"]:
         series = [bar for bar in loaded.get(item["ticker"], []) if bar[0] <= now.timestamp()]
@@ -322,9 +333,9 @@ def open_session(account: dict, record: dict, session: Session, now: datetime, p
             notes.append({**item, "skipped": "가격 없음"})
             continue
         bar = series[-1] if late else series[0]
-        account, skipped = buy(account, item, session.day, bar[0], bar[1], late)
+        account, skipped = buy(account, item, session.day, bar[0], bar[1], late, multiplier)
         notes.append({**item, "skipped": skipped})
-    return account, {**record, "planDate": plan["displayDate"], "candidates": notes, "stages": stages}
+    return account, {**record, "planDate": plan["displayDate"], "sizeMultiplier": multiplier, "candidates": notes, "stages": stages}
 
 
 def check_bars(account: dict, session: Session, now: datetime, loaded: dict[str, list[Bar]]) -> dict:

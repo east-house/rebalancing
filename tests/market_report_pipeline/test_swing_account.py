@@ -56,6 +56,24 @@ def test_a_late_first_run_buys_at_the_latest_bar_and_says_so():
     assert account["trades"][0]["price"] == 101 and account["trades"][0]["reason"] == "장 시작 매수 (지연)"
 
 
+def test_buys_only_the_trading_pages_size_share_of_a_slot():
+    bars = bars_from([(0, 100, 101, 99, 100.5)])
+    account, records = step(None, {}, at(6), bars, plan={**PLAN, "sizeMultiplier": 0.25})
+    buy = account["trades"][0]
+    assert buy["shares"] == 4 and buy["reason"] == "장 시작 매수 (비중 ×0.25)"  # floor(500 / (100 × 1.001))
+    assert records[DAY]["sizeMultiplier"] == 0.25
+
+
+def test_a_share_dearer_than_the_reduced_amount_is_skipped_and_an_unknown_guide_keeps_full_size():
+    bars = bars_from([(0, 600, 601, 599, 600)])
+    pricey = {**ITEM, "stop": 550.0, "target1": 650.0, "target2": 700.0, "mddTarget": None}
+    account, records = step(None, {}, at(6), bars, plan={**PLAN, "sizeMultiplier": 0.25, "candidates": [pricey]})
+    assert account["trades"] == []
+    assert records[DAY]["candidates"][0]["skipped"] == "배정 금액(비중 ×0.25)으로 1주 미만"
+    account, _ = step(None, {}, at(6), bars, plan={**PLAN, "sizeMultiplier": None, "candidates": [pricey]})
+    assert account["trades"][0]["shares"] == 3 and account["trades"][0]["reason"] == "장 시작 매수"
+
+
 def test_skips_a_candidate_that_opens_under_its_stop():
     bars = bars_from([(0, 94, 96, 93, 95)])
     account, records = step(None, {}, at(6), bars)

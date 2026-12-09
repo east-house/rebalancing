@@ -26,6 +26,8 @@ export interface SwingPlan {
   displayDate: string;
   marketDate: string;
   tradeDate: string | null;
+  /** The trading page's position-size guide for the day (×1 … ×0.25); null when the market state is unknown. */
+  sizeMultiplier: number | null;
   candidates: SwingPlanItem[];
 }
 
@@ -66,5 +68,7 @@ export function swingPlan(bundle: MarketReportBundle): SwingPlan {
       target1: first.price, target2: second.price, mddTarget: row.mddTarget?.price ?? null,
     }];
   });
-  return { displayDate: bundle.displayDate, marketDate: bundle.marketDate, tradeDate: bundle.tradeDate ?? null, candidates };
+  const guide = sizeGuide(String(bundle.summary.state?.state ?? ""), String(bundle.summary.state?.risk_level ?? ""));
+  return { displayDate: bundle.displayDate, marketDate: bundle.marketDate, tradeDate: bundle.tradeDate ?? null,
+    sizeMultiplier: guide.multiplier, candidates };
 }
