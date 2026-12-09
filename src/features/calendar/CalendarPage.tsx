@@ -3,6 +3,7 @@ import { CalendarDays } from "lucide-react";
 import { Link } from "../../app/navigation";
 import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import PageNotes from "../../components/PageNotes";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert } from "../../components/ui/feedback";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
@@ -39,6 +40,7 @@ export default function CalendarPage({ now }: { now?: Date }) {
           </TBody>
         </Table>
       </Card>}
+      <PageNotes kind="calendar" />
       <AdSlot />
       <p className="m-0 text-sm text-muted-foreground">지표가 주식시장에 주는 영향은 <Link href="/guide/macro-indicators">금리·물가·고용 지표 가이드</Link>에서 설명합니다.</p>
     </AppShell>

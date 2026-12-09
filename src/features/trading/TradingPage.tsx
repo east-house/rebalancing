@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 import type { CandleBar, MarketReportBundle, MarketReportIndexItem } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import PageNotes from "../../components/PageNotes";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
@@ -277,6 +278,7 @@ export default function TradingPage({ now, date }: { now?: Date; date?: string }
         <Quality report={report} />
         <p className="m-0 text-xs text-muted-foreground">{report.displayDate} 시장 리포트 기준 · 규칙에 따라 자동 작성된 조건이며 매수·매도 추천이 아닙니다. 실제 주문 전 가격·일정을 직접 확인하세요.</p>
       </>}
+      <PageNotes kind="trading" />
     </AppShell>
   );
 }

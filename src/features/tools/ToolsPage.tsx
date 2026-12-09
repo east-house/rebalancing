@@ -3,6 +3,7 @@ import { Calculator, Scale } from "lucide-react";
 import { Link } from "../../app/navigation";
 import { CALCULATOR_META, type CalculatorKind } from "../../app/routes";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import PageNotes from "../../components/PageNotes";
 import SectionSidebar from "../../components/SectionSidebar";
 
 export const TOOL_LIST: Array<{ href: string; name: string; description: string; icon: typeof Scale; guide?: string }> = [
@@ -34,6 +35,7 @@ export default function ToolsPage() {
           </div>
         ))}
       </div>
+      <PageNotes kind="tools" />
     </AppShell>
   );
 }

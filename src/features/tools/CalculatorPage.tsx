@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "../../app/navigation";
 import { CALCULATOR_META, type CalculatorKind } from "../../app/routes";
 import AdSlot from "../../components/AdSlot";
+import PageNotes from "../../components/PageNotes";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Field, Input, NativeSelect } from "../../components/ui/form";
@@ -115,6 +116,7 @@ export default function CalculatorPage({ kind }: { kind: CalculatorKind }) {
     <AppShell current="tools" footerNote={meta.name} sidebar={<ToolsSidebar />}>
       <PageHeader eyebrow={<Link href="/tools" className="no-underline">투자 도구</Link>} title={meta.name} description={meta.description} />
       <Body />
+      <PageNotes kind={kind} />
       <AdSlot />
       <p className="m-0 text-sm text-muted-foreground">계산 결과는 입력한 가정에 따른 참고값이며 미래 수익을 보장하지 않습니다. 원리는 <Link href={GUIDE[kind].href}>{GUIDE[kind].label}</Link>에서 설명합니다.</p>
     </AppShell>

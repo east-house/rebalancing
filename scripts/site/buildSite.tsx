@@ -25,6 +25,7 @@ import { eventTimeText, rowNumber, rowText } from "../../src/features/market-rep
 import { reportSummary } from "../../src/features/market-report/summaryRules";
 import { buildNewsDigest, primeNewsDigest, type NewsDigest } from "../../src/features/news/newsDigest";
 import SiteInfoPage from "../../src/features/site-info/SiteInfoPage";
+import PageNotes from "../../src/components/PageNotes";
 import GroupPage, { groupSummary } from "../../src/features/stocks/GroupPage";
 import StockPage, { instrumentSummary } from "../../src/features/stocks/StockPage";
 import StocksPage from "../../src/features/stocks/StocksPage";
@@ -132,7 +133,7 @@ function homeHtml(latest: MarketReportBundle | undefined): string {
 function calendarHtml(latest: MarketReportBundle | undefined): string {
   const rows = latest ? [...latest.todayEvents.map((r) => ["해당 거래일", r] as const), ...latest.upcomingEvents.map((r) => ["예정", r] as const)] : [];
   return shell(`<h1>미국 경제 발표 일정</h1><p>${latest ? `${esc(latest.displayDate)} 리포트 기준 · ` : ""}시간은 미 동부시간이며 발표 기관 사정으로 바뀔 수 있습니다.</p>
-    ${table(["구분", "미 동부시간", "발표", "해석 기준"], rows.map(([kind, r]) => [esc(kind), esc(eventTimeText(r)), esc(rowText(r, "event")), esc(rowText(r, "interpretation"))]))}`);
+    ${table(["구분", "미 동부시간", "발표", "해석 기준"], rows.map(([kind, r]) => [esc(kind), esc(eventTimeText(r)), esc(rowText(r, "event")), esc(rowText(r, "interpretation"))]))}${renderToString(<PageNotes kind="calendar" />)}`);
 }
 
 function marketHubHtml(index: MarketReportIndex): string {
@@ -190,10 +191,10 @@ async function main() {
   const pages: PageOut[] = [
     { route: { page: "home" }, body: homeHtml(latest), lastmod: today },
     { route: { page: "calendar" }, body: calendarHtml(latest), lastmod: today },
-    { route: { page: "trading" }, body: shell(`<h1>매매 리포트</h1><p>${esc(routeMeta({ page: "trading" }).description)}</p><p>${link("/market", "시장 리포트 보기")}</p>`), lastmod: today },
+    { route: { page: "trading" }, body: shell(`<h1>매매 리포트</h1><p>${esc(routeMeta({ page: "trading" }).description)}</p><p>${link("/market", "시장 리포트 보기")}</p>${renderToString(<PageNotes kind="trading" />)}`), lastmod: today },
     { route: { page: "tools" }, body: renderAt({ page: "tools" }, <ToolsPage />) },
     ...(["dca", "dividend", "fx-return"] as CalculatorKind[]).map((kind) => ({ route: { page: "calculator", kind } as Route, body: renderAt({ page: "calculator", kind } as Route, <CalculatorPage kind={kind} />) })),
-    { route: { page: "vr" }, body: shell(`<h1>라오어 VR 적립식</h1><p>${esc(routeMeta({ page: "vr" }).description)}</p><p>${link("/guide/vr-method", "VR 적립식의 원리 알아보기")}</p>`) },
+    { route: { page: "vr" }, body: shell(`<h1>라오어 VR 적립식</h1><p>${esc(routeMeta({ page: "vr" }).description)}</p><p>${link("/guide/vr-method", "VR 적립식의 원리 알아보기")}</p>${renderToString(<PageNotes kind="vr" />)}`) },
     { route: { page: "portfolio" }, body: shell(`<h1>매매법 모의투자</h1><p>${esc(routeMeta({ page: "portfolio" }).description)}</p><p>${link("/guide/strategy-mock-portfolio", "네 가지 매매법 이해하기")}</p>`) },
     { route: { page: "guides" }, body: renderAt({ page: "guides" }, <GuideIndexPage />) },
     { route: { page: "glossary" }, body: renderAt({ page: "glossary" }, <GlossaryPage />), jsonLd: { "@context": "https://schema.org", "@type": "DefinedTermSet", name: "투자 용어사전", hasDefinedTerm: GLOSSARY.map((t) => ({ "@type": "DefinedTerm", name: t.term, description: t.definition })) } },

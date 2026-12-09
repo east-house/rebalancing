@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ClipboardCheck, Download, Flag, ListChecks, RotateCcw, Upload, Wallet } from "lucide-react";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import PageNotes from "../../components/PageNotes";
 import { Button, buttonVariants } from "../../components/ui/button";
 import { Alert } from "../../components/ui/feedback";
 import { Segmented } from "../../components/ui/segmented";
@@ -709,6 +710,7 @@ export default function VrPage(props: Props) {
         {account && <Button variant="outline" onClick={reset}><RotateCcw /> 지우고 새로 시작</Button>}</>} />
       {storageNote && <Alert variant="primary" role="status">{storageNote}</Alert>}
       {account ? <AccountView account={account} onChange={update} onReset={reset} /> : <SetupPanel onCreate={update} />}
+      <PageNotes kind="vr" />
       <details className="vr-fold">
         <summary><span className="vr-fold-title">백업 · 불러오기</span><span className="vr-fold-summary">{account ? `저장된 계좌: ${account.settings.ticker} · ${currentCycle(account).week}주차 진행 중` : "저장된 계좌가 없습니다."}</span><ChevronDown className="vr-fold-icon" size={18} aria-hidden="true" /></summary>
         <div className="vr-fold-body vr-backup">
