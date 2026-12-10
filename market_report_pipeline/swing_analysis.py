@@ -58,10 +58,13 @@ class Rules:
     stop_atr: float | None = None
     #: With the report's stop: keep at least this many ATR between the entry and the stop.
     min_stop_atr: float | None = None
+    #: Skip unless the first point is at least this many times the stop distance away from the entry.
+    min_reward_risk: float | None = None
 
 
 SCENARIOS = (
-    Rules("현재 규칙"),
+    # The account bought on this rule through 2026-12-09; since then it also needs the 1:1 below.
+    Rules("기본 규칙"),
     Rules("30분 뒤 매수", entry_delay=30),
     Rules("60분 뒤 매수", entry_delay=60),
     Rules("손절 0.5 ATR", stop_atr=0.5),
@@ -70,6 +73,7 @@ SCENARIOS = (
     Rules("30분 뒤 + 손절 1 ATR", entry_delay=30, stop_atr=1.0),
     Rules("손절폭 최소 0.5 ATR", min_stop_atr=0.5),
     Rules("손절폭 최소 1 ATR", min_stop_atr=1.0),
+    Rules("손익비 1:1 이상만 매수 (계좌 규칙)", min_reward_risk=1.0),
 )
 
 
@@ -218,6 +222,8 @@ def simulate(c: Candidate, rules: Rules, sessions: list[Session | None]) -> Trad
         return "매수가가 손절선 아래"
     if entry >= c.target1:
         return "매수가가 1차 익절가 위"
+    if rules.min_reward_risk is not None and c.target1 - entry < rules.min_reward_risk * (entry - stop):
+        return "1차 익절까지 거리가 손절폭보다 짧음"
 
     pos, first_hit, highest, held = _Position(entry), False, None, 0
     low = high = mark = entry
@@ -398,7 +404,7 @@ def report(records: list[dict], trades: list[Trade], skipped: dict[str, int], fo
 
     issues = reconcile(records, trades)
     lines += ["### 8. 재현 점검", "",
-              "현재 규칙 재현이 실제 계좌 매수가와 일치하는지 확인합니다. 불일치가 있으면 위 비교를 믿기 전에 원인을 먼저 봐야 합니다.", ""]
+              "기본 규칙 재현이 실제 계좌 매수가와 일치하는지 확인합니다. 불일치가 있으면 위 비교를 믿기 전에 원인을 먼저 봐야 합니다.", ""]
     lines += [f"- {issue}" for issue in issues] or ["- 모든 실제 매수가 재현과 일치합니다."]
     universe = sum(len(record.get("universe") or []) for record in records)
     planned = sum(len(candidates(record)) for record in records)

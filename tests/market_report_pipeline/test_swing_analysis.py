@@ -87,7 +87,7 @@ def test_skips_and_unplanned_rows_are_counted_and_the_account_is_reconciled():
             {"date": DAYS[0], "ticker": "ZZZ", "side": "BUY", "price": 10.0}]
     records = [record(DAYS[0], universe, bars, buys)]
     trades, skipped = analysis.replay(records)
-    assert skipped["현재 규칙: 매수가가 손절선 아래"] == 1
+    assert skipped["기본 규칙: 매수가가 손절선 아래"] == 1
     assert analysis.reconcile(records, trades) == ["2026-12-07 ZZZ: 재현 거래 없음"]
     text = analysis.report(records, trades, skipped, analysis.forward_returns(records))
     assert "재현하지 못한 후보: 1건" in text and "ZZZ" in text
