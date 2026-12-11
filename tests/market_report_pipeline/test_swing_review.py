@@ -42,7 +42,7 @@ def test_main_writes_the_body_and_title(tmp_path):
     swing_review.main(["--records", str(records), "--analysis", str(tmp_path / "a.md"), "--backtest", str(tmp_path / "none.md"),
                        "--out", str(tmp_path / "body.md"), "--title-out", str(tmp_path / "title.txt")])
     assert (tmp_path / "title.txt").read_text(encoding="utf-8") == "스윙 복기 2026-12-10"
-    assert "(결과 없음)" in (tmp_path / "body.md").read_text(encoding="utf-8")
+    assert swing_review.NO_BACKTEST in (tmp_path / "body.md").read_text(encoding="utf-8")
 
 
 def test_mirror_copies_only_accepted_new_or_changed_objects(tmp_path):
@@ -61,3 +61,9 @@ def test_mirror_copies_only_accepted_new_or_changed_objects(tmp_path):
     assert swing_analysis.mirror(tmp_path, read, "swing", accept) == 1
     assert (tmp_path / "2026-12-10.json").read_bytes() == b"{}" and "obj/b" not in reads
     assert swing_analysis.mirror(tmp_path, read, "swing", accept) == 0
+
+
+def test_a_missing_backtest_is_said_plainly():
+    from market_report_pipeline import swing_review as review
+    text = review.body({"date": "2026-12-10", "account": {}, "market": {}}, "", "", None)
+    assert review.NO_BACKTEST in text

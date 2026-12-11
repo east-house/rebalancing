@@ -16,6 +16,7 @@ from .swing_analysis import CACHE_DIR, OUTPUT_DIR, load_records
 from .swing_backtest import OUTPUT_DIR as BACKTEST_DIR
 
 TITLE_PREFIX = "스윙 복기"
+NO_BACKTEST = "(백테스트 결과 없음: 이번 실행에서 일봉을 받지 못했거나 실패했습니다. 생성 실행의 로그를 보세요)"
 
 
 def title(record: dict) -> str:
@@ -67,7 +68,7 @@ def session_summary(record: dict) -> list[str]:
 def body(record: dict, analysis: str, backtest: str, run_url: str | None) -> str:
     lines = [*session_summary(record), "",
              "## 실시간 기록 재현 (5분 봉, 우선 후보)", "", section(analysis, "### 1.") or "(결과 없음)", "",
-             "## 백테스트 (일봉)", "", section(backtest, "## 1.") or "(결과 없음)", "",
+             "## 백테스트 (일봉)", "", section(backtest, "## 1.") or NO_BACKTEST, "",
              "<details><summary>실시간 기록 분석 전체</summary>", "", analysis.strip(), "", "</details>", "",
              "<details><summary>백테스트 전체</summary>", "", backtest.strip(), "", "</details>", "",
              "규칙 변경은 이 결과를 근거로 별도 PR로만 제안하며, 병합 전에는 계좌에 반영되지 않습니다."]

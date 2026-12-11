@@ -60,3 +60,89 @@ def test_max_drawdown_and_summary():
     trips = [bt.RoundTrip("t", "A", "d", "d", "s", "돌파", "g", r, True, "") for r in (0.1, -0.05, 0.02)]
     summary = bt.summarize(trips)
     assert summary["count"] == 3 and round(summary["pf"], 6) == round(0.12 / 0.05, 6) and summary["win"] == 2 / 3
+
+
+# --------------------------------------------------------------------------------------------
+# Daily bars: Meritz first, Yahoo when Meritz fails, the last cached copy when both fail
+
+from datetime import date, datetime, timezone  # noqa: E402
+
+import pytest  # noqa: E402
+
+from market_report_pipeline import meritz_quotes  # noqa: E402
+
+
+def test_meritz_daily_rows_are_keyed_by_session_date_with_the_new_york_open_stamp(monkeypatch):
+    pages = [
+        {"rsp_cd": "0000", "tr_cont": "1", "tr_cont_key": "k1",
+         "data": [{"date": "20261210", "oprc": "717.96", "hprc": "725.58", "lprc": "702.75", "prpr": "703.5"},
+                  {"date": "20261009", "oprc": "1", "hprc": "1", "lprc": "1", "prpr": "1"}]},
+        {"rsp_cd": "0000", "data": [{"date": "20260924", "oprc": "764.07", "hprc": "768.95", "lprc": "763.25", "prpr": "767.18"},
+                                    {"date": "bad"}]},
+    ]
+    calls = []
+
+    def fake_get(path, params):
+        calls.append((path, params))
+        return pages[len(calls) - 1]
+
+    monkeypatch.setattr(meritz_quotes, "_exchange_of", {})
+    monkeypatch.setattr(meritz_quotes, "market_get", fake_get)
+    bars = meritz_quotes.fetch_daily_bars("spy", date(2026, 9, 24), date(2026, 12, 10))
+
+    assert all(path == meritz_quotes.DAYS_PATH and path.startswith("/market/") for path, _ in calls)
+    assert calls[1][1]["tr_cont_key"] == "k1"
+    assert list(bars) == ["2026-09-24", "2026-10-09", "2026-12-10"]
+    # The same instants Yahoo's daily bars carry: 09:30 New York (EDT in September, EST in December).
+    assert bars["2026-09-24"] == [1790256600, 764.07, 768.95, 763.25, 767.18]
+    assert bars["2026-12-10"] == [1796913000, 717.96, 725.58, 702.75, 703.5]
+
+
+def test_meritz_without_rows_on_any_exchange_is_unavailable(monkeypatch):
+    monkeypatch.setattr(meritz_quotes, "_exchange_of", {})
+    monkeypatch.setattr(meritz_quotes, "market_get", lambda path, params: {"rsp_cd": "0000", "data": []})
+    with pytest.raises(meritz_quotes.MeritzUnavailable):
+        meritz_quotes.fetch_daily_bars("ZZZ", date(2026, 10, 1), date(2026, 10, 2))
+
+
+NOW = datetime(2026, 12, 10, 23, 30, tzinfo=timezone.utc)  # 18:30 New York
+MERITZ_BARS = {"2026-09-30": [1, 1, 1, 1, 1], "2026-10-01": [2, 2, 2, 2, 2]}
+YAHOO_BARS = {"2026-10-01": [3, 3, 3, 3, 3]}
+
+
+def _no_meritz(*args):
+    raise meritz_quotes.MeritzUnavailable("no credentials")
+
+
+def _no_yahoo(*args, **kwargs):
+    raise RuntimeError("Yahoo 1d 수집 실패: 429")
+
+
+def test_load_bars_prefers_meritz_and_records_the_source(tmp_path, monkeypatch):
+    monkeypatch.setattr(meritz_quotes, "fetch_daily_bars", lambda *a: MERITZ_BARS)
+    monkeypatch.setattr(bt, "fetch_daily", _no_yahoo)
+    bars, sources = bt.load_bars(tmp_path, {"AAA"}, "2026-10-01", NOW)
+    assert bars["AAA"] == MERITZ_BARS and sources == {"AAA": "Meritz"}
+
+
+def test_load_bars_uses_yahoo_when_meritz_fails_or_does_not_reach_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(meritz_quotes, "fetch_daily_bars", _no_meritz)
+    monkeypatch.setattr(bt, "fetch_daily", lambda *a, **k: YAHOO_BARS)
+    bars, sources = bt.load_bars(tmp_path / "a", {"AAA"}, "2026-10-01", NOW)
+    assert bars["AAA"] == YAHOO_BARS and sources == {"AAA": "Yahoo"}
+
+    monkeypatch.setattr(meritz_quotes, "fetch_daily_bars", lambda *a: {"2026-12-10": [4, 4, 4, 4, 4]})
+    _, sources = bt.load_bars(tmp_path / "b", {"AAA"}, "2026-10-01", NOW)
+    assert sources == {"AAA": "Yahoo"}
+
+
+def test_load_bars_falls_back_to_the_earlier_cache_only_when_both_fail(tmp_path, monkeypatch):
+    monkeypatch.setattr(meritz_quotes, "fetch_daily_bars", _no_meritz)
+    monkeypatch.setattr(bt, "fetch_daily", _no_yahoo)
+    with pytest.raises(RuntimeError):
+        bt.load_bars(tmp_path, {"AAA"}, "2026-10-01", NOW)
+
+    (tmp_path / "AAA.json").write_text('{"fetched": "2026-12-09", "bars": {"2026-10-01": [5, 5, 5, 5, 5]}}', encoding="utf-8")
+    bars, sources = bt.load_bars(tmp_path, {"AAA"}, "2026-10-01", NOW)
+    assert bars["AAA"] == {"2026-10-01": [5, 5, 5, 5, 5]} and sources == {"AAA": "이전 캐시(2026-12-09)"}
+    assert bt.source_counts({"AAA": "Meritz", "BBB": "Meritz", "SPY": "Yahoo"}) == "Meritz 2, Yahoo 1"

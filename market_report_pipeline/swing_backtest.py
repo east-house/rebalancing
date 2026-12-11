@@ -8,7 +8,8 @@ What it does:
 
 * copies the published market-report bundles from R2 (``--download``) and turns every bundle into
   the account's own swing plan with scripts/swing/swingPlanBatch.ts (same code as the account);
-* loads daily bars from Yahoo for every candidate and SPY;
+* loads daily bars for every candidate and SPY from Meritz quotes (read-only /market/ path), from
+  Yahoo when Meritz fails, and from the last cached copy when both fail;
 * runs the account's own rule functions (``swing_account.buy`` / ``apply_bar`` / ``settle``) on
   those daily bars, once per variant, and writes a comparison report.
 
@@ -26,6 +27,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import logging
 import math
 import os
 import shutil
@@ -39,6 +41,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from . import meritz_quotes
 from . import swing_account as swing
 from .swing_analysis import mirror, r2_reader
 from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
@@ -48,6 +51,7 @@ CACHE_DIR = PROJECT_ROOT / "data" / "cache" / "swing-backtest"
 OUTPUT_DIR = PROJECT_ROOT / "data" / "results" / "swing-backtest"
 NEW_YORK = ZoneInfo("America/New_York")
 BENCHMARK = "SPY"
+LOGGER = logging.getLogger(__name__)
 DEFAULT_START = "2026-10-01"
 #: The trading page calls ×0.25 "방어" (see tradingRules.sizeGuide).
 DEFENSIVE_MULTIPLIER = 0.25
@@ -267,8 +271,16 @@ def _monthly(results) -> list[str]:
     return lines
 
 
+def source_counts(sources: dict[str, str]) -> str:
+    counts: dict[str, int] = {}
+    for source in sources.values():
+        counts[source] = counts.get(source, 0) + 1
+    return ", ".join(f"{name} {count}" for name, count in sorted(counts.items()))
+
+
 def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[RoundTrip]]],
-           plans: list[dict], days: list[str], bars: dict[str, dict[str, Bar]]) -> str:
+           plans: list[dict], days: list[str], bars: dict[str, dict[str, Bar]],
+           sources: dict[str, str] | None = None) -> str:
     spy = bars[BENCHMARK]
     spy_curve = [spy[day][4] for day in days if day in spy]
     spy_return = spy[days[-1]][4] / spy[days[0]][1] - 1
@@ -280,6 +292,7 @@ def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[Rou
         "- 계좌와 같은 규칙 함수(시작금 $10,000, 종목당 $2,000 × 비중, 수수료 편도 0.1%, 정수 주식)를 일봉에 적용했습니다.",
         "- 일봉은 하루 안의 순서를 모르므로 시가 매수 뒤 손절을 먼저 확인합니다. 같은 날 익절가에 먼저 닿았어도 손절로 계산하는 보수적 근사입니다.",
         f"- 비교 기준: SPY를 첫날 시가에 사서 보유 {_pct(spy_return)} (종가 기준 최대 낙폭 {_pct(max_drawdown(spy_curve))})",
+        *([f"- 일봉 출처(종목 수): {source_counts(sources)}"] if sources else []),
         "", "## 1. 계좌 결과", "",
         "| 규칙 | 최종 자산 | 수익률 | 최대 낙폭 | 평균 투자 비중 | 매수 | 승률 | 거래당 평균 | 손익비(PF) |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
@@ -359,24 +372,49 @@ def fetch_daily(symbol: str, start: datetime, end: datetime, *, retries: int = 4
     raise RuntimeError(f"Yahoo 1d {symbol} 수집 실패: {last}") from last
 
 
-def load_bars(folder: Path, tickers: set[str], start: str, now: datetime) -> dict[str, dict[str, Bar]]:
-    """Daily bars per ticker, refetched once per New York day; today's session is left out until after 17:00."""
+def fetch_daily_any(symbol: str, start: str, begin: datetime, end: datetime) -> tuple[dict[str, Bar], str]:
+    """Daily bars from Meritz when they reach back to ``start``, else from Yahoo: (bars, source)."""
+
+    try:
+        bars = meritz_quotes.fetch_daily_bars(symbol, begin.astimezone(NEW_YORK).date(), end.astimezone(NEW_YORK).date())
+        if bars and min(bars) <= start:
+            return bars, "Meritz"
+        LOGGER.warning("%s: Meritz daily bars do not reach back to %s; using Yahoo", symbol, start)
+    except (meritz_quotes.MeritzUnavailable, requests.RequestException, ValueError) as error:
+        LOGGER.warning("%s: Meritz daily bars unavailable (%s); using Yahoo", symbol, error)
+    return fetch_daily(symbol, begin, end), "Yahoo"
+
+
+def load_bars(folder: Path, tickers: set[str], start: str, now: datetime
+              ) -> tuple[dict[str, dict[str, Bar]], dict[str, str]]:
+    """Daily bars per ticker, refetched once per New York day; today's session is left out until after 17:00.
+    Also returns each ticker's source (Meritz, Yahoo, or the earlier cache when both fail)."""
 
     folder.mkdir(parents=True, exist_ok=True)
     local = now.astimezone(NEW_YORK)
     begin = datetime.fromisoformat(start).replace(tzinfo=timezone.utc) - timedelta(days=7)
-    bars = {}
+    bars, sources = {}, {}
     for ticker in sorted(tickers):
         path = folder / f"{ticker.replace('^', '_')}.json"
         cached = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
-        if not cached or cached.get("fetched") != local.date().isoformat():
-            cached = {"fetched": local.date().isoformat(), "bars": fetch_daily(ticker, begin, now + timedelta(days=1))}
-            path.write_text(json.dumps(cached), encoding="utf-8")
+        if cached and cached.get("fetched") == local.date().isoformat():
+            source = cached.get("source", "Yahoo")
+        else:
+            try:
+                fetched, source = fetch_daily_any(ticker, start, begin, now + timedelta(days=1))
+                cached = {"fetched": local.date().isoformat(), "source": source, "bars": fetched}
+                path.write_text(json.dumps(cached), encoding="utf-8")
+            except RuntimeError:
+                if not cached:
+                    raise
+                LOGGER.warning("%s: Meritz and Yahoo failed; using the copy fetched %s", ticker, cached.get("fetched"))
+                source = f"이전 캐시({cached.get('fetched')})"
         series = dict(cached["bars"])
         if local.hour < 17:
             series.pop(local.date().isoformat(), None)
         bars[ticker] = series
-    return bars
+        sources[ticker] = source
+    return bars, sources
 
 
 def write_trades(path: Path, results) -> None:
@@ -409,14 +447,14 @@ def main(argv: list[str] | None = None) -> int:
     if not plans:
         raise SystemExit("no plans: run with --download first")
     tickers = {item["ticker"] for plan in plans for item in plan["candidates"]} | {BENCHMARK}
-    bars = load_bars(args.dir / "bars", tickers, plans[0]["tradeDate"], datetime.now(timezone.utc))
+    bars, sources = load_bars(args.dir / "bars", tickers, plans[0]["tradeDate"], datetime.now(timezone.utc))
     days = sorted(day for day in bars[BENCHMARK] if day >= plans[0]["tradeDate"])
     results = []
     for variant in VARIANTS:
         account, curve, entries = simulate(variant, plans, bars, days)
         results.append((variant, curve, round_trips(variant, account, entries)))
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "report.md").write_text(report(results, plans, days, bars), encoding="utf-8")
+    (args.out / "report.md").write_text(report(results, plans, days, bars, sources), encoding="utf-8")
     write_trades(args.out / "trades.csv", results)
     print(f"saved {args.out / 'report.md'} and {args.out / 'trades.csv'}")
     return 0

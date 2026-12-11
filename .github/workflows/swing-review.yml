@@ -26,6 +26,9 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME || vars.R2_BUCKET_NAME }}
+      # Daily bars for the backtest; quote calls only (market_report_pipeline/meritz_quotes.py refuses any non-/market/ path).
+      MERITZ_APP_KEY: ${{ secrets.MERITZ_APP_KEY }}
+      MERITZ_APP_SECRET: ${{ secrets.MERITZ_APP_SECRET }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -44,6 +47,8 @@ jobs:
       - name: Replay the live research records
         run: python -m market_report_pipeline.swing_analysis --download > /dev/null
       - name: Backtest on daily bars
+        # The issue is still posted when no bars can be had; its backtest section then says so.
+        continue-on-error: true
         run: python -m market_report_pipeline.swing_backtest --download
       - name: Compose the review
         run: python -m market_report_pipeline.swing_review --out review.md --title-out review-title.txt

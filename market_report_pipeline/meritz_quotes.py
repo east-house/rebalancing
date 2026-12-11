@@ -8,7 +8,7 @@ the Meritz account behind the app key. The token is issued and reused by split_g
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, time as clock, timezone
 from zoneinfo import ZoneInfo
 
 import requests
@@ -18,8 +18,14 @@ from .split_gap import MERITZ_BASE_URL, _mac_address, _meritz_access_token, _mer
 KST = ZoneInfo("Asia/Seoul")
 ALLOWED_PREFIX = "/market/"
 MINUTES_PATH = "/market/v1/overseas/candles/minutes"
+DAYS_PATH = "/market/v1/overseas/candles/days"
+NEW_YORK = ZoneInfo("America/New_York")
+SESSION_OPEN = clock(9, 30)
+MAX_DAY_PAGES = 5
 EXCHANGES = ("OQ", "NY", "AX")
 OK_CODES = {"0000", "0001"}
+# The daily path also answers 5820/5822 with usable rows (split_gap accepts the same codes).
+DAY_OK_CODES = OK_CODES | {"5820", "5822"}
 BAR_SECONDS = 300
 MAX_PAGES = 8  # 40 bars a page: about 13 hours of 5-minute bars
 _exchange_of: dict[str, str] = {}
@@ -101,3 +107,55 @@ def fetch_minute_bars(symbol: str, start: datetime, end: datetime) -> tuple[list
             unique = {bar[0]: bar for bar in bars if start.timestamp() <= bar[0] <= end.timestamp()}
             return [unique[stamp] for stamp in sorted(unique)], reached
     raise MeritzUnavailable(f"Meritz has no 5-minute bars for {symbol}")
+
+
+def _day_bar(row: dict) -> tuple[str, list] | None:
+    """A Meritz daily row as (New York session date, [stamp, open, high, low, close]). The row's
+    ``date`` is the US session date (as split_gap reads it); the stamp is that session's 09:30
+    New York open, the same instant Yahoo's daily bars carry."""
+
+    try:
+        day = datetime.strptime(str(row["date"]), "%Y%m%d").date()
+        values = [float(row[key]) for key in ("oprc", "hprc", "lprc", "prpr")]
+    except (KeyError, TypeError, ValueError):
+        return None
+    if min(values) <= 0:
+        return None
+    stamp = int(datetime.combine(day, SESSION_OPEN, NEW_YORK).timestamp())
+    return day.isoformat(), [stamp, *(round(value, 4) for value in values)]
+
+
+def _day_pages(exchange: str, symbol: str, start: date, end: date) -> dict[str, list]:
+    bars: dict[str, list] = {}
+    key = None
+    for _ in range(MAX_DAY_PAGES):
+        params = {"mrkt_div_code": "OV", "mrkt_cls_code": exchange, "iscd": symbol, "dely_rltm_cls_code": "1",
+                  "mod_stpr_cls_code": "0", "from": f"{start:%Y%m%d}", "to": f"{end:%Y%m%d}"}
+        if key:
+            params.update(tr_cont="1", tr_cont_key=key)
+        body = market_get(DAYS_PATH, params)
+        code = str(body.get("rsp_cd") or "")
+        if code not in DAY_OK_CODES:
+            raise MeritzUnavailable(f"Meritz rsp_cd {code or 'missing'}")
+        page = dict(bar for bar in (_day_bar(row) for row in body.get("data") or []) if bar)
+        bars.update(page)
+        if not page or min(page) <= start.isoformat():
+            return bars
+        if body.get("tr_cont") != "1" or not body.get("tr_cont_key"):
+            return bars
+        key = body["tr_cont_key"]
+    return bars
+
+
+def fetch_daily_bars(symbol: str, start: date, end: date) -> dict[str, list]:
+    """Split-adjusted daily bars keyed by New York session date between two dates (inclusive).
+    Raises MeritzUnavailable when no exchange answers with bars."""
+
+    symbol = symbol.upper()
+    exchanges = [_exchange_of[symbol]] if symbol in _exchange_of else list(EXCHANGES)
+    for exchange in exchanges:
+        bars = _day_pages(exchange, symbol, start, end)
+        if bars:
+            _exchange_of[symbol] = exchange
+            return {day: bars[day] for day in sorted(bars) if start.isoformat() <= day <= end.isoformat()}
+    raise MeritzUnavailable(f"Meritz has no daily bars for {symbol}")
