@@ -22,7 +22,7 @@ const nyDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Am
 const nyTime = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)) : "—");
 
 const RULES = [
-  ["매수", "매매 리포트의 우선 후보를 장 시작(첫 5분 봉 시가)에 종목당 최대 $2,000 × 그날 리포트의 시장 비중(평소의 ×1~×0.25)만큼 매수. 그 가격에서 1차 익절가까지가 손절선까지보다 가까우면(손익비 1:1 미만) 건너뜀"],
+  ["매수", "매매 리포트의 우선 후보를 장 시작(첫 5분 봉 시가)에 종목당 최대 $2,000 × 그날 리포트의 시장 비중(평소의 ×1~×0.25)만큼 매수"],
   ["확인", "1시간마다 5분 봉의 고가·저가로 손절선·익절선 도달 여부를 확인해 그 가격에 체결"],
   ["익절", "1차(ATR 2배)에서 절반 매도 → MDD·2차 중 가까운 가격에서 나머지 매도, 그 전에 최고 종가 −3 ATR이면 정리"],
   ["보유", "10거래일 안에 1차 미도달 시 종가 정리, 최대 20거래일 · 거래비용 편도 0.1%"],

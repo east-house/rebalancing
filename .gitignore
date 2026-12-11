@@ -51,4 +51,5 @@ public/data/site/
 
 # Swing research records copied for local analysis
 data/cache/swing-research/
+data/cache/swing-backtest/
 r2-prune-candidates.txt

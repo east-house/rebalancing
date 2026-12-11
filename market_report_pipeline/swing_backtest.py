@@ -1,0 +1,435 @@
+"""Daily-bar backtest of the swing mock account over past market-report bundles (read only).
+
+Why: the live research records grow by one session a day, so rule changes would wait weeks for a
+sample. The market reports have carried trade levels since about 2026-10, across several market
+states, so their swing plans can be replayed now.
+
+What it does:
+
+* copies the published market-report bundles from R2 (``--download``) and turns every bundle into
+  the account's own swing plan with scripts/swing/swingPlanBatch.ts (same code as the account);
+* loads daily bars from Yahoo for every candidate and SPY;
+* runs the account's own rule functions (``swing_account.buy`` / ``apply_bar`` / ``settle``) on
+  those daily bars, once per variant, and writes a comparison report.
+
+Daily bars cannot tell what happened first inside a day: the entry is the open, the day's range is
+then checked with the stop first (as the account does when one bar hits both), so a day that hit
+the target before the stop counts as a loss. Results are therefore a conservative approximation.
+Nothing here writes to R2, the account or any report; dates are the bundles' own tradeDate and
+the XNYS sessions of SPY's daily bars (New York dates), with no conversion of the project's dates.
+
+  uv run --with-requirements requirements-market-report.txt python -m market_report_pipeline.swing_backtest --download
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import shutil
+import statistics
+import subprocess
+import time
+from dataclasses import dataclass, fields
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import requests
+
+from . import swing_account as swing
+from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CACHE_DIR = PROJECT_ROOT / "data" / "cache" / "swing-backtest"
+OUTPUT_DIR = PROJECT_ROOT / "data" / "results" / "swing-backtest"
+NEW_YORK = ZoneInfo("America/New_York")
+BENCHMARK = "SPY"
+DEFAULT_START = "2026-10-01"
+#: The trading page calls ×0.25 "방어" (see tradingRules.sizeGuide).
+DEFENSIVE_MULTIPLIER = 0.25
+
+Bar = list  # [ts, open, high, low, close]
+
+
+@dataclass(frozen=True)
+class Variant:
+    name: str
+    #: 0 (the account's value) turns the check off: the first point is always above the price when buying.
+    min_reward_risk: float = swing.MIN_REWARD_RISK
+    #: Slot × the report's size multiplier; False buys full slots.
+    sized: bool = True
+    skip_defensive: bool = False
+    one_per_group: bool = False
+    skip_event_days: bool = False
+
+
+VARIANTS = (
+    Variant("비중 없음(12/08까지)", sized=False),
+    Variant("비중 없음 + 1:1 손익비", min_reward_risk=1.0, sized=False),
+    Variant("비중 + 1:1 손익비(12/10)", min_reward_risk=1.0),
+    Variant("현재 계좌(비중)"),
+    Variant("현재 + 방어 국면 신규 매수 없음", skip_defensive=True),
+    Variant("현재 + 섹터당 1종목", one_per_group=True),
+    Variant("현재 + 일정 경고일 매수 보류", skip_event_days=True),
+    Variant("현재 + 세 가지 모두", skip_defensive=True, one_per_group=True, skip_event_days=True),
+)
+
+
+CURRENT = "현재 계좌(비중)"
+
+
+@dataclass(frozen=True)
+class RoundTrip:
+    variant: str
+    ticker: str
+    entry_date: str
+    exit_date: str | None
+    state: str
+    setup: str
+    group: str
+    ret: float
+    finished: bool
+    reasons: str
+    #: (first point − entry) / (entry − stop) at the entry, and the report's size guide that day.
+    reward_risk: float | None = None
+    size_guide: float | None = None
+
+
+# --------------------------------------------------------------------------------------------
+# Simulation (pure apart from the dicts it builds)
+
+
+def _held_groups(account: dict, groups: dict[str, str]) -> set[str]:
+    return {groups.get(position["ticker"], position["ticker"]) for position in account["positions"]}
+
+
+def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], variant: Variant,
+          groups: dict[str, str], entries: dict[tuple[str, str], dict]) -> dict:
+    market = (plan.get("research") or {}).get("market") or {}
+    multiplier = swing.size_multiplier(plan) if variant.sized else 1.0
+    if variant.skip_defensive and plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:
+        return account
+    if variant.skip_event_days and market.get("eventGate"):
+        return account
+    group_of = {row["ticker"]: row.get("group") or row["ticker"] for row in (plan.get("research") or {}).get("universe") or []}
+    for item in plan["candidates"]:
+        bar = bars.get(item["ticker"], {}).get(day)
+        if bar is None:
+            continue
+        group = group_of.get(item["ticker"], item["ticker"])
+        if variant.one_per_group and group in _held_groups(account, groups):
+            continue
+        # One second before the day bar, so apply_bar checks that day's range after the entry.
+        account, skipped = swing.buy(account, item, day, bar[0] - 1, bar[1], False, multiplier, variant.min_reward_risk)
+        if skipped is None:
+            groups[item["ticker"]] = group
+            risk = bar[1] - item["stop"]
+            entries[(item["ticker"], day)] = {"state": market.get("state") or "—", "setup": item["setup"], "group": group,
+                                              "reward_risk": (item["target1"] - bar[1]) / risk if risk > 0 else None,
+                                              "size_guide": plan.get("sizeMultiplier")}
+    return account
+
+
+def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]], days: list[str]
+             ) -> tuple[dict, list[tuple[str, float, float]], dict[tuple[str, str], dict]]:
+    """The account run day by day: (account, [(day, equity, invested)], entry notes by (ticker, day))."""
+
+    by_day = {plan["tradeDate"]: plan for plan in plans}
+    account = swing.new_account(days[0])
+    groups: dict[str, str] = {}
+    entries: dict[tuple[str, str], dict] = {}
+    curve = []
+    for day in days:
+        if day in by_day:
+            account = _open(account, by_day[day], day, bars, variant, groups, entries)
+        for position in list(account["positions"]):
+            bar = bars.get(position["ticker"], {}).get(day)
+            if bar is not None:
+                account = swing.apply_bar(account, position["ticker"], bar, day)
+        closes = {p["ticker"]: (bars[p["ticker"]][day][0], bars[p["ticker"]][day][4])
+                  for p in account["positions"] if day in bars.get(p["ticker"], {})}
+        account = swing.settle(account, day, closes)
+        invested = sum(p["shares"] * p["lastPrice"] for p in account["positions"])
+        curve.append((day, account["cash"] + invested, invested))
+    return account, curve, entries
+
+
+def round_trips(variant: Variant, account: dict, entries: dict[tuple[str, str], dict]) -> list[RoundTrip]:
+    """Each buy to its last sell; positions still open are valued at their last price less the sell fee."""
+
+    open_lots: dict[str, dict] = {}
+    trips = []
+
+    def close(lot: dict, exit_date: str | None, value: float, finished: bool) -> None:
+        note = entries.get((lot["ticker"], lot["date"]), {})
+        trips.append(RoundTrip(variant.name, lot["ticker"], lot["date"], exit_date, note.get("state", "—"),
+                               note.get("setup", "—"), note.get("group", "—"), value / lot["cost"] - 1, finished,
+                               " / ".join(lot["reasons"]), note.get("reward_risk"), note.get("size_guide")))
+
+    for trade in account["trades"]:
+        ticker = trade["ticker"]
+        if trade["side"] == "BUY":
+            open_lots[ticker] = {"ticker": ticker, "date": trade["date"], "cost": trade["shares"] * trade["price"] + trade["fee"],
+                                 "proceeds": 0.0, "shares": trade["shares"], "reasons": []}
+            continue
+        lot = open_lots[ticker]
+        lot["proceeds"] += trade["shares"] * trade["price"] - trade["fee"]
+        lot["shares"] -= trade["shares"]
+        lot["reasons"].append(trade["reason"])
+        if lot["shares"] == 0:
+            close(lot, trade["date"], lot["proceeds"], True)
+            del open_lots[ticker]
+    for position in account["positions"]:
+        lot = open_lots.get(position["ticker"])
+        if lot:
+            value = lot["proceeds"] + position["shares"] * position["lastPrice"] * (1 - swing.FEE_RATE)
+            close({**lot, "reasons": [*lot["reasons"], "보유 중"]}, None, value, False)
+    return trips
+
+
+def max_drawdown(values: list[float]) -> float:
+    peak, worst = -math.inf, 0.0
+    for value in values:
+        peak = max(peak, value)
+        worst = min(worst, value / peak - 1)
+    return worst
+
+
+def summarize(trips: list[RoundTrip]) -> dict:
+    returns = [trip.ret for trip in trips]
+    gains = sum(r for r in returns if r > 0)
+    losses = -sum(r for r in returns if r < 0)
+    return {"count": len(trips), "finished": sum(t.finished for t in trips),
+            "win": sum(r > 0 for r in returns) / len(returns) if returns else None,
+            "mean": statistics.fmean(returns) if returns else None,
+            "median": statistics.median(returns) if returns else None,
+            "pf": gains / losses if losses else None}
+
+
+# --------------------------------------------------------------------------------------------
+# Report
+
+
+def _pct(value: float | None) -> str:
+    return "—" if value is None else f"{value * 100:+.2f}%"
+
+
+def _num(value: float | None) -> str:
+    return "—" if value is None else f"{value:.2f}"
+
+
+def _trip_table(groups: dict[str, list[RoundTrip]]) -> list[str]:
+    lines = ["| 구분 | 거래 | 종료 | 승률 | 평균 | 중앙값 | 손익비(PF) |", "|---|---:|---:|---:|---:|---:|---:|"]
+    for name, trips in groups.items():
+        s = summarize(trips)
+        win = "—" if s["win"] is None else f"{s['win'] * 100:.0f}%"
+        lines.append(f"| {name} | {s['count']} | {s['finished']} | {win} | {_pct(s['mean'])} | {_pct(s['median'])} | {_num(s['pf'])} |")
+    return lines
+
+
+def _by(trips: list[RoundTrip], key) -> dict[str, list[RoundTrip]]:
+    out: dict[str, list[RoundTrip]] = {}
+    for trip in trips:
+        out.setdefault(key(trip), []).append(trip)
+    return dict(sorted(out.items(), key=lambda item: -len(item[1])))
+
+
+def _reward_risk_band(trip: RoundTrip) -> str:
+    if trip.reward_risk is None:
+        return "—"
+    if trip.reward_risk < 0.5:
+        return "손익비 0.5 미만"
+    return "손익비 0.5~1" if trip.reward_risk < 1 else "손익비 1 이상"
+
+
+def _by_plan_state(plans: list[dict]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for plan in plans:
+        state = ((plan.get("research") or {}).get("market") or {}).get("state") or "—"
+        counts[state] = counts.get(state, 0) + 1
+    return dict(sorted(counts.items(), key=lambda item: -item[1]))
+
+
+def _monthly(results) -> list[str]:
+    months = sorted({day[:7] for _, curve, _ in results for day, _, _ in curve})
+    lines = ["| 규칙 | " + " | ".join(months) + " |", "|---|" + "---:|" * len(months)]
+    for variant, curve, _ in results:
+        cells, previous = [], swing.INITIAL_CASH
+        for month in months:
+            values = [value for day, value, _ in curve if day[:7] == month]
+            cells.append(_pct(values[-1] / previous - 1) if values else "—")
+            previous = values[-1] if values else previous
+        lines.append(f"| {variant.name} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[RoundTrip]]],
+           plans: list[dict], days: list[str], bars: dict[str, dict[str, Bar]]) -> str:
+    spy = bars[BENCHMARK]
+    spy_curve = [spy[day][4] for day in days if day in spy]
+    spy_return = spy[days[-1]][4] / spy[days[0]][1] - 1
+    states = _by_plan_state(plans)
+    lines = [
+        "# 스윙 전략 백테스트 (일봉)", "",
+        f"- 기간: {days[0]} ~ {days[-1]} ({len(days)}거래일), 매매 리포트 {len(plans)}개",
+        f"- 리포트의 시장 상태(리포트 수): {', '.join(f'{name} {count}' for name, count in states.items())}",
+        "- 계좌와 같은 규칙 함수(시작금 $10,000, 종목당 $2,000 × 비중, 수수료 편도 0.1%, 정수 주식)를 일봉에 적용했습니다.",
+        "- 일봉은 하루 안의 순서를 모르므로 시가 매수 뒤 손절을 먼저 확인합니다. 같은 날 익절가에 먼저 닿았어도 손절로 계산하는 보수적 근사입니다.",
+        f"- 비교 기준: SPY를 첫날 시가에 사서 보유 {_pct(spy_return)} (종가 기준 최대 낙폭 {_pct(max_drawdown(spy_curve))})",
+        "", "## 1. 계좌 결과", "",
+        "| 규칙 | 최종 자산 | 수익률 | 최대 낙폭 | 평균 투자 비중 | 매수 | 승률 | 거래당 평균 | 손익비(PF) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for variant, curve, trips in results:
+        equity = [value for _, value, _ in curve]
+        exposure = statistics.fmean(invested / value for _, value, invested in curve) if curve else 0
+        s = summarize(trips)
+        win = "—" if s["win"] is None else f"{s['win'] * 100:.0f}%"
+        lines.append(f"| {variant.name} | ${equity[-1]:,.2f} | {_pct(equity[-1] / swing.INITIAL_CASH - 1)} | "
+                     f"{_pct(max_drawdown(equity))} | {exposure * 100:.0f}% | {s['count']} | {win} | {_pct(s['mean'])} | {_num(s['pf'])} |")
+    base = next(trips for variant, _, trips in results if variant.name == VARIANTS[0].name)
+    current = next(trips for variant, _, trips in results if variant.name == CURRENT)
+    lines += ["", "## 2. 시장 상태별 거래 (비중 없음 규칙, 매수일 리포트의 상태)", "", *_trip_table(_by(base, lambda t: t.state)),
+              "", "## 3. 시장 상태별 거래 (현재 계좌)", "", *_trip_table(_by(current, lambda t: t.state)),
+              "", "## 4. 셋업별 거래 (비중 없음 규칙)", "", *_trip_table(_by(base, lambda t: t.setup)),
+              "", "## 5. 셋업별 거래 (현재 계좌)", "", *_trip_table(_by(current, lambda t: t.setup)),
+              "", "## 6. 비중 없음 규칙 거래를 매수 시점 손익비로 나눔 (같은 거래끼리 비교)", "",
+              *_trip_table(_by(base, _reward_risk_band)),
+              "", "## 7. 비중 없음 규칙 거래를 그날 리포트 비중으로 나눔", "",
+              *_trip_table(_by(base, lambda t: "—" if t.size_guide is None else f"×{t.size_guide:g}")),
+              "", "## 8. 월별 계좌 수익률", "", *_monthly(results)]
+    return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------------------------
+# Data
+
+
+def _npx() -> str:
+    npx = shutil.which("npx") or shutil.which("npx.cmd")
+    if npx is None:
+        raise SystemExit("npx not found")
+    return npx
+
+
+def download_bundles(folder: Path, bucket: str, start: str) -> int:
+    """Copy the published market-report bundles from ``start`` (display date) on; read only."""
+
+    def get(key: str, target: Path) -> None:
+        subprocess.run([_npx(), "wrangler", "r2", "object", "get", f"{bucket}/{key}", "--remote", "--file", str(target)],
+                       check=True, capture_output=True, cwd=PROJECT_ROOT)
+
+    folder.mkdir(parents=True, exist_ok=True)
+    manifest = folder / ".manifest"
+    get("report-publications/morning/current.json", manifest)
+    objects = json.loads(manifest.read_text(encoding="utf-8"))["objects"]
+    copied = 0
+    for logical, entry in sorted(objects.items()):
+        name = Path(logical).name
+        if not (logical.startswith("market-reports/20") and name.endswith(".json")) or name[:10] < start:
+            continue
+        target, digest = folder / name, folder / f".{Path(name).stem}.sha256"
+        if target.exists() and digest.exists() and digest.read_text().strip() == entry["sha256"]:
+            continue
+        get(entry["key"], target)
+        digest.write_text(entry["sha256"])
+        copied += 1
+    return copied
+
+
+def build_plans(folder: Path, target: Path) -> list[dict]:
+    subprocess.run([_npx(), "vite-node", "scripts/swing/swingPlanBatch.ts", "--", str(folder), str(target)],
+                   check=True, cwd=PROJECT_ROOT)
+    return json.loads(target.read_text(encoding="utf-8"))
+
+
+def fetch_daily(symbol: str, start: datetime, end: datetime, *, retries: int = 4) -> dict[str, Bar]:
+    """Yahoo daily bars keyed by their New York session date."""
+
+    params = {"period1": int(start.timestamp()), "period2": int(end.timestamp()), "interval": "1d"}
+    headers = {"Accept": "application/json", "User-Agent": "rebalancing-swing-backtest/1.0 data-pipeline"}
+    last: Exception | None = None
+    for attempt in range(1, retries + 1):
+        url = (YAHOO_CHART_URL if attempt % 2 else YAHOO_CHART_FALLBACK_URL).format(symbol=yahoo_symbol(symbol))
+        try:
+            response = requests.get(url, params=params, headers=headers, timeout=20)
+            response.raise_for_status()
+            result = response.json()["chart"]["result"][0]
+            quote = result["indicators"]["quote"][0]
+            out = {}
+            for index, stamp in enumerate(result.get("timestamp") or []):
+                values = [quote[key][index] for key in ("open", "high", "low", "close")]
+                if all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+                    day = datetime.fromtimestamp(stamp, NEW_YORK).date().isoformat()
+                    out[day] = [int(stamp), *(round(float(v), 4) for v in values)]
+            return out
+        except Exception as error:  # noqa: BLE001 - retried, then raised with context
+            last = error
+            if attempt < retries:
+                time.sleep(min(20, 2 ** attempt))
+    raise RuntimeError(f"Yahoo 1d {symbol} 수집 실패: {last}") from last
+
+
+def load_bars(folder: Path, tickers: set[str], start: str, now: datetime) -> dict[str, dict[str, Bar]]:
+    """Daily bars per ticker, refetched once per New York day; today's session is left out until after 17:00."""
+
+    folder.mkdir(parents=True, exist_ok=True)
+    local = now.astimezone(NEW_YORK)
+    begin = datetime.fromisoformat(start).replace(tzinfo=timezone.utc) - timedelta(days=7)
+    bars = {}
+    for ticker in sorted(tickers):
+        path = folder / f"{ticker.replace('^', '_')}.json"
+        cached = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+        if not cached or cached.get("fetched") != local.date().isoformat():
+            cached = {"fetched": local.date().isoformat(), "bars": fetch_daily(ticker, begin, now + timedelta(days=1))}
+            path.write_text(json.dumps(cached), encoding="utf-8")
+        series = dict(cached["bars"])
+        if local.hour < 17:
+            series.pop(local.date().isoformat(), None)
+        bars[ticker] = series
+    return bars
+
+
+def write_trades(path: Path, results) -> None:
+    with path.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([field.name for field in fields(RoundTrip)])
+        for _, _, trips in results:
+            writer.writerows([[t.variant, t.ticker, t.entry_date, t.exit_date or "", t.state, t.setup, t.group,
+                               f"{t.ret:.6f}", t.finished, t.reasons,
+                               "" if t.reward_risk is None else f"{t.reward_risk:.3f}", "" if t.size_guide is None else t.size_guide]
+                              for t in trips])
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--dir", type=Path, default=CACHE_DIR)
+    parser.add_argument("--download", action="store_true", help="copy market-report bundles from R2 first (read only)")
+    parser.add_argument("--bucket", default="closeprice")
+    parser.add_argument("--start", default=DEFAULT_START, help="first tradeDate to use")
+    parser.add_argument("--out", type=Path, default=OUTPUT_DIR)
+    args = parser.parse_args(argv)
+    bundles = args.dir / "bundles"
+    if args.download:
+        print(f"copied {download_bundles(bundles, args.bucket, args.start)} bundles")
+    plans = [plan for plan in build_plans(bundles, args.dir / "plans.json") if plan["tradeDate"] >= args.start]
+    if not plans:
+        raise SystemExit("no plans: run with --download first")
+    tickers = {item["ticker"] for plan in plans for item in plan["candidates"]} | {BENCHMARK}
+    bars = load_bars(args.dir / "bars", tickers, plans[0]["tradeDate"], datetime.now(timezone.utc))
+    days = sorted(day for day in bars[BENCHMARK] if day >= plans[0]["tradeDate"])
+    results = []
+    for variant in VARIANTS:
+        account, curve, entries = simulate(variant, plans, bars, days)
+        results.append((variant, curve, round_trips(variant, account, entries)))
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "report.md").write_text(report(results, plans, days, bars), encoding="utf-8")
+    write_trades(args.out / "trades.csv", results)
+    print(f"saved {args.out / 'report.md'} and {args.out / 'trades.csv'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -56,13 +56,12 @@ def test_a_late_first_run_buys_at_the_latest_bar_and_says_so():
     assert account["trades"][0]["price"] == 99.5 and account["trades"][0]["reason"] == "장 시작 매수 (지연)"
 
 
-def test_skips_an_open_that_leaves_the_first_point_nearer_than_the_stop():
-    # 101: 4 to the first point (105) and 6 to the stop (95), under 1:1; 100 is exactly 1:1 and buys.
-    account, records = step(None, {}, at(6), bars_from([(0, 101, 102, 100, 101.5)]))
-    assert account["trades"] == []
-    assert records[DAY]["candidates"][0]["skipped"] == "손익비 1:1 미만(1차 익절가가 손절폭보다 가까움)"
-    account, _ = step(None, {}, at(6), bars_from([(0, 100, 101, 99, 100.5)]))
-    assert account["trades"][0]["price"] == 100
+def test_the_account_has_no_reward_to_risk_check_but_buy_can_apply_one():
+    # 101: 4 to the first point (105) and 6 to the stop (95), under 1:1.
+    account, _ = step(None, {}, at(6), bars_from([(0, 101, 102, 100, 101.5)]))
+    assert account["trades"][0]["price"] == 101
+    _, skipped = swing.buy(swing.new_account(DAY), ITEM, DAY, OPEN.timestamp(), 101, False, min_reward_risk=1.0)
+    assert skipped == "손익비 1:1 미만(1차 익절가가 손절폭보다 가까움)"
 
 
 def test_buys_only_the_trading_pages_size_share_of_a_slot():

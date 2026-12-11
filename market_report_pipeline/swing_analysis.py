@@ -63,7 +63,7 @@ class Rules:
 
 
 SCENARIOS = (
-    # The account bought on this rule through 2026-12-09; since then it also needs the 1:1 below.
+    # The account's rule (it also required the 1:1 below on 2026-12-10 only).
     Rules("기본 규칙"),
     Rules("30분 뒤 매수", entry_delay=30),
     Rules("60분 뒤 매수", entry_delay=60),
@@ -73,7 +73,7 @@ SCENARIOS = (
     Rules("30분 뒤 + 손절 1 ATR", entry_delay=30, stop_atr=1.0),
     Rules("손절폭 최소 0.5 ATR", min_stop_atr=0.5),
     Rules("손절폭 최소 1 ATR", min_stop_atr=1.0),
-    Rules("손익비 1:1 이상만 매수 (계좌 규칙)", min_reward_risk=1.0),
+    Rules("손익비 1:1 이상만 매수 (12/10에만 적용)", min_reward_risk=1.0),
 )
 
 

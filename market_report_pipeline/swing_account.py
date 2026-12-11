@@ -55,10 +55,10 @@ FEE_RATE = 0.001
 FIRST_TARGET_SESSIONS = 10
 MAX_HOLD_SESSIONS = 20
 TRAIL_ATR = 3.0
-#: Buy only when the first take-profit point is at least as far above the price as the stop is below.
-#: The trading page sets the first point at 1:1 from its reference price; a "추세 추종" reference is
-#: the 20-day line, so an open well above it leaves a far stop and a near first point.
-MIN_REWARD_RISK = 1.0
+#: Minimum (first point − price) / (price − stop) to buy; 0 means no check. The account required 1:1
+#: on 2026-12-10 only: the daily-bar backtest of 2026-10-01..12-10 (swing_backtest.py) made +1.01%
+#: with it against +4.94% without it (both sized), so it is off. buy() keeps the parameter for the backtest.
+MIN_REWARD_RISK = 0.0
 BAR_SECONDS = 300
 #: A first run this soon after the open still buys at the first bar's open.
 OPEN_WINDOW = timedelta(minutes=15)
@@ -228,7 +228,7 @@ def size_multiplier(plan: dict) -> float:
 
 
 def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: bool,
-        multiplier: float = 1.0) -> tuple[dict, str | None]:
+        multiplier: float = 1.0, min_reward_risk: float = MIN_REWARD_RISK) -> tuple[dict, str | None]:
     """Buy one candidate; returns the account and a skip reason when nothing was bought."""
 
     if any(position["ticker"] == item["ticker"] for position in account["positions"]):
@@ -237,7 +237,7 @@ def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: b
         return account, "매수가가 손절선 아래"
     if price >= item["target1"]:
         return account, "매수가가 1차 익절가 위"
-    if item["target1"] - price < MIN_REWARD_RISK * (price - item["stop"]):
+    if item["target1"] - price < min_reward_risk * (price - item["stop"]):
         return account, "손익비 1:1 미만(1차 익절가가 손절폭보다 가까움)"
     budget = min(account["initialCash"] / SLOTS * multiplier, account["cash"])
     shares = math.floor(budget / (price * (1 + FEE_RATE)))
