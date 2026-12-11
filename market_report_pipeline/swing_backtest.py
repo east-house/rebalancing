@@ -27,6 +27,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import shutil
 import statistics
 import subprocess
@@ -39,6 +40,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from . import swing_account as swing
+from .swing_analysis import mirror, r2_reader
 from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -315,28 +317,13 @@ def _npx() -> str:
 
 
 def download_bundles(folder: Path, bucket: str, start: str) -> int:
-    """Copy the published market-report bundles from ``start`` (display date) on; read only."""
+    """Copy the published market-report bundles from ``start`` (their display date) on; read only."""
 
-    def get(key: str, target: Path) -> None:
-        subprocess.run([_npx(), "wrangler", "r2", "object", "get", f"{bucket}/{key}", "--remote", "--file", str(target)],
-                       check=True, capture_output=True, cwd=PROJECT_ROOT)
-
-    folder.mkdir(parents=True, exist_ok=True)
-    manifest = folder / ".manifest"
-    get("report-publications/morning/current.json", manifest)
-    objects = json.loads(manifest.read_text(encoding="utf-8"))["objects"]
-    copied = 0
-    for logical, entry in sorted(objects.items()):
+    def accept(logical: str) -> bool:
         name = Path(logical).name
-        if not (logical.startswith("market-reports/20") and name.endswith(".json")) or name[:10] < start:
-            continue
-        target, digest = folder / name, folder / f".{Path(name).stem}.sha256"
-        if target.exists() and digest.exists() and digest.read_text().strip() == entry["sha256"]:
-            continue
-        get(entry["key"], target)
-        digest.write_text(entry["sha256"])
-        copied += 1
-    return copied
+        return logical.startswith("market-reports/20") and name.endswith(".json") and name[:10] >= start
+
+    return mirror(folder, r2_reader(bucket), "morning", accept)
 
 
 def build_plans(folder: Path, target: Path) -> list[dict]:
@@ -407,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--dir", type=Path, default=CACHE_DIR)
     parser.add_argument("--download", action="store_true", help="copy market-report bundles from R2 first (read only)")
-    parser.add_argument("--bucket", default="closeprice")
+    parser.add_argument("--bucket", default=os.environ.get("R2_BUCKET_NAME", "closeprice"))
     parser.add_argument("--start", default=DEFAULT_START, help="first tradeDate to use")
     parser.add_argument("--out", type=Path, default=OUTPUT_DIR)
     args = parser.parse_args(argv)

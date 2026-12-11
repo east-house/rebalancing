@@ -31,6 +31,7 @@ import os
 import shutil
 import statistics
 import subprocess
+import tempfile
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -423,33 +424,61 @@ def load_records(folder: Path) -> list[dict]:
     return sorted((json.loads(path.read_text(encoding="utf-8")) for path in folder.glob("*.json")), key=lambda r: r["date"])
 
 
-def download(folder: Path, bucket: str) -> int:
-    """Copy new or changed research records from R2 (read only). Returns the count copied."""
+def r2_reader(bucket: str) -> Callable[[str], bytes]:
+    """A read-only R2 object getter: the S3 API when R2 credentials are set (GitHub Actions),
+    otherwise wrangler with the local Cloudflare login."""
 
+    if os.environ.get("R2_ACCESS_KEY_ID"):
+        from .publish_market_report_web import _r2_client
+
+        client = _r2_client()
+
+        def read_s3(key: str) -> bytes:
+            body = client.get_object(Bucket=bucket, Key=key)["Body"]
+            try:
+                return body.read()
+            finally:
+                body.close()
+
+        return read_s3
     npx = shutil.which("npx") or shutil.which("npx.cmd")
     if npx is None:
-        raise SystemExit("npx (wrangler) not found; pass --dir with downloaded records instead")
+        raise SystemExit("no R2 credentials and no npx (wrangler); pass --dir with downloaded files instead")
 
-    def get(key: str, target: Path) -> None:
-        subprocess.run([npx, "wrangler", "r2", "object", "get", f"{bucket}/{key}", "--remote", "--file", str(target)],
-                       check=True, capture_output=True, cwd=PROJECT_ROOT)
+    def read_wrangler(key: str) -> bytes:
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder, "object")
+            subprocess.run([npx, "wrangler", "r2", "object", "get", f"{bucket}/{key}", "--remote", "--file", str(target)],
+                           check=True, capture_output=True, cwd=PROJECT_ROOT)
+            return target.read_bytes()
+
+    return read_wrangler
+
+
+def mirror(folder: Path, read: Callable[[str], bytes], product: str, accept: Callable[[str], bool]) -> int:
+    """Copy a product's published objects whose logical key passes ``accept`` into ``folder`` (by file
+    name), skipping unchanged ones by their SHA-256. Read only. Returns the count copied."""
 
     folder.mkdir(parents=True, exist_ok=True)
-    manifest_path = folder / ".manifest"
-    get("report-publications/swing/current.json", manifest_path)
-    objects = json.loads(manifest_path.read_text(encoding="utf-8"))["objects"]
+    objects = json.loads(read(f"report-publications/{product}/current.json"))["objects"]
     copied = 0
     for logical, entry in sorted(objects.items()):
-        if not logical.startswith(RESEARCH_PREFIX):
+        if not accept(logical):
             continue
         target = folder / Path(logical).name
         digest = folder / f".{Path(logical).stem}.sha256"
         if target.exists() and digest.exists() and digest.read_text().strip() == entry["sha256"]:
             continue
-        get(entry["key"], target)
+        target.write_bytes(read(entry["key"]))
         digest.write_text(entry["sha256"])
         copied += 1
     return copied
+
+
+def download(folder: Path, bucket: str) -> int:
+    """Copy new or changed research records from R2 (read only). Returns the count copied."""
+
+    return mirror(folder, r2_reader(bucket), "swing", lambda logical: logical.startswith(RESEARCH_PREFIX))
 
 
 def main(argv: list[str] | None = None) -> int:

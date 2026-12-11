@@ -1,0 +1,73 @@
+name: Swing daily review (issue)
+# After the swing account's close settlement (its last run is requested at 16:35 New York), replays
+# the live research records and the daily-bar backtest, and posts one GitHub issue per session.
+# Read only: it never writes to R2, the account or any report. Rule changes are proposed only as
+# pull requests by a reviewer and reach the account only after a merge. Start times are requested,
+# not guaranteed; a second run for the same session leaves the existing issue alone.
+on:
+  schedule:
+    - cron: "15 18 * * 1-5"
+      timezone: "America/New_York"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: swing-review
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || vars.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME || vars.R2_BUCKET_NAME }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-market-report.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements-market-report.txt
+          npm ci --no-audit --no-fund
+      - name: Replay the live research records
+        run: python -m market_report_pipeline.swing_analysis --download > /dev/null
+      - name: Backtest on daily bars
+        run: python -m market_report_pipeline.swing_backtest --download
+      - name: Compose the review
+        run: python -m market_report_pipeline.swing_review --out review.md --title-out review-title.txt
+      - name: Keep the data and results for the reviewer
+        uses: actions/upload-artifact@v6
+        with:
+          name: swing-review
+          retention-days: 14
+          path: |
+            review.md
+            data/results/swing-analysis/
+            data/results/swing-backtest/
+            data/cache/swing-research/*.json
+            data/cache/swing-backtest/plans.json
+            data/cache/swing-backtest/bars/
+      - name: Post the issue once per session
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          title="$(cat review-title.txt)"
+          gh label create swing-review --color 0E8A16 --description "스윙 모의계좌 매일 복기" --force
+          if gh issue list --label swing-review --state all --search "\"${title}\" in:title" --json title --jq '.[].title' | grep -Fxq "${title}"; then
+            echo "already posted: ${title}"
+          else
+            gh issue create --title "${title}" --label swing-review --body-file review.md
+          fi
