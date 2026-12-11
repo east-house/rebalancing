@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SwingAccount, SwingPosition } from "../../api/swingAccount";
-import { unrealized, valuation } from "./valuation";
+import { openLotBefore, unrealized, valuation } from "./valuation";
 
 const position = (ticker: string, shares: number, entryPrice: number, lastPrice?: number, lastPriceAt?: string): SwingPosition => ({
   ticker, name: ticker, setup: "돌파", entryDate: "2026-12-07", entryAt: "2026-12-07T14:30:00Z", entryPrice, shares, initialShares: shares,
@@ -32,5 +32,18 @@ describe("스윙 계좌 평가", () => {
   it("is cash alone with no positions, dated by the last close", () => {
     const account = { ...base, cash: 10100, days: [{ date: "2026-12-07", equity: 10100, cash: 10100, returnRate: 0.01, positions: 0, buys: 1, sells: 1, realizedPnl: 100 }] };
     expect(valuation(account)).toMatchObject({ equity: 10100, returnRate: expect.closeTo(0.01), asOf: "2026-12-07" });
+  });
+});
+
+describe("이전 거래일에 산 물량", () => {
+  const trade = (id: string, date: string, side: "BUY" | "SELL", shares: number, price = 100) =>
+    ({ id, date, at: `${date}T15:00:00Z`, ticker: "AAA", side, shares, price, fee: 0, realizedPnl: 0, reason: "" });
+  it("returns the buy still held at the session's open, after partial sells", () => {
+    const trades = [trade("1", "2026-12-04", "BUY", 20, 102), trade("2", "2026-12-07", "SELL", 10), trade("3", "2026-12-08", "SELL", 10)];
+    expect(openLotBefore(trades, "AAA", "2026-12-04")).toBeNull();
+    expect(openLotBefore(trades, "AAA", "2026-12-07")).toMatchObject({ date: "2026-12-04", price: 102, shares: 20 });
+    expect(openLotBefore(trades, "AAA", "2026-12-08")).toMatchObject({ shares: 10 });
+    expect(openLotBefore(trades, "AAA", "2026-12-09")).toBeNull();
+    expect(openLotBefore(trades, "BBB", "2026-12-09")).toBeNull();
   });
 });

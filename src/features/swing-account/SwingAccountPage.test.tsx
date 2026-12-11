@@ -65,6 +65,34 @@ describe("스윙 매매 모의계좌", () => {
     expect(summary.getByText(/보유 1종목 · 초기 자금 대비 · 보유 원가 대비 −1.50%/)).toBeTruthy();
   });
 
+  it("tracks a lot bought on an earlier session on that day's chart", async () => {
+    const api = await import("../../api/swingAccount");
+    const earlier = { ...buy, id: "2026-12-04-1", date: "2026-12-04", at: "2026-12-04T14:30:00Z", ticker: "AAA", shares: 20, price: 102 };
+    const carried = { ...account, trades: [earlier, buy, sell].map((trade) => (trade === buy ? { ...buy, ticker: "ZZZ" } : trade)) };
+    vi.mocked(api.loadSwingAccount).mockResolvedValueOnce(carried);
+    vi.mocked(api.loadSwingSession).mockResolvedValueOnce({ ...session, trades: [{ ...sell, shares: 20 }] });
+    render(<SwingAccountPage />);
+    expect(await screen.findByText(/2026-12-04 매수 20주 @ 102.00 → 이날 20주 매도 · 이날 전량 매도/)).toBeTruthy();
+    expect(screen.getAllByTestId("level-label").map((label) => label.textContent)).toContain("매수 12-04 102.00"); // the dotted entry line
+    // Its buy-day stop is gone with the position; the session candidate's stop (95) belongs to another report.
+    expect(screen.queryByText(/손절 95.00/)).toBeNull();
+    // ...and its buy shows as a B marker at the chart's left edge, at the buy price.
+    expect(screen.getByTestId("carried-buy-marker").querySelector("text")?.textContent).toBe("B");
+  });
+
+  it("shows holdings and cash by value in a donut above the positions", async () => {
+    const api = await import("../../api/swingAccount");
+    const held = (ticker: string, shares: number, last: number) => ({ ticker, name: ticker, setup: "돌파", entryDate: "2026-12-07", entryAt: "2026-12-07T14:30:00Z",
+      entryPrice: last, shares, initialShares: shares, cost: shares * last, stop: 1, stopBasis: "", atr: 1, target1: 2, target2: 3, mddTarget: null,
+      firstHit: false, highestClose: null, sessionsHeld: 1, lastPrice: last, lastPriceAt: "2026-12-07T20:55:00Z" });
+    vi.mocked(api.loadSwingAccount).mockResolvedValueOnce({ ...account, cash: 5000, positions: [held("AAA", 30, 100), held("BBB", 20, 100)] });
+    render(<SwingAccountPage />);
+    const legend = within(await screen.findByRole("list", { name: "보유 비중" }));
+    expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["AAA30.0%$3,000.00", "BBB20.0%$2,000.00", "현금50.0%$5,000.00"]);
+    expect(screen.getAllByTestId("pie-slice")).toHaveLength(3);
+    expect(screen.getByRole("img", { name: "보유 비중: AAA 30.0%, BBB 20.0%, 현금 50.0%" })).toBeTruthy();
+  });
+
   it("explains an account that has not started yet", async () => {
     const api = await import("../../api/swingAccount");
     vi.mocked(api.loadSwingAccount).mockResolvedValueOnce(null);
@@ -103,13 +131,13 @@ describe("스윙 계좌 매수 목록", () => {
 describe("5분 봉 차트", () => {
   it("dims extended-hours bars, shades the regular session and labels the hours", () => {
     const bars = [bar(-90, 98), bar(-30, 99), bar(0, 100), bar(30, 101), bar(390, 100.5)];
-    render(<IntradayChart ticker="AAA" bars={bars} trades={[buy]} levels={[]} source="메리츠" />);
+    render(<IntradayChart ticker="AAA" bars={bars} trades={[buy]} levels={[]} />);
     expect(screen.getAllByTestId("extended-bar")).toHaveLength(3);
     expect(screen.getAllByTestId("regular-bar")).toHaveLength(2);
     expect(screen.getByTestId("regular-session")).toBeTruthy();
     expect(screen.getAllByTestId("hour-tick").map((tick) => tick.textContent)).toEqual(["08:00", "09:00", "10:00", "16:00"]);
     expect(screen.getByRole("img", { name: /5분 봉 5개\(시간외 3개 포함\), 08:00~16:00/ })).toBeTruthy();
-    expect(screen.getByText(/흐린 봉은 시간외 거래/).textContent).toContain("시세 메리츠");
+    expect(document.querySelector("figcaption")).toBeNull(); // no caption under the chart
   });
 
 
@@ -120,7 +148,6 @@ describe("5분 봉 차트", () => {
     render(<IntradayChart ticker="AAA" bars={bars} trades={[]} levels={levels} />);
     expect(screen.getAllByTestId("level-label").map((label) => label.textContent)).toEqual(["손절 99.50"]);
     expect(screen.getAllByTestId("offscale-label").map((label) => label.textContent).sort()).toEqual(["↑ 1차 120.00 (+19.4%)", "↓ 바닥 80.00 (−20.4%)"]);
-    expect(screen.getByText(/B 매수 · S 매도/).textContent).toContain("화살표(↑↓)는 차트 범위 밖 가격");
   });
 
   it("says so when there are no bars", () => {

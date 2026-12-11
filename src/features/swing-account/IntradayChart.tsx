@@ -6,9 +6,29 @@ import { spreadLabels } from "../trading/CandleChart";
 const WIDTH = 640;
 const HEIGHT = 240;
 const PAD = { top: 14, right: 132, bottom: 22, left: 8 };
-/** Radius of the B/S badges and their distance from the traded price. */
-const BADGE = 7;
-const BADGE_GAP = 6;
+/** B/S markers: a square (side 14) with a triangle (height 5) whose tip touches the traded price. */
+const SIDE = 14;
+const TIP = 5;
+
+/** The pentagon's path with its tip at (x, y), its square below the tip (down) or above it (up). */
+const pentagon = (x: number, y: number, below: boolean) => {
+  const dir = below ? 1 : -1;
+  const half = SIDE / 2;
+  return `M ${x} ${y} L ${x + half} ${y + dir * TIP} L ${x + half} ${y + dir * (TIP + SIDE)} L ${x - half} ${y + dir * (TIP + SIDE)} L ${x - half} ${y + dir * TIP} Z`;
+};
+
+/** One B/S marker; ``below`` puts the square under the price. */
+function Marker({ x, y, buy, below, testId, title }: { x: number; y: number; buy: boolean; below: boolean; testId: string; title: string }) {
+  const fill = buy ? "var(--color-up)" : "var(--color-down)";
+  const textY = below ? y + TIP + SIDE / 2 + 3.5 : y - TIP - SIDE / 2 + 3.5;
+  return (
+    <g data-testid={testId}>
+      <title>{title}</title>
+      <path d={pentagon(x, y, below)} fill={fill} stroke="var(--color-card)" strokeWidth="1.5" strokeLinejoin="round" />
+      <text x={x} y={textY} fontSize="10" fontWeight="700" textAnchor="middle" fill="#fff">{buy ? "B" : "S"}</text>
+    </g>
+  );
+}
 /** Room above and below the bars, as a share of their price range. */
 const RANGE_PAD = 0.08;
 
@@ -22,19 +42,22 @@ const isRegular = (seconds: number) => { const minute = nyMinutes(seconds); retu
 /** Hour labels at least this far apart (px); closer hours are skipped. */
 const TICK_GAP = 44;
 
-type Level = { price: number; label: string; tone: "stop" | "target" };
-type Props = { ticker: string; bars: IntradayBar[]; trades: SwingTrade[]; levels: Level[]; source?: string };
+/** stop/target: the plan's exits; entry: the price of a lot bought on an earlier session. */
+type Level = { price: number; label: string; tone: "stop" | "target" | "entry" };
+type Props = { ticker: string; bars: IntradayBar[]; trades: SwingTrade[]; levels: Level[] };
 
 /** 5-minute candles of one session with the account's buys (B, red) and sells (S, blue) at their bar and price. */
-export default function IntradayChart({ ticker, bars, trades, levels, source }: Props) {
+export default function IntradayChart({ ticker, bars, trades, levels }: Props) {
   const clipId = `plot-${useId().replace(/:/g, "")}`;
   if (!bars.length) return <p className="m-0 text-sm text-muted-foreground">{ticker}의 5분 봉 자료가 없습니다.</p>;
   const shown = levels.filter((level) => Number.isFinite(level.price));
-  // The scale follows the regular-session bars and the fills. Stop and take-profit levels far from
+  // The scale follows the regular-session bars, the fills and any earlier buy price. Stop and take-profit levels far from
   // them would squash the candles, so those are pinned to the edge with an arrow and their distance;
   // thin extended-hours prints outside the range are clipped at the plot's edge.
   const scaled = bars.some((bar) => isRegular(bar[0])) ? bars.filter((bar) => isRegular(bar[0])) : bars;
-  const values = [...scaled.flatMap((bar) => [bar[2], bar[3]]), ...trades.map((trade) => trade.price)];
+  // An earlier lot's buy price is in the scale too, so the chart always shows where it was bought.
+  const entries = shown.filter((level) => level.tone === "entry").map((level) => level.price);
+  const values = [...scaled.flatMap((bar) => [bar[2], bar[3]]), ...trades.map((trade) => trade.price), ...entries];
   const low = Math.min(...values);
   const high = Math.max(...values);
   const room = (high - low || high * 0.01 || 1) * RANGE_PAD;
@@ -51,7 +74,7 @@ export default function IntradayChart({ ticker, bars, trades, levels, source }: 
     const found = bars.findIndex((bar) => bar[0] > seconds);
     return found === -1 ? bars.length - 1 : Math.max(0, found - 1);
   };
-  const color = (tone: Level["tone"]) => (tone === "stop" ? "var(--color-destructive)" : "var(--color-success)");
+  const color = (tone: Level["tone"]) => (tone === "stop" ? "var(--color-destructive)" : tone === "entry" ? "var(--color-up)" : "var(--color-success)");
   const lastClose = bars[bars.length - 1][4];
   const inRange = (value: number) => value >= min && value <= max;
   const away = (value: number) => `${value >= lastClose ? "+" : "−"}${Math.abs((value / lastClose - 1) * 100).toFixed(1)}%`;
@@ -97,35 +120,27 @@ export default function IntradayChart({ ticker, bars, trades, levels, source }: 
         </g>
         {shown.filter((level) => inRange(level.price)).map((level) => (
           <line key={level.label} x1={PAD.left} x2={WIDTH - PAD.right} y1={y(level.price)} y2={y(level.price)}
-            stroke={color(level.tone)} strokeDasharray="5 4" strokeWidth="1.2" opacity="0.8" />
+            stroke={color(level.tone)} strokeDasharray={level.tone === "entry" ? "2 3" : "5 4"} strokeWidth={level.tone === "entry" ? 1.6 : 1.2} opacity="0.8" />
         ))}
         {spreadLabels(marks, PAD.top + 4, HEIGHT - PAD.bottom - 2).map((mark) => (
           <text key={mark.key} x={WIDTH - PAD.right + 4} y={mark.labelY + 4} fontSize="11" fontWeight="600" fill={mark.color}
             data-testid={marks.find((item) => item.key === mark.key)?.off ? "offscale-label" : "level-label"}>{mark.text}</text>
         ))}
+        {/* A lot bought on an earlier session: its B sits at the chart's left edge, at the buy price. */}
+        {shown.filter((level) => level.tone === "entry").map((level) => {
+          const cy = y(level.price);
+          const below = cy + TIP + SIDE <= HEIGHT - PAD.bottom;
+          return <Marker key={`entry-${level.label}`} x={PAD.left + SIDE / 2} y={cy} buy below={below} testId="carried-buy-marker" title={`${level.label} ${price(level.price)} (이전 거래일 매수)`} />;
+        })}
         {trades.map((trade) => {
-          const cx = x(indexAt(trade.at));
           const cy = y(trade.price);
           const buy = trade.side === "BUY";
-          // B (red) hangs below the fill price, S (blue) sits above it; flipped when it would leave the plot.
-          const below = buy ? cy + BADGE_GAP + BADGE * 2 <= HEIGHT - PAD.bottom : cy - BADGE_GAP - BADGE * 2 < PAD.top;
-          const by = below ? cy + BADGE_GAP + BADGE : cy - BADGE_GAP - BADGE;
-          const fill = buy ? "var(--color-up)" : "var(--color-down)";
-          return (
-            <g key={trade.id} data-testid={buy ? "buy-marker" : "sell-marker"}>
-              <title>{`${nyTime(Date.parse(trade.at) / 1000)} ${buy ? "매수" : "매도"} ${trade.shares}주 @ ${price(trade.price)} · ${trade.reason}`}</title>
-              <line x1={cx} x2={cx} y1={cy} y2={below ? by - BADGE : by + BADGE} stroke={fill} strokeWidth="1.5" />
-              <circle cx={cx} cy={cy} r="2.5" fill={fill} stroke="var(--color-card)" strokeWidth="1" />
-              <circle cx={cx} cy={by} r={BADGE} fill={fill} stroke="var(--color-card)" strokeWidth="1.5" />
-              <text x={cx} y={by + 3.5} fontSize="10" fontWeight="700" textAnchor="middle" fill="#fff">{buy ? "B" : "S"}</text>
-            </g>
-          );
+          // B hangs below the fill price, S sits above it; flipped when it would leave the plot.
+          const below = buy ? cy + TIP + SIDE <= HEIGHT - PAD.bottom : cy - TIP - SIDE < PAD.top;
+          return <Marker key={trade.id} x={x(indexAt(trade.at))} y={cy} buy={buy} below={below} testId={buy ? "buy-marker" : "sell-marker"}
+            title={`${nyTime(Date.parse(trade.at) / 1000)} ${buy ? "매수" : "매도"} ${trade.shares}주 @ ${price(trade.price)} · ${trade.reason}`} />;
         })}
       </svg>
-      <figcaption className="text-xs text-muted-foreground">
-        B 매수 · S 매도 · 시각은 미 동부시간{marks.some((mark) => mark.off) ? " · 화살표(↑↓)는 차트 범위 밖 가격과 마지막 가격 대비 거리" : ""}{extended > 0 ? " · 회색 구간이 정규장(09:30–16:00), 흐린 봉은 시간외 거래(매매 판단에는 쓰지 않음)" : ""}
-        {source ? ` · 시세 ${source}` : ""}
-      </figcaption>
     </figure>
   );
 }

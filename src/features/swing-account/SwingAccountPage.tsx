@@ -9,8 +9,9 @@ import { Field, NativeSelect } from "../../components/ui/form";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
 import PortfolioTabs from "../my-portfolio/PortfolioTabs";
+import HoldingsPie from "./HoldingsPie";
 import IntradayChart from "./IntradayChart";
-import { markPrice, unrealized, valuation } from "./valuation";
+import { markPrice, openLotBefore, unrealized, valuation } from "./valuation";
 
 const money = (value: number) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const price = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -90,17 +91,40 @@ function Trades({ trades, empty }: { trades: SwingTrade[]; empty: string }) {
   );
 }
 
-/** Levels for a ticker's chart: from the held position, else from the session's candidate list. */
+/** "12-08" from a session date, for short labels (no conversion). */
+const monthDay = (date: string) => date.slice(5);
+
+/** Levels for a ticker's chart: from the held position, else from the session's candidate list; plus the
+ * buy price of a lot carried in from an earlier session, so the chart shows where it was bought. */
 function levelsFor(ticker: string, session: SwingSession, account: SwingAccount) {
-  const source = account.positions.find((item) => item.ticker === ticker && item.entryDate <= session.date)
-    ?? session.candidates.find((item) => item.ticker === ticker);
-  if (!source) return [];
-  return [
+  const lot = openLotBefore(account.trades, ticker, session.date);
+  const entry = lot ? [{ price: lot.price, label: `매수 ${monthDay(lot.date)}`, tone: "entry" as const }] : [];
+  const held = account.positions.find((item) => item.ticker === ticker && item.entryDate <= session.date);
+  // A lot bought earlier and since sold kept its own buy-day levels, which the account no longer holds;
+  // the session's candidate levels come from another report, so they are not drawn for it.
+  const source = held ?? (lot ? undefined : session.candidates.find((item) => item.ticker === ticker));
+  if (!source) return entry;
+  return [...entry,
     { price: source.stop, label: "손절", tone: "stop" as const },
     { price: source.target1, label: "1차", tone: "target" as const },
     ...(source.mddTarget ? [{ price: source.mddTarget, label: "MDD", tone: "target" as const }] : []),
     { price: source.target2, label: "2차", tone: "target" as const },
   ];
+}
+
+/** Where the shares on this chart came from: a lot carried in from an earlier session, else today's buy. */
+function LotNote({ ticker, session, account }: { ticker: string; session: SwingSession; account: SwingAccount }) {
+  const lot = openLotBefore(account.trades, ticker, session.date);
+  const today = session.trades.filter((trade) => trade.ticker === ticker);
+  const sold = today.filter((trade) => trade.side === "SELL").reduce((sum, trade) => sum + trade.shares, 0);
+  const bought = today.find((trade) => trade.side === "BUY");
+  const held = (lot?.shares ?? 0) + (bought?.shares ?? 0) - sold;
+  const origin = lot ? `${lot.date} 매수 ${lot.shares}주 @ ${price(lot.price)}` : bought ? `이날 ${nyTime(bought.at)} 매수 ${bought.shares}주 @ ${price(bought.price)}` : null;
+  if (!origin) return null;
+  const last = session.bars[ticker]?.at(-1)?.[4];
+  const pnl = lot && last != null && held > 0 ? ` · 마지막 봉 종가 ${price(last)}, 매수가 대비 ${pct(last / lot.price - 1)}` : "";
+  const after = held > 0 ? `장 마감 보유 ${held}주` : "이날 전량 매도";
+  return <p className="m-0 text-xs text-muted-foreground" data-testid="lot-note">{origin}{sold ? ` → 이날 ${sold}주 매도` : ""} · {after}{pnl}</p>;
 }
 
 function SessionView({ session, account }: { session: SwingSession; account: SwingAccount }) {
@@ -124,7 +148,8 @@ function SessionView({ session, account }: { session: SwingSession; account: Swi
         ? tickers.map((ticker) => (
           <div key={ticker} className="grid gap-1">
             <h3 className="m-0 text-sm font-semibold">{ticker}</h3>
-            <IntradayChart ticker={ticker} bars={session.bars[ticker]} trades={session.trades.filter((trade) => trade.ticker === ticker)} levels={levelsFor(ticker, session, account)} source={session.sources?.[ticker]} />
+            <LotNote ticker={ticker} session={session} account={account} />
+            <IntradayChart ticker={ticker} bars={session.bars[ticker]} trades={session.trades.filter((trade) => trade.ticker === ticker)} levels={levelsFor(ticker, session, account)} />
           </div>
         ))
         : <p className="m-0 text-sm text-muted-foreground">5분 봉 차트는 장 종료 후 갱신에서 저장됩니다.</p>}
@@ -178,6 +203,7 @@ export default function SwingAccountPage() {
         <Summary account={account} />
         <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>보유 종목</CardTitle>
           <CardDescription>시작 {account.startDate} · 손절·익절 가격은 매수한 날의 매매 리포트 기준</CardDescription></CardHeader>
+          <HoldingsPie account={account} />
           <Positions positions={account.positions} /></Card>
         <Card className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
