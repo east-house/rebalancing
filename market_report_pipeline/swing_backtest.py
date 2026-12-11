@@ -397,11 +397,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bucket", default=os.environ.get("R2_BUCKET_NAME", "closeprice"))
     parser.add_argument("--start", default=DEFAULT_START, help="first tradeDate to use")
     parser.add_argument("--out", type=Path, default=OUTPUT_DIR)
+    parser.add_argument("--reuse-plans", action="store_true",
+                        help="use --dir/plans.json as it is (e.g. from the review artifact) instead of building it from bundles")
     args = parser.parse_args(argv)
     bundles = args.dir / "bundles"
     if args.download:
         print(f"copied {download_bundles(bundles, args.bucket, args.start)} bundles")
-    plans = [plan for plan in build_plans(bundles, args.dir / "plans.json") if plan["tradeDate"] >= args.start]
+    built = (json.loads((args.dir / "plans.json").read_text(encoding="utf-8")) if args.reuse_plans
+             else build_plans(bundles, args.dir / "plans.json"))
+    plans = [plan for plan in built if plan["tradeDate"] >= args.start]
     if not plans:
         raise SystemExit("no plans: run with --download first")
     tickers = {item["ticker"] for plan in plans for item in plan["candidates"]} | {BENCHMARK}
