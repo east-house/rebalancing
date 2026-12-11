@@ -52,6 +52,19 @@ describe("스윙 매매 모의계좌", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "거래일" }), { target: { value: "2026-12-07" } });
   });
 
+  it("puts realized and unrealized P&L on the same initial-cash basis", async () => {
+    const api = await import("../../api/swingAccount");
+    const held = { ticker: "CCC", name: "Gamma", setup: "돌파", entryDate: "2026-12-07", entryAt: "2026-12-07T14:30:00Z", entryPrice: 100,
+      shares: 64, initialShares: 64, cost: 6400, stop: 95, stopBasis: "돌파 전 고점", atr: 2.5, target1: 105, target2: 110,
+      mddTarget: null, firstHit: false, highestClose: null, sessionsHeld: 1, lastPrice: 98.5, lastPriceAt: "2026-12-07T20:55:00Z" };
+    vi.mocked(api.loadSwingAccount).mockResolvedValueOnce({ ...account, cash: 3500, positions: [held] });
+    render(<SwingAccountPage />);
+    const summary = within(await screen.findByRole("region", { name: "계좌 요약" }));
+    expect(summary.getByText("(−0.96%)")).toBeTruthy(); // −$96 of $10,000, like the realized −0.97%
+    expect(summary.getByText("(−0.97%)")).toBeTruthy();
+    expect(summary.getByText(/보유 1종목 · 초기 자금 대비 · 보유 원가 대비 −1.50%/)).toBeTruthy();
+  });
+
   it("explains an account that has not started yet", async () => {
     const api = await import("../../api/swingAccount");
     vi.mocked(api.loadSwingAccount).mockResolvedValueOnce(null);
