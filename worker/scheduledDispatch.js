@@ -16,9 +16,17 @@ export const DAILY_REPORT_CRON = "30 22 * * SUN-THU";
 export const SWING_CRON = "35 13-21 * * MON-FRI";
 const SWING_HOURS = { first: 9, last: 16 };
 
+// Swing daily review (.github/workflows/swing-review.yml): the workflow's own schedule (18:15 New
+// York) is its backup, since GitHub started it 13 hours late or not at all. Fires at :15 of 22–23
+// UTC on weekdays and dispatches only when it is 18:15 in New York (23:15 UTC in standard time,
+// 22:15 UTC in daylight time). The workflow posts at most one issue per session.
+export const SWING_REVIEW_CRON = "15 22-23 * * MON-FRI";
+const SWING_REVIEW_HOUR = 18;
+
 const REPOSITORY = "east-house/rebalancing";
 const WORKFLOW_FILE = "daily-market-report.yml";
 const SWING_WORKFLOW_FILE = "swing-trading.yml";
+const SWING_REVIEW_WORKFLOW_FILE = "swing-review.yml";
 const REF = "main";
 const dispatchUrl = (file) => `https://api.github.com/repos/${REPOSITORY}/actions/workflows/${file}/dispatches`;
 
@@ -50,6 +58,12 @@ export function newYorkClock(instant) {
 export function swingDue(instant) {
   const { hour, weekday } = newYorkClock(instant);
   return weekday >= 1 && weekday <= 5 && hour >= SWING_HOURS.first && hour <= SWING_HOURS.last;
+}
+
+/** True when a swing review cron firing falls on a New York weekday at 18:xx. */
+export function swingReviewDue(instant) {
+  const { hour, weekday } = newYorkClock(instant);
+  return weekday >= 1 && weekday <= 5 && hour === SWING_REVIEW_HOUR;
 }
 
 async function dispatchWorkflow(file, env, fetchImpl) {
@@ -85,5 +99,7 @@ export function handleScheduled(controller, env, context, fetchImpl = fetch) {
     context.waitUntil(dispatchDailyReport(env, fetchImpl));
   } else if (controller.cron === SWING_CRON && swingDue(new Date(controller.scheduledTime ?? Date.now()))) {
     context.waitUntil(dispatchSwing(env, fetchImpl));
+  } else if (controller.cron === SWING_REVIEW_CRON && swingReviewDue(new Date(controller.scheduledTime ?? Date.now()))) {
+    context.waitUntil(dispatchWorkflow(SWING_REVIEW_WORKFLOW_FILE, env, fetchImpl));
   }
 }

@@ -4,6 +4,8 @@ name: Swing daily review (issue)
 # Read only: it never writes to R2, the account or any report. Rule changes are proposed only as
 # pull requests by a reviewer and reach the account only after a merge. Start times are requested,
 # not guaranteed; a second run for the same session leaves the existing issue alone.
+# Started by the Worker cron at 18:15 New York time on weekdays (worker/scheduledDispatch.js);
+# this schedule is the backup.
 on:
   schedule:
     - cron: "15 18 * * 1-5"
