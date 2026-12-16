@@ -217,3 +217,12 @@ def test_positions_carry_their_latest_price_for_valuation_between_runs():
     assert position["lastPrice"] == 101.5 and position["lastPriceAt"] == swing.iso(OPEN.timestamp() + 600)
     value = account["cash"] + position["shares"] * position["lastPrice"]
     assert round(value, 2) == round(swing.INITIAL_CASH - position["cost"] + position["shares"] * 101.5, 2)
+
+
+def test_a_single_share_is_sold_whole_at_the_first_point():
+    bars = bars_from([(0, 100, 101, 99, 100), (60, 104, 105.5, 103, 105)])
+    account, records = step(None, {}, at(1), bars)
+    account["positions"][0]["shares"] = 1
+    account, records = step(account, records, at(70), bars)
+    sells = [t for t in account["trades"] if t["side"] == "SELL"]
+    assert [(t["shares"], t["reason"]) for t in sells] == [(1, "1차 익절(일부)")]

@@ -55,6 +55,21 @@ def test_defensive_event_and_group_filters_skip_buys():
     assert run(bt.Variant("t", skip_event_days=True), [plan("2026-10-01", [item("AAA")], gate="CPI")], data)[0]["trades"] == []
 
 
+def test_position_cap_defensive_factor_and_time_stop_variants():
+    flat = [(d, 100, 101, 99, 100) for d in DAYS]
+    data = bars({"AAA": flat, "BBB": flat})
+    plans = [plan("2026-10-01", [item("AAA"), item("BBB")])]
+    assert [p["ticker"] for p in run(bt.Variant("t", max_positions=1), plans, data)[0]["positions"]] == ["AAA"]
+    guide = [plan("2026-10-01", [item("AAA")], size=0.25)]
+    assert run(bt.Variant("t"), guide, data)[0]["trades"][0]["shares"] == 4
+    assert run(bt.Variant("t", defensive_factor=0.5), guide, data)[0]["trades"][0]["shares"] == 2
+    slide = bars({"AAA": [("2026-10-01", 100, 101, 98, 99), ("2026-10-02", 99, 100, 97, 98), ("2026-10-05", 98, 99, 97, 98)]})
+    plans = [plan("2026-10-01", [item("AAA", stop=90.0)])]
+    assert run(bt.Variant("t"), plans, slide)[0]["trades"][-1]["side"] == "BUY"
+    account = run(bt.Variant("t", time_stop_sessions=2), plans, slide)[0]
+    assert account["trades"][-1]["reason"] == "2거래일 손실 정체" and account["positions"] == []
+
+
 def test_max_drawdown_and_summary():
     assert bt.max_drawdown([100, 110, 99, 120]) == 99 / 110 - 1
     trips = [bt.RoundTrip("t", "A", "d", "d", "s", "돌파", "g", r, True, "") for r in (0.1, -0.05, 0.02)]
