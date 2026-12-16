@@ -166,8 +166,9 @@ def ledger(records: list[dict]) -> list[str]:
 
 def body(record: dict, analysis: str, backtest: str, run_url: str | None, records: list[dict] | None = None) -> str:
     lines = [*session_summary(record), "", *([*ledger(records), ""] if records else []),
+             *(["## 규칙별 결과: 지금 계좌 기간 (계좌 시작부터)", "", now, ""] if (now := section(backtest, "## 0.")) else []),
              "## 실시간 기록 재현 (5분 봉, 우선 후보)", "", section(analysis, "### 1.") or "(결과 없음)", "",
-             "## 백테스트 (일봉)", "", section(backtest, "## 1.") or NO_BACKTEST, "",
+             "## 백테스트 (일봉, 전체 기간)", "", section(backtest, "## 1.") or NO_BACKTEST, "",
              "<details><summary>실시간 기록 분석 전체</summary>", "", analysis.strip(), "", "</details>", "",
              "<details><summary>백테스트 전체</summary>", "", backtest.strip(), "", "</details>", "",
              "규칙 변경은 이 결과를 근거로 별도 PR로만 제안하며, 병합 전에는 계좌에 반영되지 않습니다."]

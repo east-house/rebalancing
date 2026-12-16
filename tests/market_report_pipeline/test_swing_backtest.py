@@ -252,3 +252,18 @@ def test_split_verdict_and_goal_table():
     split = bt.halves(results)
     assert split[0].startswith("- 앞 구간 2026-10-01 ~ 2026-10-01, 뒤 구간 2026-10-02 ~ 2026-10-05")
     assert split[-2].endswith("| — |")
+
+
+def test_current_period_runs_every_rule_from_the_account_start_beside_the_account():
+    flat = [(d, 100, 101, 99, 100) for d in DAYS]
+    data = bars({"AAA": flat, "BBB": flat, "SPY": flat})
+    plans = [plan("2026-10-01", [item("AAA")]), plan("2026-10-02", [item("BBB")])]
+    records = [{"date": "2026-10-02", "account": {"summary": {"equity": 9_900.0}}},
+               {"date": "2026-10-05", "account": {"summary": {"equity": 9_950.0}}}]
+    lines = bt.current_period(records, plans, data, DAYS)
+    assert lines[1].startswith("## 0. 지금 계좌 기간 (2026-10-02 계좌 시작 ~ 2026-10-05, 2거래일)")
+    assert lines[7].startswith("| **실제 계좌** (2026-10-05 기록) | -0.50% |")
+    rows = {line.split(" | ")[0].strip("| "): line for line in lines[8:]}
+    assert set(rows) == {v.name for v in bt.VARIANTS}
+    assert " | 1 | " in rows[bt.CURRENT]  # only BBB: AAA's report is before the account start
+    assert bt.current_period([], plans, data, DAYS) == []

@@ -382,6 +382,42 @@ def halves(results) -> list[str]:
     return lines
 
 
+def _account_equity(record: dict) -> float | None:
+    value = ((record.get("account") or {}).get("summary") or {}).get("equity")
+    return float(value) if isinstance(value, (int, float)) else None
+
+
+def current_period(records: list[dict], plans: list[dict], bars: dict[str, dict[str, Bar]], days: list[str]) -> list[str]:
+    """Every rule run from the live account's first session, beside the account itself.
+
+    Why: the question each day is whether the rules do better now, over the stretch the account has
+    actually traded; the long backtest below answers a different question (would they have held up before)."""
+
+    if not records:
+        return []
+    start, last = records[0]["date"], records[-1]
+    period_days = [day for day in days if day >= start]
+    period_plans = [plan for plan in plans if plan["tradeDate"] >= start]
+    if not period_days or not period_plans:
+        return []
+    actual = _account_equity(last)
+    actual_return = None if actual is None else actual / swing.INITIAL_CASH - 1
+    lines = ["", f"## 0. 지금 계좌 기간 ({start} 계좌 시작 ~ {period_days[-1]}, {len(period_days)}거래일)", "",
+             "같은 기간을 각 규칙으로 처음부터 다시 돌린 결과입니다. '실제 계좌 이력'이 실제 계좌와 맞아야 이 표를 믿을 수 있습니다.", "",
+             "| 규칙 | 수익률 | 최대 낙폭 | 매수 | 승률 | 손익비(PF) | 실제 계좌보다 |", "|---|---:|---:|---:|---:|---:|---:|"]
+    if actual_return is not None:
+        lines.append(f"| **실제 계좌** ({last['date']} 기록) | {_pct(actual_return)} | — | — | — | — | — |")
+    for variant in VARIANTS:
+        account, curve, entries = simulate(variant, period_plans, bars, period_days)
+        equity = [value for _, value, _ in curve]
+        s = summarize(round_trips(variant, account, entries))
+        change = equity[-1] / swing.INITIAL_CASH - 1
+        win = "—" if s["win"] is None else f"{s['win'] * 100:.0f}%"
+        gap = "—" if actual_return is None else f"{(change - actual_return) * 100:+.2f}%p"
+        lines.append(f"| {variant.name} | {_pct(change)} | {_pct(max_drawdown(equity))} | {s['count']} | {win} | {_num(s['pf'])} | {gap} |")
+    return lines
+
+
 def source_counts(sources: dict[str, str]) -> str:
     counts: dict[str, int] = {}
     for source in sources.values():
@@ -391,7 +427,7 @@ def source_counts(sources: dict[str, str]) -> str:
 
 def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[RoundTrip]]],
            plans: list[dict], days: list[str], bars: dict[str, dict[str, Bar]],
-           sources: dict[str, str] | None = None, notes: tuple[str, ...] = ()) -> str:
+           sources: dict[str, str] | None = None, notes: tuple[str, ...] = (), current_period: tuple[str, ...] = ()) -> str:
     spy = bars[BENCHMARK]
     spy_curve = [spy[day][4] for day in days if day in spy]
     spy_return = spy[days[-1]][4] / spy[days[0]][1] - 1
@@ -405,6 +441,7 @@ def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[Rou
         f"- 비교 기준: SPY를 첫날 시가에 사서 보유 {_pct(spy_return)} (종가 기준 최대 낙폭 {_pct(max_drawdown(spy_curve))})",
         *([f"- 일봉 출처(종목 수): {source_counts(sources)}"] if sources else []),
         *(f"- {note}" for note in notes),
+        *current_period,
         "", "## 1. 계좌 결과", "",
         "| 규칙 | 최종 자산 | 수익률 | 최대 낙폭 | 평균 투자 비중 | 매수 | 승률 | 거래당 평균 | 손익비(PF) |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
@@ -597,14 +634,16 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("no plans: run with --download first")
     tickers = {item["ticker"] for plan in plans for item in plan["candidates"]} | {BENCHMARK}
     bars, sources = load_bars(args.dir / "bars", tickers, plans[0]["tradeDate"], datetime.now(timezone.utc))
-    bars, note = with_latest_session(bars, load_records(args.records) if args.records.is_dir() else [])
+    records = load_records(args.records) if args.records.is_dir() else []
+    bars, note = with_latest_session(bars, records)
     days = sorted(day for day in bars[BENCHMARK] if day >= plans[0]["tradeDate"])
     results = []
     for variant in VARIANTS:
         account, curve, entries = simulate(variant, plans, bars, days)
         results.append((variant, curve, round_trips(variant, account, entries)))
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "report.md").write_text(report(results, plans, days, bars, sources, (note,) if note else ()), encoding="utf-8")
+    (args.out / "report.md").write_text(report(results, plans, days, bars, sources, (note,) if note else (),
+                                                       tuple(current_period(records, plans, bars, days))), encoding="utf-8")
     write_trades(args.out / "trades.csv", results)
     print(f"saved {args.out / 'report.md'} and {args.out / 'trades.csv'}")
     return 0

@@ -129,3 +129,10 @@ def test_a_missing_backtest_is_said_plainly():
     from market_report_pipeline import swing_review as review
     text = review.body({"date": "2026-12-10", "account": {}, "market": {}}, "", "", None)
     assert review.NO_BACKTEST in text
+
+
+def test_body_puts_the_current_account_period_first_when_the_backtest_has_it():
+    backtest = "# t\n\n## 0. 지금 계좌 기간 (x)\n\n| now |\n\n## 1. 계좌 결과\n\n| all |\n"
+    text = swing_review.body(RECORD, ANALYSIS, backtest, None).split("<details>")[0]
+    assert text.index("## 규칙별 결과: 지금 계좌 기간 (계좌 시작부터)") < text.index("| now |") < text.index("## 백테스트 (일봉, 전체 기간)") < text.index("| all |")
+    assert "지금 계좌 기간" not in swing_review.body(RECORD, ANALYSIS, BACKTEST, None)
