@@ -78,7 +78,7 @@ def test_report_shows_the_account_and_names_sessions_without_a_record_or_plan():
     first = record("2026-12-07", {"AAA": [(0, 100, 101, 99, 100)]}, equity=10_000.0)
     third = record("2026-12-09", {"AAA": [(0, 100, 101, 99, 100)]}, equity=9_900.0)
     text = replay.report({"2026-12-07": plan("2026-12-07", [item("AAA")])}, [third, first])
-    assert text.startswith(f"{replay.HEADING} (5분봉, 계좌 단위: 2026-12-07 ~ 2026-12-09, 기록 2세션)")
+    assert text.startswith(f"{replay.HEADING}: 실증기간 (5분봉, 계좌 단위: 2026-12-07 계좌 시작 ~ 2026-12-09, 기록 2세션)")
     assert "| **실제 계좌** | -1.00% | -1.00% |" in text
     assert "계획이 없는 세션(그날 매수 없이 보유만 처리): 2026-12-09" in text
     assert "기록이 없는 세션(가격을 몰라 손절·익절 확인 없이 건너뜀): 2026-12-08" in text

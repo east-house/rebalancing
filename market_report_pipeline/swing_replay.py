@@ -188,7 +188,7 @@ def _actual(records: list[dict]) -> tuple[float | None, float | None]:
 def report(plans: dict[str, dict], records: list[dict]) -> str:
     records = sorted(records, key=lambda record: record["date"])
     first, last = records[0]["date"], records[-1]["date"]
-    lines = [f"{HEADING} (5분봉, 계좌 단위: {first} ~ {last}, 기록 {len(records)}세션)", "",
+    lines = [f"{HEADING}: 실증기간 (5분봉, 계좌 단위: {first} 계좌 시작 ~ {last}, 기록 {len(records)}세션)", "",
              "매일 기록(후보 전체의 5분봉)으로 계좌를 첫 세션부터 규칙마다 다시 돌린 결과입니다. 데이터와 계산 함수가 같으므로 "
              "'현재 규칙' 줄과의 차이가 곧 규칙의 효과입니다.",
              f"판단 기준(재현 부분): 현재 규칙보다 수익률이 높고, 최대 낙폭이 크지 않고, 현재 규칙과 다른 매수가 {MIN_CHANGED_BUYS}건 이상"

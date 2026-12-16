@@ -54,7 +54,15 @@ RESEARCH_DIR = PROJECT_ROOT / "data" / "cache" / "swing-research"
 NEW_YORK = ZoneInfo("America/New_York")
 BENCHMARK = "SPY"
 LOGGER = logging.getLogger(__name__)
-DEFAULT_START = "2026-10-01"
+#: The backtest window: this many years back from the newest plan's tradeDate (user, 2026-12-16).
+BACKTEST_YEARS = 5
+#: Market reports carry swing trade levels from this tradeDate on; nothing earlier can be replayed,
+#: so until the window reaches back this far it starts here.
+DATA_START = "2026-10-01"
+#: The live account's first session, used when no session records are given. The window is split
+#: here: before it the validation period (검증기간, daily bars only), from it the live period
+#: (실증기간, judged first by swing_replay on the account's own 5-minute records).
+ACCOUNT_START = "2026-12-07"
 #: The trading page calls ×0.25 "방어" (see tradingRules.sizeGuide).
 DEFENSIVE_MULTIPLIER = 0.25
 
@@ -384,36 +392,63 @@ def goals(results) -> list[str]:
     return lines
 
 
-def _verdict(rule: tuple[float, float], current: tuple[float, float]) -> str:
-    """A rule is a candidate only when it is no worse in either half and better in at least one."""
+def years_before(day: str, years: int) -> str:
+    """The same calendar day ``years`` earlier (29 February becomes the 28th)."""
+
+    value = datetime.fromisoformat(day).date()
+    try:
+        return value.replace(year=value.year - years).isoformat()
+    except ValueError:
+        return value.replace(year=value.year - years, day=28).isoformat()
+
+
+def window_start(latest: str) -> str:
+    """First tradeDate of the backtest: BACKTEST_YEARS before the newest plan's, never before DATA_START."""
+
+    return max(years_before(latest, BACKTEST_YEARS), DATA_START)
+
+
+def _verdict(rule: tuple[float, ...], current: tuple[float, ...]) -> str:
+    """A rule is a candidate only when it is no worse in either period and better in at least one."""
 
     better = [x > y for x, y in zip(rule, current)]
     worse = [x < y for x, y in zip(rule, current)]
     if any(better) and not any(worse):
-        return "두 구간 모두 같거나 나음(채택 후보)"
-    return "한 구간만 나음" if any(better) else "두 구간 모두 못함" if all(worse) else "나은 구간 없음"
+        return "두 기간 모두 같거나 나음(채택 후보)" if len(rule) > 1 else "나음(한 기간뿐)"
+    if len(rule) == 1:
+        return "못함(한 기간뿐)" if any(worse) else "같음(한 기간뿐)"
+    return "한 기간만 나음" if any(better) else "두 기간 모두 못함" if all(worse) else "나은 기간 없음"
 
 
-def halves(results) -> list[str]:
-    """Each rule in the first and the second half of the sessions, and whether it beats the current rules in both.
-    A rule picked on one stretch of data and confirmed on the other is less likely to be luck."""
+def _run_span(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]], span: list[str]
+              ) -> tuple[float, list[RoundTrip]] | None:
+    """The rule run fresh ($10,000, no positions) over ``span``; None when the span has no plan."""
 
-    days = [day for day, _, _ in results[0][1]]
-    middle = days[len(days) // 2]
-    current = next((curve, trips) for variant, curve, trips in results if variant.name == CURRENT)
+    span_plans = [plan for plan in plans if span and span[0] <= plan["tradeDate"] <= span[-1]]
+    if not span_plans:
+        return None
+    account, curve, entries = simulate(variant, span_plans, bars, span)
+    return curve[-1][1] / swing.INITIAL_CASH - 1, round_trips(variant, account, entries)
 
-    def split(curve, trips):
-        mid_value = next(value for day, value, _ in curve if day == middle)
-        first, second = [t for t in trips if t.entry_date < middle], [t for t in trips if t.entry_date >= middle]
-        return (mid_value / swing.INITIAL_CASH - 1, curve[-1][1] / mid_value - 1, first, second)
 
-    base = split(*current)
-    lines = [f"- 앞 구간 {days[0]} ~ {days[len(days) // 2 - 1]}, 뒤 구간 {middle} ~ {days[-1]}. 칸: 수익률, 거래당 평균 / PF (거래 수)", "",
-             "| 규칙 | 앞 구간 수익률 | 앞 구간 거래 | 뒤 구간 수익률 | 뒤 구간 거래 | 현재 계좌보다 |", "|---|---:|---:|---:|---:|---|"]
-    for variant, curve, trips in results:
-        a, b, first, second = split(curve, trips)
-        verdict = "—" if variant.name == CURRENT else _verdict((a, b), base[:2])
-        lines.append(f"| {variant.name} | {_pct(a)} | {_cell(first)} | {_pct(b)} | {_cell(second)} | {verdict} |")
+def periods(plans: list[dict], bars: dict[str, dict[str, Bar]], days: list[str], account_start: str) -> list[str]:
+    """Each rule over the validation period (before the account started) and the live period (from its
+    first session), each run fresh, and whether it beats the current rules in both. A rule found on
+    the past and confirmed on what the account then traded is less likely to be luck."""
+
+    spans = [("검증기간", [day for day in days if day < account_start]), ("실증기간", [day for day in days if day >= account_start])]
+    names = ", ".join(f"{label} {span[0]} ~ {span[-1]} ({len(span)}거래일)" if span else f"{label} 없음" for label, span in spans)
+    lines = [f"- {names}. 계좌 시작일({account_start}) 기준으로 나눴고, 기간마다 $10,000에서 새로 시작합니다. "
+             "실증기간의 기준은 이슈 맨 위 기록 재현(5분봉)이고 여기는 같은 기간의 일봉 근사입니다. 칸: 수익률, 거래당 평균 / PF (거래 수)", "",
+             "| 규칙 | 검증기간 수익률 | 검증기간 거래 | 실증기간 수익률 | 실증기간 거래 | 현재 계좌보다 |", "|---|---:|---:|---:|---:|---|"]
+    runs = {variant.name: [_run_span(variant, plans, bars, span) for _, span in spans] for variant in VARIANTS}
+    base = runs[CURRENT]
+    for variant in VARIANTS:
+        cells = runs[variant.name]
+        shown = [f"{_pct(cell[0])} | {_cell(cell[1])}" if cell else "— | —" for cell in cells]
+        pairs = [(cell[0], ref[0]) for cell, ref in zip(cells, base) if cell and ref]
+        verdict = "—" if variant.name == CURRENT or not pairs else _verdict(tuple(a for a, _ in pairs), tuple(b for _, b in pairs))
+        lines.append(f"| {variant.name} | {shown[0]} | {shown[1]} | {verdict} |")
     return lines
 
 
@@ -437,8 +472,8 @@ def current_period(records: list[dict], plans: list[dict], bars: dict[str, dict[
         return []
     actual = _account_equity(last)
     actual_return = None if actual is None else actual / swing.INITIAL_CASH - 1
-    lines = ["", f"## 0. 지금 계좌 기간 ({start} 계좌 시작 ~ {period_days[-1]}, {len(period_days)}거래일)", "",
-             "같은 기간을 각 규칙으로 처음부터 다시 돌린 결과입니다. '실제 계좌 이력'이 실제 계좌와 맞아야 이 표를 믿을 수 있습니다.", "",
+    lines = ["", f"## 0. 실증기간 일봉 근사 ({start} 계좌 시작 ~ {period_days[-1]}, {len(period_days)}거래일)", "",
+             "같은 기간을 각 규칙으로 처음부터 다시 돌린 일봉 결과입니다. 판단 기준은 이슈 맨 위 기록 재현(5분봉)입니다.", "",
              "| 규칙 | 수익률 | 최대 낙폭 | 매수 | 승률 | 손익비(PF) | 실제 계좌보다 |", "|---|---:|---:|---:|---:|---:|---:|"]
     if actual_return is not None:
         lines.append(f"| **실제 계좌** ({last['date']} 기록) | {_pct(actual_return)} | — | — | — | — | — |")
@@ -462,14 +497,16 @@ def source_counts(sources: dict[str, str]) -> str:
 
 def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[RoundTrip]]],
            plans: list[dict], days: list[str], bars: dict[str, dict[str, Bar]],
-           sources: dict[str, str] | None = None, notes: tuple[str, ...] = (), current_period: tuple[str, ...] = ()) -> str:
+           sources: dict[str, str] | None = None, notes: tuple[str, ...] = (), current_period: tuple[str, ...] = (),
+           split: tuple[str, ...] = ()) -> str:
     spy = bars[BENCHMARK]
     spy_curve = [spy[day][4] for day in days if day in spy]
     spy_return = spy[days[-1]][4] / spy[days[0]][1] - 1
     states = _by_plan_state(plans)
     lines = [
         "# 스윙 전략 백테스트 (일봉)", "",
-        f"- 기간: {days[0]} ~ {days[-1]} ({len(days)}거래일), 매매 리포트 {len(plans)}개",
+        f"- 기간: {days[0]} ~ {days[-1]} ({len(days)}거래일), 매매 리포트 {len(plans)}개. 최근 {BACKTEST_YEARS}년 창"
+        f"(최근일 {days[-1]}의 {BACKTEST_YEARS}년 전부터, 손절·익절가가 있는 리포트는 {DATA_START}부터)",
         f"- 리포트의 시장 상태(리포트 수): {', '.join(f'{name} {count}' for name, count in states.items())}",
         "- 계좌와 같은 규칙 함수(시작금 $10,000, 종목당 $2,000 × 비중, 수수료 편도 0.1%, 정수 주식)를 일봉에 적용했습니다.",
         "- 일봉은 하루 안의 순서를 모르므로 시가 매수 뒤 손절을 먼저 확인합니다. 같은 날 익절가에 먼저 닿았어도 손절로 계산하는 보수적 근사입니다.",
@@ -477,7 +514,7 @@ def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[Rou
         *([f"- 일봉 출처(종목 수): {source_counts(sources)}"] if sources else []),
         *(f"- {note}" for note in notes),
         *current_period,
-        "", "## 1. 계좌 결과", "",
+        "", f"## 1. 계좌 결과 (전체 창: 최근 {BACKTEST_YEARS}년 중 데이터가 있는 기간)", "",
         "| 규칙 | 최종 자산 | 수익률 | 최대 낙폭 | 평균 투자 비중 | 매수 | 승률 | 거래당 평균 | 손익비(PF) |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
@@ -500,7 +537,8 @@ def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[Rou
               *_trip_table(_by(base, lambda t: "—" if t.size_guide is None else f"×{t.size_guide:g}")),
               "", "## 8. 월별 계좌 수익률", "", *_monthly(results),
               "", f"## 9. 목표 지표 (기대값 > 0, 최근 {GOAL_RECENT_TRADES}거래 PF ≥ {GOAL_PROFIT_FACTOR:g}, 원금 위)", "", *goals(results),
-              "", "## 10. 구간 검증 (앞 절반에서 나은 규칙이 뒤 절반에서도 나은가)", "", *halves(results)]
+              "", "## 10. 검증기간 · 실증기간 (계좌 시작일 기준: 과거에서 나은 규칙이 계좌가 거래한 기간에서도 나은가)", "",
+              *(split or ["- 기간을 나눌 데이터가 없습니다."])]
     return "\n".join(lines) + "\n"
 
 
@@ -668,7 +706,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dir", type=Path, default=CACHE_DIR)
     parser.add_argument("--download", action="store_true", help="copy market-report bundles from R2 first (read only)")
     parser.add_argument("--bucket", default=os.environ.get("R2_BUCKET_NAME", "closeprice"))
-    parser.add_argument("--start", default=DEFAULT_START, help="first tradeDate to use")
+    parser.add_argument("--start", default=None,
+                        help=f"first tradeDate to use (default: {BACKTEST_YEARS} years before the newest plan, not before {DATA_START})")
     parser.add_argument("--out", type=Path, default=OUTPUT_DIR)
     parser.add_argument("--records", type=Path, default=RESEARCH_DIR,
                         help="the account's session records; the newest one's 5-minute bars replace that day's daily bars")
@@ -677,10 +716,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     bundles = args.dir / "bundles"
     if args.download:
-        print(f"copied {download_bundles(bundles, args.bucket, args.start)} bundles")
+        # Bundles are named by their display date; a week before the window covers every tradeDate in it.
+        today = datetime.now(NEW_YORK).date()
+        first = args.start or max(DATA_START, (datetime.fromisoformat(years_before(today.isoformat(), BACKTEST_YEARS))
+                                               - timedelta(days=7)).date().isoformat())
+        print(f"copied {download_bundles(bundles, args.bucket, first)} bundles")
     built = (json.loads((args.dir / "plans.json").read_text(encoding="utf-8")) if args.reuse_plans
              else build_plans(bundles, args.dir / "plans.json"))
-    plans = [plan for plan in built if plan["tradeDate"] >= args.start]
+    start = args.start or (window_start(max(plan["tradeDate"] for plan in built)) if built else DATA_START)
+    plans = [plan for plan in built if plan["tradeDate"] >= start]
     if not plans:
         raise SystemExit("no plans: run with --download first")
     tickers = {item["ticker"] for plan in plans for item in plan["candidates"]} | {BENCHMARK}
@@ -694,8 +738,10 @@ def main(argv: list[str] | None = None) -> int:
         account, curve, entries = simulate(variant, plans, bars, days)
         results.append((variant, curve, round_trips(variant, account, entries)))
     args.out.mkdir(parents=True, exist_ok=True)
+    account_start = records[0]["date"] if records else ACCOUNT_START
     (args.out / "report.md").write_text(report(results, plans, days, bars, sources, (note,) if note else (),
-                                                       tuple(current_period(records, plans, bars, days))), encoding="utf-8")
+                                               tuple(current_period(records, plans, bars, days)),
+                                               tuple(periods(plans, bars, days, account_start))), encoding="utf-8")
     write_trades(args.out / "trades.csv", results)
     print(f"saved {args.out / 'report.md'} and {args.out / 'trades.csv'}")
     return 0

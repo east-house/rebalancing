@@ -268,19 +268,28 @@ def test_drawdown_pause_stops_new_buys_then_restarts_from_that_day():
 
 
 def test_split_verdict_and_goal_table():
-    assert bt._verdict((0.05, 0.0), (0.05, -0.01)) == "두 구간 모두 같거나 나음(채택 후보)"
-    assert bt._verdict((0.06, -0.02), (0.05, -0.01)) == "한 구간만 나음"
-    assert bt._verdict((0.04, -0.02), (0.05, -0.01)) == "두 구간 모두 못함"
-    assert bt._verdict((0.05, -0.01), (0.05, -0.01)) == "나은 구간 없음"
+    assert bt._verdict((0.05, 0.0), (0.05, -0.01)) == "두 기간 모두 같거나 나음(채택 후보)"
+    assert bt._verdict((0.06, -0.02), (0.05, -0.01)) == "한 기간만 나음"
+    assert bt._verdict((0.04, -0.02), (0.05, -0.01)) == "두 기간 모두 못함"
+    assert bt._verdict((0.05, -0.01), (0.05, -0.01)) == "나은 기간 없음"
+    assert bt._verdict((0.01,), (0.0,)) == "나음(한 기간뿐)"
     flat = [(d, 100, 101, 99, 100) for d in DAYS]
     data = bars({"AAA": flat, "SPY": flat})
     plans = [plan("2026-10-01", [item("AAA")])]
     results = [(v, *run(v, plans, data)[1:]) for v in (bt.Variant(bt.CURRENT), bt.Variant("x", sized=False))]
     goal = bt.goals(results)
     assert goal[2].startswith(f"| {bt.CURRENT} |") and goal[2].endswith("| 미달 |")
-    split = bt.halves(results)
-    assert split[0].startswith("- 앞 구간 2026-10-01 ~ 2026-10-01, 뒤 구간 2026-10-02 ~ 2026-10-05")
-    assert split[-2].endswith("| — |")
+    split = bt.periods(plans + [plan("2026-10-02", [item("AAA")])], data, DAYS, "2026-10-02")
+    assert split[0].startswith("- 검증기간 2026-10-01 ~ 2026-10-01 (1거래일), 실증기간 2026-10-02 ~ 2026-10-05 (2거래일)")
+    rows = {line.split(" | ")[0].strip("| "): line for line in split[4:]}
+    assert set(rows) == {v.name for v in bt.VARIANTS} and rows[bt.CURRENT].endswith("| — |")
+    assert bt.periods(plans, data, DAYS, "2026-10-01")[0].startswith("- 검증기간 없음, 실증기간 2026-10-01")
+
+
+def test_the_window_reaches_five_years_back_from_the_newest_plan_but_not_before_the_data():
+    assert bt.window_start("2026-12-15") == bt.DATA_START
+    assert bt.window_start("2032-03-01") == "2027-03-01"
+    assert bt.years_before("2028-02-29", 5) == "2023-02-28"
 
 
 def test_current_period_runs_every_rule_from_the_account_start_beside_the_account():
@@ -290,7 +299,7 @@ def test_current_period_runs_every_rule_from_the_account_start_beside_the_accoun
     records = [{"date": "2026-10-02", "account": {"summary": {"equity": 9_900.0}}},
                {"date": "2026-10-05", "account": {"summary": {"equity": 9_950.0}}}]
     lines = bt.current_period(records, plans, data, DAYS)
-    assert lines[1].startswith("## 0. 지금 계좌 기간 (2026-10-02 계좌 시작 ~ 2026-10-05, 2거래일)")
+    assert lines[1].startswith("## 0. 실증기간 일봉 근사 (2026-10-02 계좌 시작 ~ 2026-10-05, 2거래일)")
     assert lines[7].startswith("| **실제 계좌** (2026-10-05 기록) | -0.50% |")
     rows = {line.split(" | ")[0].strip("| "): line for line in lines[8:]}
     assert set(rows) == {v.name for v in bt.VARIANTS}
