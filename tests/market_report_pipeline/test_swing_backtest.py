@@ -198,3 +198,57 @@ def test_account_history_variant_buys_full_slots_before_the_size_guide_started()
     plans = [plan("2026-10-01", [item("AAA")], size=0.25), plan("2026-10-02", [item("BBB")], size=0.25)]
     account = run(bt.Variant("t", sized_from="2026-10-02"), plans, data)[0]
     assert [(t["ticker"], t["shares"]) for t in account["trades"]] == [("AAA", 19), ("BBB", 4)]
+
+
+# --------------------------------------------------------------------------------------------
+# Hypotheses H-08, H-17..H-19 and the goal / split-period sections
+
+
+def test_setup_skip_follows_the_market_state():
+    flat = [(d, 100, 101, 99, 100) for d in DAYS]
+    data = bars({"AAA": flat})
+    down, up = [plan("2026-10-01", [item("AAA")], state="하락 추세")], [plan("2026-10-01", [item("AAA")])]
+    only_down = bt.Variant("t", skip_setup="돌파", skip_setup_states=("하락 추세",))
+    assert run(only_down, down, data)[0]["trades"] == []
+    assert len(run(only_down, up, data)[0]["trades"]) == 1
+    assert run(bt.Variant("t", skip_setup="돌파"), up, data)[0]["trades"] == []
+    assert len(run(bt.Variant("t", skip_setup="추세 추종"), up, data)[0]["trades"]) == 1
+
+
+def test_breakout_atr_stop_replaces_the_pre_breakout_high():
+    # The 95 stop is hit on the first day; with a 3 ATR stop (100 − 7.5 = 92.5) it is not.
+    data = bars({"AAA": [("2026-10-01", 100, 101, 94, 100), ("2026-10-02", 100, 101, 99, 100), ("2026-10-05", 100, 101, 99, 100)]})
+    plans = [plan("2026-10-01", [item("AAA")])]
+    assert run(bt.Variant("t"), plans, data)[0]["trades"][-1]["reason"] == "손절(돌파 전 고점)"
+    account = run(bt.Variant("t", breakout_atr_stop=3.0), plans, data)[0]
+    assert account["positions"][0]["stop"] == 92.5 and account["positions"][0]["stopBasis"] == "ATR 3배"
+
+
+def test_drawdown_pause_stops_new_buys_then_restarts_from_that_day():
+    v = bt.Variant("t", pause_drawdown=0.03, pause_sessions=2)
+    assert bt._guard(v, 10_000, 0, 9_800) == (10_000, 0)
+    assert bt._guard(v, 10_000, 0, 9_600) == (10_000, 2)
+    assert bt._guard(v, 10_000, 2, 9_500) == (10_000, 1)
+    assert bt._guard(v, 10_000, 1, 9_500) == (9_500, 0)
+    assert bt._guard(bt.Variant("t"), 10_000, 0, 1) == (10_000, 0)
+    data = bars({"AAA": [("2026-10-01", 100, 101, 50, 60), ("2026-10-02", 100, 101, 99, 100), ("2026-10-05", 100, 101, 99, 100)],
+                 "BBB": [(d, 100, 101, 99, 100) for d in DAYS]})
+    plans = [plan("2026-10-01", [item("AAA")]), plan("2026-10-02", [item("BBB")])]
+    tickers = [t["ticker"] for t in run(bt.Variant("t", pause_drawdown=0.005), plans, data)[0]["trades"] if t["side"] == "BUY"]
+    assert tickers == ["AAA"]
+
+
+def test_split_verdict_and_goal_table():
+    assert bt._verdict((0.05, 0.0), (0.05, -0.01)) == "두 구간 모두 같거나 나음(채택 후보)"
+    assert bt._verdict((0.06, -0.02), (0.05, -0.01)) == "한 구간만 나음"
+    assert bt._verdict((0.04, -0.02), (0.05, -0.01)) == "두 구간 모두 못함"
+    assert bt._verdict((0.05, -0.01), (0.05, -0.01)) == "나은 구간 없음"
+    flat = [(d, 100, 101, 99, 100) for d in DAYS]
+    data = bars({"AAA": flat, "SPY": flat})
+    plans = [plan("2026-10-01", [item("AAA")])]
+    results = [(v, *run(v, plans, data)[1:]) for v in (bt.Variant(bt.CURRENT), bt.Variant("x", sized=False))]
+    goal = bt.goals(results)
+    assert goal[2].startswith(f"| {bt.CURRENT} |") and goal[2].endswith("| 미달 |")
+    split = bt.halves(results)
+    assert split[0].startswith("- 앞 구간 2026-10-01 ~ 2026-10-01, 뒤 구간 2026-10-02 ~ 2026-10-05")
+    assert split[-2].endswith("| — |")

@@ -79,6 +79,15 @@ class Variant:
     time_stop_sessions: int = 0
     #: First tradeDate the size guide applies; earlier reports buy full slots ("" = always sized).
     sized_from: str = ""
+    #: Hypotheses H-08/H-17: no buy of this setup, in these market states ((), with a setup = every state).
+    skip_setup: str = ""
+    skip_setup_states: tuple[str, ...] = ()
+    #: Hypothesis H-18: a 돌파 candidate's stop is the entry price − this many ATR instead of the pre-breakout high (0 = off).
+    breakout_atr_stop: float = 0.0
+    #: Hypothesis H-19: once equity is this far below its peak (the starting cash at first), no new buy for
+    #: ``pause_sessions`` sessions; the peak then restarts from the equity of that day (0 = off).
+    pause_drawdown: float = 0.0
+    pause_sessions: int = 5
 
 
 #: The account's past and current rules, and the hypotheses still under watch (보류 in the pinned
@@ -92,7 +101,13 @@ VARIANTS = (
     Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
     # The rules the live account actually ran: full slots through 12/08, the size guide from 12/09.
     Variant("실제 계좌 이력(12/09부터 비중)", sized_from="2026-12-09"),
+    Variant("현재 + 하락 추세 돌파 제외", skip_setup="돌파", skip_setup_states=("하락 추세",)),  # H-08, 보류(관찰)
 )
+
+#: Goals the reviewer judges a rule by (see the pinned '스윙 가설 장부' issue): the trade expectancy
+#: stays above zero, the latest trades keep a profit factor of at least this, and equity stays above the start.
+GOAL_RECENT_TRADES = 30
+GOAL_PROFIT_FACTOR = 1.2
 
 
 CURRENT = "현재 계좌(비중)"
@@ -133,11 +148,16 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
         return account
     if variant.skip_event_days and market.get("eventGate"):
         return account
+    state = market.get("state") or "—"
     group_of = {row["ticker"]: row.get("group") or row["ticker"] for row in (plan.get("research") or {}).get("universe") or []}
     for item in plan["candidates"]:
         bar = bars.get(item["ticker"], {}).get(day)
         if bar is None:
             continue
+        if _skips_setup(variant, item, state):
+            continue
+        if variant.breakout_atr_stop and item["setup"] == "돌파":
+            item = {**item, "stop": bar[1] - variant.breakout_atr_stop * item["atr"], "stopBasis": f"ATR {variant.breakout_atr_stop:g}배"}
         group = group_of.get(item["ticker"], item["ticker"])
         if variant.max_positions and len(account["positions"]) >= variant.max_positions:
             break
@@ -148,10 +168,26 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
         if skipped is None:
             groups[item["ticker"]] = group
             risk = bar[1] - item["stop"]
-            entries[(item["ticker"], day)] = {"state": market.get("state") or "—", "setup": item["setup"], "group": group,
+            entries[(item["ticker"], day)] = {"state": state, "setup": item["setup"], "group": group,
                                               "reward_risk": (item["target1"] - bar[1]) / risk if risk > 0 else None,
                                               "size_guide": plan.get("sizeMultiplier")}
     return account
+
+
+def _skips_setup(variant: Variant, item: dict, state: str) -> bool:
+    return bool(variant.skip_setup) and item["setup"] == variant.skip_setup and (
+        not variant.skip_setup_states or state in variant.skip_setup_states)
+
+
+def _guard(variant: Variant, peak: float, paused: int, value: float) -> tuple[float, int]:
+    """H-19's pause after the day's close: (peak, sessions still paused)."""
+
+    if not variant.pause_drawdown:
+        return peak, 0
+    if paused:
+        return (value, 0) if paused == 1 else (peak, paused - 1)
+    peak = max(peak, value)
+    return peak, variant.pause_sessions if value < peak * (1 - variant.pause_drawdown) else 0
 
 
 def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]], days: list[str]
@@ -163,8 +199,9 @@ def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]
     groups: dict[str, str] = {}
     entries: dict[tuple[str, str], dict] = {}
     curve = []
+    peak, paused = swing.INITIAL_CASH, 0
     for day in days:
-        if day in by_day:
+        if day in by_day and not paused:
             account = _open(account, by_day[day], day, bars, variant, groups, entries)
         for position in list(account["positions"]):
             bar = bars.get(position["ticker"], {}).get(day)
@@ -182,6 +219,7 @@ def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]
                                             f"{variant.time_stop_sessions}거래일 손실 정체")
         invested = sum(p["shares"] * p["lastPrice"] for p in account["positions"])
         curve.append((day, account["cash"] + invested, invested))
+        peak, paused = _guard(variant, peak, paused, curve[-1][1])
     return account, curve, entries
 
 
@@ -294,6 +332,56 @@ def _monthly(results) -> list[str]:
     return lines
 
 
+def _cell(trips: list[RoundTrip]) -> str:
+    s = summarize(trips)
+    return f"{_pct(s['mean'])} / {_num(s['pf'])} ({s['count']})"
+
+
+def goals(results) -> list[str]:
+    """Each rule against the goals: expectancy above zero, the latest trades' PF, equity above the start."""
+
+    lines = [f"| 규칙 | 거래당 기대값 | 최근 {GOAL_RECENT_TRADES}거래 PF | 원금 대비 | 목표 충족 |", "|---|---:|---:|---:|---|"]
+    for variant, curve, trips in results:
+        s, recent = summarize(trips), summarize(sorted(trips, key=lambda t: t.entry_date)[-GOAL_RECENT_TRADES:])
+        change = curve[-1][1] / swing.INITIAL_CASH - 1
+        met = (s["mean"] or 0) > 0 and (recent["pf"] or 0) >= GOAL_PROFIT_FACTOR and change > 0
+        lines.append(f"| {variant.name} | {_pct(s['mean'])} | {_num(recent['pf'])} | {_pct(change)} | {'충족' if met else '미달'} |")
+    return lines
+
+
+def _verdict(rule: tuple[float, float], current: tuple[float, float]) -> str:
+    """A rule is a candidate only when it is no worse in either half and better in at least one."""
+
+    better = [x > y for x, y in zip(rule, current)]
+    worse = [x < y for x, y in zip(rule, current)]
+    if any(better) and not any(worse):
+        return "두 구간 모두 같거나 나음(채택 후보)"
+    return "한 구간만 나음" if any(better) else "두 구간 모두 못함" if all(worse) else "나은 구간 없음"
+
+
+def halves(results) -> list[str]:
+    """Each rule in the first and the second half of the sessions, and whether it beats the current rules in both.
+    A rule picked on one stretch of data and confirmed on the other is less likely to be luck."""
+
+    days = [day for day, _, _ in results[0][1]]
+    middle = days[len(days) // 2]
+    current = next((curve, trips) for variant, curve, trips in results if variant.name == CURRENT)
+
+    def split(curve, trips):
+        mid_value = next(value for day, value, _ in curve if day == middle)
+        first, second = [t for t in trips if t.entry_date < middle], [t for t in trips if t.entry_date >= middle]
+        return (mid_value / swing.INITIAL_CASH - 1, curve[-1][1] / mid_value - 1, first, second)
+
+    base = split(*current)
+    lines = [f"- 앞 구간 {days[0]} ~ {days[len(days) // 2 - 1]}, 뒤 구간 {middle} ~ {days[-1]}. 칸: 수익률, 거래당 평균 / PF (거래 수)", "",
+             "| 규칙 | 앞 구간 수익률 | 앞 구간 거래 | 뒤 구간 수익률 | 뒤 구간 거래 | 현재 계좌보다 |", "|---|---:|---:|---:|---:|---|"]
+    for variant, curve, trips in results:
+        a, b, first, second = split(curve, trips)
+        verdict = "—" if variant.name == CURRENT else _verdict((a, b), base[:2])
+        lines.append(f"| {variant.name} | {_pct(a)} | {_cell(first)} | {_pct(b)} | {_cell(second)} | {verdict} |")
+    return lines
+
+
 def source_counts(sources: dict[str, str]) -> str:
     counts: dict[str, int] = {}
     for source in sources.values():
@@ -338,7 +426,9 @@ def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[Rou
               *_trip_table(_by(base, _reward_risk_band)),
               "", "## 7. 비중 없음 규칙 거래를 그날 리포트 비중으로 나눔", "",
               *_trip_table(_by(base, lambda t: "—" if t.size_guide is None else f"×{t.size_guide:g}")),
-              "", "## 8. 월별 계좌 수익률", "", *_monthly(results)]
+              "", "## 8. 월별 계좌 수익률", "", *_monthly(results),
+              "", f"## 9. 목표 지표 (기대값 > 0, 최근 {GOAL_RECENT_TRADES}거래 PF ≥ {GOAL_PROFIT_FACTOR:g}, 원금 위)", "", *goals(results),
+              "", "## 10. 구간 검증 (앞 절반에서 나은 규칙이 뒤 절반에서도 나은가)", "", *halves(results)]
     return "\n".join(lines) + "\n"
 
 
