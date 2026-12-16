@@ -77,18 +77,15 @@ class Variant:
     time_stop_sessions: int = 0
 
 
+#: The account's past and current rules, and the hypotheses still under watch (보류 in the pinned
+#: '스윙 가설 장부' issue). Rejected (기각) hypotheses are dropped from this list so the daily report
+#: stays short; their switches above are kept, so a re-test on new evidence is one line here.
 VARIANTS = (
     Variant("비중 없음(12/08까지)", sized=False),
     Variant("비중 없음 + 1:1 손익비", min_reward_risk=1.0, sized=False),
     Variant("비중 + 1:1 손익비(12/10)", min_reward_risk=1.0),
     Variant("현재 계좌(비중)"),
-    Variant("현재 + 방어 국면 신규 매수 없음", skip_defensive=True),
-    Variant("현재 + 섹터당 1종목", one_per_group=True),
-    Variant("현재 + 일정 경고일 매수 보류", skip_event_days=True),
-    Variant("현재 + 세 가지 모두", skip_defensive=True, one_per_group=True, skip_event_days=True),
-    Variant("현재 + 동시 보유 최대 6종목", max_positions=6),
-    Variant("현재 + 방어 국면 비중 절반(×0.125)", defensive_factor=0.5),
-    Variant("현재 + 5거래일 손실 정체 청산", time_stop_sessions=5),
+    Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
 )
 
 
