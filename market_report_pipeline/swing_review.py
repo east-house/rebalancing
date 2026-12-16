@@ -1,5 +1,6 @@
-"""Daily swing review for a GitHub issue: the latest session's account activity, the live-record
-replay (swing_analysis) and the daily-bar backtest (swing_backtest). Read only; the workflow
+"""Daily swing review for a GitHub issue: the account-level replay of the live records under every
+rule set first (swing_replay), then the latest session's account activity, the per-trade replay
+(swing_analysis) and the daily-bar backtest (swing_backtest). Read only; the workflow
 .github/workflows/swing-review.yml posts the text. The session date is the research record's own
 ``date`` (the XNYS session); nothing is converted.
 
@@ -14,9 +15,11 @@ from pathlib import Path
 
 from .swing_analysis import CACHE_DIR, OUTPUT_DIR, load_records
 from .swing_backtest import OUTPUT_DIR as BACKTEST_DIR
+from .swing_replay import OUTPUT_DIR as REPLAY_DIR
 
 TITLE_PREFIX = "스윙 복기"
 NO_BACKTEST = "(백테스트 결과 없음: 이번 실행에서 일봉을 받지 못했거나 실패했습니다. 생성 실행의 로그를 보세요)"
+NO_REPLAY = "## 기록 재현\n\n(기록 재현 결과 없음: 매매 계획(plans.json)을 만들지 못했거나 재현이 실패했습니다. 생성 실행의 로그를 보세요)"
 
 
 def title(record: dict) -> str:
@@ -164,10 +167,12 @@ def ledger(records: list[dict]) -> list[str]:
     return lines
 
 
-def body(record: dict, analysis: str, backtest: str, run_url: str | None, records: list[dict] | None = None) -> str:
-    lines = [*session_summary(record), "", *([*ledger(records), ""] if records else []),
-             *(["## 규칙별 결과: 지금 계좌 기간 (계좌 시작부터)", "", now, ""] if (now := section(backtest, "## 0.")) else []),
-             "## 실시간 기록 재현 (5분 봉, 우선 후보)", "", section(analysis, "### 1.") or "(결과 없음)", "",
+def body(record: dict, analysis: str, backtest: str, run_url: str | None, records: list[dict] | None = None,
+         replay: str = "") -> str:
+    # The record replay comes first: it judges every rule set on the data the account actually traded.
+    lines = [*([replay.strip(), ""] if replay.strip() else [NO_REPLAY, ""]),
+             *session_summary(record), "", *([*ledger(records), ""] if records else []),
+             "## 거래별 기록 재현 (5분 봉, 우선 후보, 현금·종목 수 제한 없음)", "", section(analysis, "### 1.") or "(결과 없음)", "",
              "## 백테스트 (일봉, 전체 기간)", "", section(backtest, "## 1.") or NO_BACKTEST, "",
              "<details><summary>실시간 기록 분석 전체</summary>", "", analysis.strip(), "", "</details>", "",
              "<details><summary>백테스트 전체</summary>", "", backtest.strip(), "", "</details>", "",
@@ -182,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--records", type=Path, default=CACHE_DIR)
     parser.add_argument("--analysis", type=Path, default=OUTPUT_DIR / "report.md")
     parser.add_argument("--backtest", type=Path, default=BACKTEST_DIR / "report.md")
+    parser.add_argument("--replay", type=Path, default=REPLAY_DIR / "report.md")
     parser.add_argument("--out", type=Path, required=True, help="where to write the issue body")
     parser.add_argument("--title-out", type=Path, required=True, help="where to write the issue title")
     args = parser.parse_args(argv)
@@ -194,7 +200,8 @@ def main(argv: list[str] | None = None) -> int:
     def read(path: Path) -> str:
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
-    args.out.write_text(body(records[-1], read(args.analysis), read(args.backtest), run_url, records=records), encoding="utf-8")
+    args.out.write_text(body(records[-1], read(args.analysis), read(args.backtest), run_url, records=records,
+                             replay=read(args.replay)), encoding="utf-8")
     args.title_out.write_text(title(records[-1]), encoding="utf-8")
     print(title(records[-1]))
     return 0

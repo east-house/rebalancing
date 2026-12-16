@@ -131,8 +131,8 @@ def test_a_missing_backtest_is_said_plainly():
     assert review.NO_BACKTEST in text
 
 
-def test_body_puts_the_current_account_period_first_when_the_backtest_has_it():
-    backtest = "# t\n\n## 0. 지금 계좌 기간 (x)\n\n| now |\n\n## 1. 계좌 결과\n\n| all |\n"
-    text = swing_review.body(RECORD, ANALYSIS, backtest, None).split("<details>")[0]
-    assert text.index("## 규칙별 결과: 지금 계좌 기간 (계좌 시작부터)") < text.index("| now |") < text.index("## 백테스트 (일봉, 전체 기간)") < text.index("| all |")
-    assert "지금 계좌 기간" not in swing_review.body(RECORD, ANALYSIS, BACKTEST, None)
+def test_body_puts_the_record_replay_first_and_says_when_it_is_missing():
+    replay = "## 기록 재현 (5분봉, x)\n\n| rules |\n"
+    text = swing_review.body(RECORD, ANALYSIS, BACKTEST, None, replay=replay).split("<details>")[0]
+    assert text.index("| rules |") < text.index("## 오늘 거래") < text.index("## 백테스트 (일봉, 전체 기간)")
+    assert swing_review.body(RECORD, ANALYSIS, BACKTEST, None).startswith(swing_review.NO_REPLAY)

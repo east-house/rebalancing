@@ -193,6 +193,20 @@ def _guard(variant: Variant, peak: float, paused: int, value: float) -> tuple[fl
     return peak, variant.pause_sessions if value < peak * (1 - variant.pause_drawdown) else 0
 
 
+def time_stop(variant: Variant, account: dict, day: str, closes: dict[str, tuple[float, float]]) -> dict:
+    """H-12's exit at the close, after the account's daily rules (off when time_stop_sessions is 0)."""
+
+    if not variant.time_stop_sessions:
+        return account
+    for position in list(account["positions"]):
+        if (not position["firstHit"] and position["sessionsHeld"] >= variant.time_stop_sessions
+                and position["lastPrice"] < position["entryPrice"] and position["ticker"] in closes):
+            stamp, close = closes[position["ticker"]]
+            account, _ = swing.sell(account, position, day, stamp, position["shares"], close,
+                                    f"{variant.time_stop_sessions}거래일 손실 정체")
+    return account
+
+
 def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]], days: list[str]
              ) -> tuple[dict, list[tuple[str, float, float]], dict[tuple[str, str], dict]]:
     """The account run day by day: (account, [(day, equity, invested)], entry notes by (ticker, day))."""
@@ -213,13 +227,7 @@ def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]
         closes = {p["ticker"]: (bars[p["ticker"]][day][0], bars[p["ticker"]][day][4])
                   for p in account["positions"] if day in bars.get(p["ticker"], {})}
         account = swing.settle(account, day, closes)
-        if variant.time_stop_sessions:
-            for position in list(account["positions"]):
-                if (not position["firstHit"] and position["sessionsHeld"] >= variant.time_stop_sessions
-                        and position["lastPrice"] < position["entryPrice"] and position["ticker"] in closes):
-                    stamp, close = closes[position["ticker"]]
-                    account, _ = swing.sell(account, position, day, stamp, position["shares"], close,
-                                            f"{variant.time_stop_sessions}거래일 손실 정체")
+        account = time_stop(variant, account, day, closes)
         invested = sum(p["shares"] * p["lastPrice"] for p in account["positions"])
         curve.append((day, account["cash"] + invested, invested))
         peak, paused = _guard(variant, peak, paused, curve[-1][1])

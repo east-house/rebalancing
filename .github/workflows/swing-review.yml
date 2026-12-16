@@ -52,6 +52,10 @@ jobs:
         # The issue is still posted when no bars can be had; its backtest section then says so.
         continue-on-error: true
         run: python -m market_report_pipeline.swing_backtest --download
+      - name: Replay the account on the records under every rule set
+        # Uses the plans the backtest step built; the issue says so when there are none.
+        continue-on-error: true
+        run: python -m market_report_pipeline.swing_replay
       - name: Compose the review
         run: python -m market_report_pipeline.swing_review --out review.md --title-out review-title.txt
       - name: Keep the data and results for the reviewer
@@ -63,6 +67,7 @@ jobs:
             review.md
             data/results/swing-analysis/
             data/results/swing-backtest/
+            data/results/swing-replay/
             data/cache/swing-research/*.json
             data/cache/swing-backtest/plans.json
             data/cache/swing-backtest/bars/
