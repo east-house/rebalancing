@@ -65,8 +65,107 @@ def session_summary(record: dict) -> list[str]:
     return lines
 
 
-def body(record: dict, analysis: str, backtest: str, run_url: str | None) -> str:
-    lines = [*session_summary(record), "",
+def _price(value: float | None) -> str:
+    return "—" if value is None else f"{value:,.2f}"
+
+
+def _rate(value: float | None) -> str:
+    return "—" if value is None else f"{value * 100:+.2f}%"
+
+
+def _trade_key(trade: dict) -> tuple:
+    return (trade.get("id"),) if trade.get("id") else (trade.get("date"), trade.get("ticker"), trade.get("side"),
+                                                         trade.get("shares"), trade.get("price"))
+
+
+def _closed_row(lot: dict) -> str:
+    sold = sum(exit_["shares"] for exit_ in lot["exits"])
+    average = sum(exit_["shares"] * exit_["price"] for exit_ in lot["exits"]) / sold
+    pnl = sum(exit_["realizedPnl"] for exit_ in lot["exits"])
+    rate = pnl / lot["cost"] if lot.get("cost") else None
+    reasons = ", ".join(dict.fromkeys(exit_["reason"] for exit_ in lot["exits"]))
+    return (f"| {lot['ticker']} | {lot.get('setup') or '—'} | {lot.get('entryDate') or '기록 이전'} | {lot.get('state') or '—'} | "
+            f"{_price(lot.get('entryPrice'))} | {lot['exits'][-1]['date']} | {average:,.2f} | {pnl:+,.2f} | {_rate(rate)} | {reasons} |")
+
+
+def _sell(lot: dict, trade: dict, prior: dict, states: dict) -> dict:
+    """``lot`` (or, when its buy predates the records, one rebuilt from the last recorded position) after ``trade``."""
+
+    base = lot or {"ticker": trade["ticker"], "entryDate": prior.get("entryDate"), "state": states.get(prior.get("entryDate")),
+                   "entryPrice": prior.get("entryPrice"), "shares": prior.get("shares", trade["shares"]),
+                   "cost": prior.get("cost"), "exits": []}
+    return {**base, "setup": base.get("setup") or prior.get("setup"), "shares": base["shares"] - trade["shares"],
+            "exits": [*base["exits"], trade]}
+
+
+def _lots(records: list[dict]) -> list[dict]:
+    """Every closed buy-to-sell lot in the records' account trades, in the order it closed. One position per
+    ticker is held at a time, so each sell belongs to the ticker's open lot. Session dates are the records' own."""
+
+    states = {record["date"]: (record.get("market") or {}).get("state") for record in records}
+    seen: set[tuple] = set()
+    open_lots: dict[str, dict] = {}
+    known: dict[str, dict] = {}
+    closed: list[dict] = []
+    for record in records:
+        account = record.get("account") or {}
+        setups = {row["ticker"]: row.get("setup") for row in record.get("universe") or [] if row.get("ticker")}
+        for trade in account.get("trades") or []:
+            key, ticker = _trade_key(trade), trade["ticker"]
+            if key in seen:
+                continue
+            seen = seen | {key}
+            if trade["side"] == "BUY":
+                open_lots = {**open_lots, ticker: {"ticker": ticker, "setup": setups.get(ticker),
+                                                   "entryDate": trade["date"], "state": states.get(trade["date"]),
+                                                   "entryPrice": trade["price"], "shares": trade["shares"],
+                                                   "cost": trade["shares"] * trade["price"] + trade.get("fee", 0.0), "exits": []}}
+                continue
+            lot = _sell(open_lots.get(ticker), trade, known.get(ticker) or {}, states)
+            open_lots = {name: item for name, item in open_lots.items() if name != ticker}
+            if lot["shares"] > 0:
+                open_lots = {**open_lots, ticker: lot}
+            else:
+                closed = [*closed, lot]
+        positions = {item["ticker"]: item for item in account.get("positions") or []}
+        open_lots = {name: {**lot, "setup": lot.get("setup") or (positions.get(name) or {}).get("setup")}
+                     for name, lot in open_lots.items()}
+        known = {**known, **positions}
+    return closed
+
+
+def _open_row(item: dict, states: dict) -> str:
+    last, cost = item.get("lastPrice"), item.get("cost")
+    pnl = None if last is None or cost is None else item["shares"] * last - cost
+    return (f"| {item['ticker']} | {item.get('setup') or '—'} | {item.get('entryDate') or '—'} | "
+            f"{states.get(item.get('entryDate')) or '—'} | {_price(item.get('entryPrice'))} | {item['shares']} | "
+            f"{_price(last)} | {'—' if pnl is None else f'{pnl:+,.2f}'} | {_rate(pnl / cost if pnl is not None and cost else None)} |")
+
+
+def ledger(records: list[dict]) -> list[str]:
+    """The account's closed trades across every recorded session and its open positions at the latest one."""
+
+    closed = _lots(records)
+    states = {record["date"]: (record.get("market") or {}).get("state") for record in records}
+    positions = ((records[-1].get("account") or {}).get("positions") or []) if records else []
+    pnls = [sum(exit_["realizedPnl"] for exit_ in lot["exits"]) for lot in closed]
+    lines = ["## 계좌 누적 거래 (기록된 모든 세션)", "",
+             f"- 끝난 거래 {len(closed)}건: 이익 {sum(1 for pnl in pnls if pnl > 0)}건, 손실 {sum(1 for pnl in pnls if pnl <= 0)}건, "
+             f"실현손익 합계 {sum(pnls):+,.2f}",
+             "- 수익률은 수수료를 포함한 매수 금액 대비입니다. 일부만 판 거래는 다 팔린 뒤에 '끝난 거래'로 옮겨집니다.",
+             "", "### 끝난 거래", "",
+             "| 종목 | 셋업 | 매수일 | 매수일 시장 상태 | 매수가 | 매도 완료일 | 평균 매도가 | 실현손익 | 수익률 | 청산 사유 |",
+             "|---|---|---|---|---:|---|---:|---:|---:|---|"]
+    lines += [_closed_row(lot) for lot in closed] or ["| — | 끝난 거래 없음 | | | | | | | | |"]
+    lines += ["", "### 보유 중", "",
+              "| 종목 | 셋업 | 매수일 | 매수일 시장 상태 | 매수가 | 수량 | 현재가 | 평가손익 | 수익률 |",
+              "|---|---|---|---|---:|---:|---:|---:|---:|"]
+    lines += [_open_row(item, states) for item in positions] or ["| — | 보유 없음 | | | | | | | |"]
+    return lines
+
+
+def body(record: dict, analysis: str, backtest: str, run_url: str | None, records: list[dict] | None = None) -> str:
+    lines = [*session_summary(record), "", *([*ledger(records), ""] if records else []),
              "## 실시간 기록 재현 (5분 봉, 우선 후보)", "", section(analysis, "### 1.") or "(결과 없음)", "",
              "## 백테스트 (일봉)", "", section(backtest, "## 1.") or NO_BACKTEST, "",
              "<details><summary>실시간 기록 분석 전체</summary>", "", analysis.strip(), "", "</details>", "",
@@ -94,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     def read(path: Path) -> str:
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
-    args.out.write_text(body(records[-1], read(args.analysis), read(args.backtest), run_url), encoding="utf-8")
+    args.out.write_text(body(records[-1], read(args.analysis), read(args.backtest), run_url, records=records), encoding="utf-8")
     args.title_out.write_text(title(records[-1]), encoding="utf-8")
     print(title(records[-1]))
     return 0

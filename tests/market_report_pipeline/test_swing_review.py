@@ -63,6 +63,68 @@ def test_mirror_copies_only_accepted_new_or_changed_objects(tmp_path):
     assert swing_analysis.mirror(tmp_path, read, "swing", accept) == 0
 
 
+def _day(date, state, trades, positions):
+    return {"date": date, "market": {"state": state}, "account": {"trades": trades, "positions": positions}}
+
+
+LEDGER_RECORDS = [
+    _day("2026-12-08", "조정", [
+        {"id": "2026-12-08-1", "date": "2026-12-08", "ticker": "AAA", "side": "BUY", "shares": 4, "price": 100.0, "fee": 0.4,
+         "realizedPnl": 0.0, "reason": "장 시작 매수"},
+    ], [{"ticker": "AAA", "setup": "돌파", "entryDate": "2026-12-08", "entryPrice": 100.0, "shares": 4, "cost": 400.4,
+         "lastPrice": 101.0}]),
+    _day("2026-12-09", "하락 추세", [
+        {"id": "2026-12-09-1", "date": "2026-12-09", "ticker": "AAA", "side": "SELL", "shares": 2, "price": 110.0, "fee": 0.22,
+         "realizedPnl": 19.58, "reason": "1차 익절"},
+        {"id": "2026-12-09-2", "date": "2026-12-09", "ticker": "BBB", "side": "BUY", "shares": 1, "price": 50.0, "fee": 0.05,
+         "realizedPnl": 0.0, "reason": "장 시작 매수"},
+    ], [{"ticker": "AAA", "setup": "돌파", "entryDate": "2026-12-08", "entryPrice": 100.0, "shares": 2, "cost": 200.2,
+         "lastPrice": 108.0},
+        {"ticker": "BBB", "setup": "추세 추종", "entryDate": "2026-12-09", "entryPrice": 50.0, "shares": 1, "cost": 50.05,
+         "lastPrice": 49.0}]),
+    _day("2026-12-10", "하락 추세", [
+        {"id": "2026-12-10-1", "date": "2026-12-10", "ticker": "AAA", "side": "SELL", "shares": 2, "price": 99.0, "fee": 0.2,
+         "realizedPnl": -1.4, "reason": "손절(추적)"},
+        {"id": "2026-12-10-2", "date": "2026-12-10", "ticker": "OLD", "side": "SELL", "shares": 3, "price": 20.0, "fee": 0.06,
+         "realizedPnl": -6.0, "reason": "손절(50일선)"},
+    ], [{"ticker": "BBB", "setup": "추세 추종", "entryDate": "2026-12-09", "entryPrice": 50.0, "shares": 1, "cost": 50.05,
+         "lastPrice": 52.0}]),
+]
+
+
+def test_ledger_pairs_each_buy_with_its_sells_across_sessions():
+    text = "\n".join(swing_review.ledger(LEDGER_RECORDS))
+    # AAA: bought 12/08 in 조정, half sold 12/09, rest 12/10; realized 19.58 - 1.40 = 18.18 on a 400.40 cost.
+    assert "| AAA | 돌파 | 2026-12-08 | 조정 | 100.00 | 2026-12-10 | 104.50 | +18.18 | +4.54% | 1차 익절, 손절(추적) |" in text
+    # A sell whose buy predates the records is kept, with the unknown entry said plainly.
+    assert "| OLD | — | 기록 이전 | — | — | 2026-12-10 | 20.00 | -6.00 | — | 손절(50일선) |" in text
+    # Open positions come from the latest record, valued at its last price.
+    assert "| BBB | 추세 추종 | 2026-12-09 | 하락 추세 | 50.00 | 1 | 52.00 | +1.95 | +3.90% |" in text
+    assert "끝난 거래 2건: 이익 1건, 손실 1건, 실현손익 합계 +12.18" in text
+
+
+def test_ledger_counts_a_trade_seen_in_two_records_once():
+    duplicate = [LEDGER_RECORDS[0], {**LEDGER_RECORDS[0], "date": "2026-12-08"}]
+    text = "\n".join(swing_review.ledger(duplicate))
+    assert text.count("| AAA |") == 1
+
+
+def test_a_lot_bought_and_sold_in_one_session_takes_its_setup_from_that_days_candidates():
+    record = {**_day("2026-12-14", "하락 추세", [
+        {"id": "2026-12-14-1", "date": "2026-12-14", "ticker": "RTX", "side": "BUY", "shares": 2, "price": 206.86, "fee": 0.41,
+         "realizedPnl": 0.0, "reason": "장 시작 매수"},
+        {"id": "2026-12-14-2", "date": "2026-12-14", "ticker": "RTX", "side": "SELL", "shares": 2, "price": 204.47, "fee": 0.41,
+         "realizedPnl": -5.61, "reason": "손절(돌파 전 고점)"},
+    ], []), "universe": [{"ticker": "RTX", "setup": "돌파"}]}
+    assert "| RTX | 돌파 | 2026-12-14 | 하락 추세 |" in "\n".join(swing_review.ledger([record]))
+
+
+def test_body_includes_the_ledger_when_records_are_given():
+    text = swing_review.body(LEDGER_RECORDS[-1], "", "", None, records=LEDGER_RECORDS)
+    summary = text.split("<details>")[0]
+    assert "## 계좌 누적 거래" in summary and "| AAA |" in summary
+
+
 def test_a_missing_backtest_is_said_plainly():
     from market_report_pipeline import swing_review as review
     text = review.body({"date": "2026-12-10", "account": {}, "market": {}}, "", "", None)
