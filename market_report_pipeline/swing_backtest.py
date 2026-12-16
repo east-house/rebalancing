@@ -77,35 +77,50 @@ class Variant:
     defensive_factor: float = 1.0
     #: Hypothesis H-12: sell at the close once held this many sessions below the entry price without the first point (0 = off).
     time_stop_sessions: int = 0
-    #: First tradeDate the size guide applies; earlier reports buy full slots ("" = always sized).
-    sized_from: str = ""
     #: Hypotheses H-08/H-17: no buy of this setup, in these market states ((), with a setup = every state).
     skip_setup: str = swing.SKIP_SETUP
     skip_setup_states: tuple[str, ...] = swing.SKIP_SETUP_STATES
-    #: First tradeDate the setup skip applies; earlier reports buy every setup ("" = always).
-    skip_setup_from: str = ""
     #: Hypothesis H-18: a 돌파 candidate's stop is the entry price − this many ATR instead of the pre-breakout high (0 = off).
     breakout_atr_stop: float = 0.0
     #: Hypothesis H-19: once equity is this far below its peak (the starting cash at first), no new buy for
     #: ``pause_sessions`` sessions; the peak then restarts from the equity of that day (0 = off).
     pause_drawdown: float = 0.0
     pause_sessions: int = 5
+    #: A rule history instead of fixed switches: (first tradeDate, rules) oldest first, the first one
+    #: starting at "". Each session runs the latest rules that have started (see rules_on).
+    phases: tuple[tuple[str, "Variant"], ...] = ()
 
 
-#: The account's past and current rules, and the hypotheses still under watch (보류 in the pinned
-#: '스윙 가설 장부' issue). Rejected (기각) hypotheses are dropped from this list so the daily report
-#: stays short; their switches above are kept, so a re-test on new evidence is one line here.
+#: Rule sets the live account has run, oldest first.
+FULL_SLOTS = Variant("비중 없음(12/08까지)", sized=False, skip_setup="")
+SIZED = Variant("비중만(12/09~12/15)", skip_setup="")
+CURRENT_RULES = Variant("현재 계좌(비중 + 하락 추세 돌파 제외)")  # H-08 채택 2026-12-16
+#: The live account's rule history: the first tradeDate of each rule set. (The 1:1 check of 2026-12-10
+#: alone skipped no buy that day, so it is left out; the replay of this history matches the account.)
+ACCOUNT_HISTORY = (("", FULL_SLOTS), ("2026-12-09", SIZED), ("2026-12-16", CURRENT_RULES))
+
+#: The rows every report compares, kept to a fixed size so years of use do not grow it:
+#: * the unsized base (FULL_SLOTS, sections 2/4/6/7 split its trades),
+#: * the previous rules (one row: what the account would do had the last change not been made),
+#: * the current rules (CURRENT),
+#: * at most 3 hypotheses under watch (보류 in the pinned '스윙 가설 장부' issue),
+#: * the account's own rule history (its replay must match the live account).
+#: On an adoption: the new rule set becomes CURRENT_RULES, the old one the previous-rules row (the row
+#: before it goes unless it is the base), and ACCOUNT_HISTORY gets one more phase. Rejected (기각)
+#: hypotheses leave this list; their switches stay, so a re-test on new evidence is one line here.
 VARIANTS = (
-    Variant("비중 없음(12/08까지)", sized=False, skip_setup=""),
-    Variant("비중 없음 + 1:1 손익비", min_reward_risk=1.0, sized=False, skip_setup=""),
-    Variant("비중 + 1:1 손익비(12/10)", min_reward_risk=1.0, skip_setup=""),
-    Variant("비중만(12/09~12/15)", skip_setup=""),
-    Variant("현재 계좌(비중 + 하락 추세 돌파 제외)"),  # H-08 채택 2026-12-16
+    FULL_SLOTS,
+    SIZED,
+    CURRENT_RULES,
     Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
-    # The rules the live account actually ran: full slots through 12/08, the size guide from 12/09,
-    # no 돌파 buy in 하락 추세 from 12/16.
-    Variant("실제 계좌 이력(12/09 비중, 12/16 돌파 제외)", sized_from="2026-12-09", skip_setup_from="2026-12-16"),
+    Variant("실제 계좌 이력", phases=ACCOUNT_HISTORY),
 )
+#: The most hypothesis rows VARIANTS may hold (see above).
+MAX_HYPOTHESES = 3
+
+#: A candidate's daily bars stop changing what a simulation can see this many plans after its last
+#: candidacy (MAX_HOLD_SESSIONS plus a margin for sessions without a plan).
+ACTIVE_PLANS = swing.MAX_HOLD_SESSIONS + 5
 
 #: Goals the reviewer judges a rule by (see the pinned '스윙 가설 장부' issue): the trade expectancy
 #: stays above zero, the latest trades keep a profit factor of at least this, and equity stays above the start.
@@ -113,7 +128,7 @@ GOAL_RECENT_TRADES = 30
 GOAL_PROFIT_FACTOR = 1.2
 
 
-CURRENT = "현재 계좌(비중 + 하락 추세 돌파 제외)"
+CURRENT = CURRENT_RULES.name
 
 
 @dataclass(frozen=True)
@@ -141,10 +156,19 @@ def _held_groups(account: dict, groups: dict[str, str]) -> set[str]:
     return {groups.get(position["ticker"], position["ticker"]) for position in account["positions"]}
 
 
+def rules_on(variant: Variant, day: str) -> Variant:
+    """The rules a variant runs on ``day``: its own switches, or the latest phase of its history that has started."""
+
+    if not variant.phases:
+        return variant
+    return next(rules for start, rules in reversed(variant.phases) if day >= start)
+
+
 def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], variant: Variant,
           groups: dict[str, str], entries: dict[tuple[str, str], dict]) -> dict:
+    variant = rules_on(variant, plan["tradeDate"])
     market = (plan.get("research") or {}).get("market") or {}
-    multiplier = swing.size_multiplier(plan) if variant.sized and plan["tradeDate"] >= variant.sized_from else 1.0
+    multiplier = swing.size_multiplier(plan) if variant.sized else 1.0
     if plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:
         multiplier *= variant.defensive_factor
     if variant.skip_defensive and plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:
@@ -157,7 +181,7 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
         bar = bars.get(item["ticker"], {}).get(day)
         if bar is None:
             continue
-        if _skips_setup(variant, item, state, plan["tradeDate"]):
+        if _skips_setup(variant, item, state):
             continue
         if variant.breakout_atr_stop and item["setup"] == "돌파":
             item = {**item, "stop": bar[1] - variant.breakout_atr_stop * item["atr"], "stopBasis": f"ATR {variant.breakout_atr_stop:g}배"}
@@ -177,8 +201,8 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
     return account
 
 
-def _skips_setup(variant: Variant, item: dict, state: str, day: str) -> bool:
-    return bool(variant.skip_setup) and day >= variant.skip_setup_from and item["setup"] == variant.skip_setup and (
+def _skips_setup(variant: Variant, item: dict, state: str) -> bool:
+    return bool(variant.skip_setup) and item["setup"] == variant.skip_setup and (
         not variant.skip_setup_states or state in variant.skip_setup_states)
 
 
@@ -227,10 +251,10 @@ def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]
         closes = {p["ticker"]: (bars[p["ticker"]][day][0], bars[p["ticker"]][day][4])
                   for p in account["positions"] if day in bars.get(p["ticker"], {})}
         account = swing.settle(account, day, closes)
-        account = time_stop(variant, account, day, closes)
+        account = time_stop(rules_on(variant, day), account, day, closes)
         invested = sum(p["shares"] * p["lastPrice"] for p in account["positions"])
         curve.append((day, account["cash"] + invested, invested))
-        peak, paused = _guard(variant, peak, paused, curve[-1][1])
+        peak, paused = _guard(rules_on(variant, day), peak, paused, curve[-1][1])
     return account, curve, entries
 
 
@@ -547,9 +571,24 @@ def fetch_daily_any(symbol: str, start: str, begin: datetime, end: datetime) -> 
     return fetch_daily(symbol, begin, end), "Yahoo"
 
 
-def load_bars(folder: Path, tickers: set[str], start: str, now: datetime
+def finished_after(plans: list[dict]) -> dict[str, str]:
+    """For each ticker whose last candidacy is more than ACTIVE_PLANS plans old, the tradeDate of the plan
+    ACTIVE_PLANS after it: a cached copy fetched on or after that day already holds every bar a
+    simulation can use (a position is sold within MAX_HOLD_SESSIONS sessions), so it is final."""
+
+    last: dict[str, int] = {}
+    for index, plan in enumerate(plans):
+        for item in plan["candidates"]:
+            last = {**last, item["ticker"]: index}
+    return {ticker: plans[index + ACTIVE_PLANS]["tradeDate"] for ticker, index in last.items()
+            if index + ACTIVE_PLANS < len(plans)}
+
+
+def load_bars(folder: Path, tickers: set[str], start: str, now: datetime, final: dict[str, str] | None = None
               ) -> tuple[dict[str, dict[str, Bar]], dict[str, str]]:
     """Daily bars per ticker, refetched once per New York day; today's session is left out until after 17:00.
+    A ticker in ``final`` whose cached copy was fetched on or after its date is not refetched (see
+    finished_after), so the daily fetch stays as small as the tickers still in play over years of plans.
     Also returns each ticker's source (Meritz, Yahoo, or the earlier cache when both fail)."""
 
     folder.mkdir(parents=True, exist_ok=True)
@@ -559,7 +598,8 @@ def load_bars(folder: Path, tickers: set[str], start: str, now: datetime
     for ticker in sorted(tickers):
         path = folder / f"{ticker.replace('^', '_')}.json"
         cached = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
-        if cached and cached.get("fetched") == local.date().isoformat():
+        if cached and (cached.get("fetched") == local.date().isoformat()
+                       or cached.get("fetched", "") >= (final or {}).get(ticker, "9999")):
             source = cached.get("source", "Yahoo")
         else:
             try:
@@ -644,7 +684,8 @@ def main(argv: list[str] | None = None) -> int:
     if not plans:
         raise SystemExit("no plans: run with --download first")
     tickers = {item["ticker"] for plan in plans for item in plan["candidates"]} | {BENCHMARK}
-    bars, sources = load_bars(args.dir / "bars", tickers, plans[0]["tradeDate"], datetime.now(timezone.utc))
+    bars, sources = load_bars(args.dir / "bars", tickers, plans[0]["tradeDate"], datetime.now(timezone.utc),
+                              finished_after(plans))
     records = load_records(args.records) if args.records.is_dir() else []
     bars, note = with_latest_session(bars, records)
     days = sorted(day for day in bars[BENCHMARK] if day >= plans[0]["tradeDate"])

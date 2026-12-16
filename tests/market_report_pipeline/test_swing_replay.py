@@ -64,6 +64,16 @@ def test_verdict_needs_a_better_return_no_worse_drawdown_and_enough_changed_buys
         "미충족: 낙폭이 더 큼, 다른 매수 3건 < 10"
 
 
+def test_a_long_record_adds_the_recent_window_to_the_table_and_the_verdict(monkeypatch):
+    monkeypatch.setattr(replay, "RECENT_SESSIONS", 1)
+    first = record("2026-12-07", {"AAA": [(0, 100, 101, 99, 100)]}, equity=10_000.0)
+    second = record("2026-12-08", {"AAA": [(0, 100, 101, 99, 100)]}, equity=10_000.0)
+    text = replay.report({"2026-12-07": plan("2026-12-07", [item("AAA")])}, [first, second])
+    assert "| 규칙 | 수익률 | 최대 낙폭 | 최근 1세션 | 매수 |" in text
+    current = {"name": bt.CURRENT, "return": 0.0, "mdd": 0.0, "changed": 0, "recent": 0.01}
+    assert "최근 1세션 수익률이 낮음" in replay._verdict({"name": "x", "return": 0.1, "mdd": 0.0, "changed": 20, "recent": 0.0}, current)
+
+
 def test_report_shows_the_account_and_names_sessions_without_a_record_or_plan():
     first = record("2026-12-07", {"AAA": [(0, 100, 101, 99, 100)]}, equity=10_000.0)
     third = record("2026-12-09", {"AAA": [(0, 100, 101, 99, 100)]}, equity=9_900.0)

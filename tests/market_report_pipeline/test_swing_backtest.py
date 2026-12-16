@@ -196,8 +196,27 @@ def test_only_the_newest_recorded_session_replaces_the_daily_bars():
 def test_account_history_variant_buys_full_slots_before_the_size_guide_started():
     data = bars({"AAA": [(d, 101, 102, 100, 101.5) for d in DAYS], "BBB": [(d, 101, 102, 100, 101.5) for d in DAYS]})
     plans = [plan("2026-10-01", [item("AAA")], size=0.25), plan("2026-10-02", [item("BBB")], size=0.25)]
-    account = run(bt.Variant("t", sized_from="2026-10-02"), plans, data)[0]
+    history = bt.Variant("t", phases=(("", bt.FULL_SLOTS), ("2026-10-02", bt.SIZED)))
+    account = run(history, plans, data)[0]
     assert [(t["ticker"], t["shares"]) for t in account["trades"]] == [("AAA", 19), ("BBB", 4)]
+    assert bt.rules_on(history, "2026-10-01") is bt.FULL_SLOTS and bt.rules_on(history, "2026-10-05") is bt.SIZED
+
+
+def test_report_rows_stay_bounded_and_the_history_row_ends_with_the_current_rules():
+    hypotheses = [v for v in bt.VARIANTS if v not in (bt.FULL_SLOTS, bt.SIZED, bt.CURRENT_RULES) and not v.phases]
+    assert len(hypotheses) <= bt.MAX_HYPOTHESES
+    history = next(v for v in bt.VARIANTS if v.phases)
+    assert history.phases[0][0] == "" and history.phases[-1][1] is bt.CURRENT_RULES
+
+
+def test_a_finished_candidate_keeps_its_cached_bars(tmp_path, monkeypatch):
+    plans = [plan(f"2026-10-{day:02d}", [item("OLD")] if day == 1 else []) for day in range(1, 28)]
+    assert bt.finished_after(plans) == {"OLD": plans[bt.ACTIVE_PLANS]["tradeDate"]}
+    (tmp_path / "OLD.json").write_text('{"fetched": "2026-10-27", "source": "Yahoo", "bars": {"2026-10-01": [1, 1, 1, 1, 1]}}',
+                                       encoding="utf-8")
+    monkeypatch.setattr(bt, "fetch_daily_any", lambda *args: (_ for _ in ()).throw(AssertionError("refetched")))
+    bars, sources = bt.load_bars(tmp_path, {"OLD"}, "2026-10-01", NOW, {"OLD": "2026-10-26"})
+    assert bars["OLD"] == {"2026-10-01": [1, 1, 1, 1, 1]} and sources["OLD"] == "Yahoo"
 
 
 # --------------------------------------------------------------------------------------------
@@ -210,7 +229,7 @@ def test_current_rules_skip_breakouts_in_downtrend_and_the_history_row_starts_it
     plans = [plan("2026-10-01", [item("AAA")], state="하락 추세"), plan("2026-10-02", [item("BBB")], state="하락 추세")]
     assert run(bt.Variant(bt.CURRENT), plans, data)[0]["trades"] == []
     assert len(run(bt.Variant("t", skip_setup=""), plans, data)[0]["trades"]) == 2
-    history = run(bt.Variant("t", skip_setup_from="2026-10-02"), plans, data)[0]
+    history = run(bt.Variant("t", phases=(("", bt.SIZED), ("2026-10-02", bt.CURRENT_RULES))), plans, data)[0]
     assert [t["ticker"] for t in history["trades"]] == ["AAA"]
 
 

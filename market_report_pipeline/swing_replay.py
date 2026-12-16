@@ -45,6 +45,9 @@ MIN_CHANGED_BUYS = 10
 #: The replay of the account's own rule history may miss the account by this much before the
 #: table is flagged as unreliable.
 ACCURACY_TOLERANCE = 0.005
+#: Once the records are longer than this, each rule set is also run fresh over the latest this many
+#: sessions, so years of history cannot hide a rule that stopped working.
+RECENT_SESSIONS = 60
 
 
 def _stamp(text: str) -> float:
@@ -100,10 +103,10 @@ def simulate(variant: bt.Variant, plans: dict[str, dict], records: list[dict]
         closes = {position["ticker"]: (bars[position["ticker"]][-1][0] + swing.BAR_SECONDS, bars[position["ticker"]][-1][4])
                   for position in account["positions"] if bars.get(position["ticker"])}
         account = swing.settle(account, day, closes)
-        account = bt.time_stop(variant, account, day, closes)
+        account = bt.time_stop(bt.rules_on(variant, day), account, day, closes)
         invested = sum(position["shares"] * position["lastPrice"] for position in account["positions"])
         curve.append((day, account["cash"] + invested, invested))
-        peak, paused = bt._guard(variant, peak, paused, curve[-1][1])
+        peak, paused = bt._guard(bt.rules_on(variant, day), peak, paused, curve[-1][1])
     return account, curve, entries
 
 
@@ -145,6 +148,8 @@ def _verdict(row: dict, current: dict) -> str:
         short.append("낙폭이 더 큼")
     if row["changed"] < MIN_CHANGED_BUYS:
         short.append(f"다른 매수 {row['changed']}건 < {MIN_CHANGED_BUYS}")
+    if row.get("recent") is not None and row["recent"] < current["recent"]:
+        short.append(f"최근 {RECENT_SESSIONS}세션 수익률이 낮음")
     return "기준 충족" if not short else "미충족: " + ", ".join(short)
 
 
@@ -161,9 +166,16 @@ def rows(plans: dict[str, dict], records: list[dict]) -> tuple[list[dict], dict[
         results.append({"name": variant.name, "return": equity[-1] / swing.INITIAL_CASH - 1, "mdd": bt.max_drawdown(equity),
                         "buys": s["count"], "win": s["win"], "pf": s["pf"], "mean": s["mean"]})
     current = _buys(accounts[bt.CURRENT])
-    for row in results:
+    recent = records[-RECENT_SESSIONS:] if len(records) > RECENT_SESSIONS else []
+    for row, variant in zip(results, bt.VARIANTS):
         row["changed"] = len(_buys(accounts[row["name"]]) ^ current)
+        row["recent"] = _final_return(variant, plans, recent) if recent else None
     return results, accounts
+
+
+def _final_return(variant: bt.Variant, plans: dict[str, dict], records: list[dict]) -> float:
+    _, curve, _ = simulate(variant, plans, records)
+    return curve[-1][1] / swing.INITIAL_CASH - 1
 
 
 def _actual(records: list[dict]) -> tuple[float | None, float | None]:
@@ -179,7 +191,8 @@ def report(plans: dict[str, dict], records: list[dict]) -> str:
     lines = [f"{HEADING} (5분봉, 계좌 단위: {first} ~ {last}, 기록 {len(records)}세션)", "",
              "매일 기록(후보 전체의 5분봉)으로 계좌를 첫 세션부터 규칙마다 다시 돌린 결과입니다. 데이터와 계산 함수가 같으므로 "
              "'현재 규칙' 줄과의 차이가 곧 규칙의 효과입니다.",
-             f"판단 기준(재현 부분): 현재 규칙보다 수익률이 높고, 최대 낙폭이 크지 않고, 현재 규칙과 다른 매수가 {MIN_CHANGED_BUYS}건 이상. "
+             f"판단 기준(재현 부분): 현재 규칙보다 수익률이 높고, 최대 낙폭이 크지 않고, 현재 규칙과 다른 매수가 {MIN_CHANGED_BUYS}건 이상"
+             f"(기록이 {RECENT_SESSIONS}세션을 넘으면 최근 {RECENT_SESSIONS}세션 수익률도 낮지 않아야 함). "
              "일봉 백테스트의 두 구간 검증에서 크게 나빠지지 않는지는 별도로 봅니다."]
     if without := [record["date"] for record in records if record["date"] not in plans]:
         lines += ["", f"- 매매 리포트 계획이 없는 세션(그날 매수 없이 보유만 처리): {', '.join(without)}"]
@@ -188,17 +201,20 @@ def report(plans: dict[str, dict], records: list[dict]) -> str:
     results, accounts = rows(plans, records)
     current = next(row for row in results if row["name"] == bt.CURRENT)
     actual_return, actual_mdd = _actual(records)
-    lines += ["", "| 규칙 | 수익률 | 최대 낙폭 | 매수 | 승률 | 거래당 평균 | 손익비(PF) | 현재 규칙과 다른 매수 | 현재 규칙보다 | 판단 |",
-              "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+    windowed = current["recent"] is not None
+    recent_head, recent_rule = (f" 최근 {RECENT_SESSIONS}세션 |", "---:|") if windowed else ("", "")
+    lines += ["", f"| 규칙 | 수익률 | 최대 낙폭 |{recent_head} 매수 | 승률 | 거래당 평균 | 손익비(PF) | 현재 규칙과 다른 매수 | 현재 규칙보다 | 판단 |",
+              f"|---|---:|---:|{recent_rule}---:|---:|---:|---:|---:|---:|---|"]
     if actual_return is not None:
-        lines.append(f"| **실제 계좌** | {bt._pct(actual_return)} | {bt._pct(actual_mdd)} | — | — | — | — | — | "
+        lines.append(f"| **실제 계좌** | {bt._pct(actual_return)} | {bt._pct(actual_mdd)} |{' — |' if windowed else ''} — | — | — | — | — | "
                      f"{(actual_return - current['return']) * 100:+.2f}%p | 참고 |")
     for row in results:
         win = "—" if row["win"] is None else f"{row['win'] * 100:.0f}%"
-        lines.append(f"| {row['name']} | {bt._pct(row['return'])} | {bt._pct(row['mdd'])} | {row['buys']} | {win} | "
+        recent_cell = f" {bt._pct(row['recent'])} |" if windowed else ""
+        lines.append(f"| {row['name']} | {bt._pct(row['return'])} | {bt._pct(row['mdd'])} |{recent_cell} {row['buys']} | {win} | "
                      f"{bt._pct(row['mean'])} | {bt._num(row['pf'])} | {row['changed']} | "
                      f"{(row['return'] - current['return']) * 100:+.2f}%p | {_verdict(row, current)} |")
-    history = next((variant.name for variant in bt.VARIANTS if variant.sized_from or variant.skip_setup_from), None)
+    history = next((variant.name for variant in bt.VARIANTS if variant.phases), None)
     lines += ["", "### 재현 정확도 (실제 계좌 이력 규칙 vs 실제 계좌)", ""]
     if history is not None and actual_return is not None:
         gap = next(row["return"] for row in results if row["name"] == history) - actual_return

@@ -10,6 +10,8 @@ rule set first (swing_replay), then the latest session's account activity, the p
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import os
 from pathlib import Path
 
@@ -17,7 +19,15 @@ from .swing_analysis import CACHE_DIR, OUTPUT_DIR, load_records
 from .swing_backtest import OUTPUT_DIR as BACKTEST_DIR
 from .swing_replay import OUTPUT_DIR as REPLAY_DIR
 
+REVIEW_DIR = OUTPUT_DIR.parent / "swing-review"
+
 TITLE_PREFIX = "스윙 복기"
+#: The issue lists this many latest closed trades one by one; the groupings cover every one of them.
+RECENT_LOTS = 30
+TRADES_FILE = "account-trades.csv"
+#: GitHub refuses an issue body over 65,536 characters; past this the full reports stay in the artifact only.
+MAX_BODY = 60_000
+TRUNCATED = "(본문이 길어 전체 보고서는 생략했습니다. 생성 실행의 artifact 'swing-review'에 모두 있습니다)"
 NO_BACKTEST = "(백테스트 결과 없음: 이번 실행에서 일봉을 받지 못했거나 실패했습니다. 생성 실행의 로그를 보세요)"
 NO_REPLAY = "## 기록 재현\n\n(기록 재현 결과 없음: 매매 계획(plans.json)을 만들지 못했거나 재현이 실패했습니다. 생성 실행의 로그를 보세요)"
 
@@ -145,21 +155,52 @@ def _open_row(item: dict, states: dict) -> str:
             f"{_price(last)} | {'—' if pnl is None else f'{pnl:+,.2f}'} | {_rate(pnl / cost if pnl is not None and cost else None)} |")
 
 
+def _pnl(lot: dict) -> float:
+    return sum(exit_["realizedPnl"] for exit_ in lot["exits"])
+
+
+def _groups(closed: list[dict], key) -> list[str]:
+    """Count, wins and realized P&L of every closed lot, grouped by ``key`` (largest loss first)."""
+
+    groups: dict[str, list[dict]] = {}
+    for lot in closed:
+        groups = {**groups, key(lot): [*groups.get(key(lot), []), lot]}
+    rows = sorted(groups.items(), key=lambda item: sum(_pnl(lot) for lot in item[1]))
+    return [f"| {name} | {len(lots)} | {sum(1 for lot in lots if _pnl(lot) > 0)} | {sum(_pnl(lot) for lot in lots):+,.2f} |"
+            for name, lots in rows]
+
+
+def _summary_tables(closed: list[dict], sizes: dict) -> list[str]:
+    """The groupings the reviewer counts causes by, over every closed lot (none is left out as the list grows)."""
+
+    lines = []
+    for title, key in (("셋업", lambda lot: lot.get("setup") or "—"),
+                       ("매수일 시장 상태", lambda lot: lot.get("state") or "—"),
+                       ("마지막 청산 사유", lambda lot: lot["exits"][-1]["reason"]),
+                       ("매수일 비중", lambda lot: "—" if sizes.get(lot.get("entryDate")) is None else f"×{sizes[lot['entryDate']]:g}")):
+        lines += ["", f"| {title} | 건수 | 이익 | 실현손익 |", "|---|---:|---:|---:|", *_groups(closed, key)]
+    return lines
+
+
 def ledger(records: list[dict]) -> list[str]:
-    """The account's closed trades across every recorded session and its open positions at the latest one."""
+    """The account's closed trades across every recorded session, grouped in full and listed for the latest
+    RECENT_LOTS (the whole list goes to account-trades.csv), and its open positions at the latest session."""
 
     closed = _lots(records)
     states = {record["date"]: (record.get("market") or {}).get("state") for record in records}
+    sizes = {record["date"]: (record.get("market") or {}).get("sizeMultiplier") for record in records}
     positions = ((records[-1].get("account") or {}).get("positions") or []) if records else []
-    pnls = [sum(exit_["realizedPnl"] for exit_ in lot["exits"]) for lot in closed]
+    pnls = [_pnl(lot) for lot in closed]
+    recent = closed[-RECENT_LOTS:]
     lines = ["## 계좌 누적 거래 (기록된 모든 세션)", "",
              f"- 끝난 거래 {len(closed)}건: 이익 {sum(1 for pnl in pnls if pnl > 0)}건, 손실 {sum(1 for pnl in pnls if pnl <= 0)}건, "
              f"실현손익 합계 {sum(pnls):+,.2f}",
              "- 수익률은 수수료를 포함한 매수 금액 대비입니다. 일부만 판 거래는 다 팔린 뒤에 '끝난 거래'로 옮겨집니다.",
-             "", "### 끝난 거래", "",
+             "", "### 끝난 거래 묶음 (전체)", *(_summary_tables(closed, sizes) if closed else ["", "끝난 거래 없음"]),
+             "", f"### 끝난 거래 (최근 {len(recent)}건" + (f", 전체 {len(closed)}건은 실행 결과 파일의 {TRADES_FILE}" if len(closed) > len(recent) else "") + ")", "",
              "| 종목 | 셋업 | 매수일 | 매수일 시장 상태 | 매수가 | 매도 완료일 | 평균 매도가 | 실현손익 | 수익률 | 청산 사유 |",
              "|---|---|---|---|---:|---|---:|---:|---:|---|"]
-    lines += [_closed_row(lot) for lot in closed] or ["| — | 끝난 거래 없음 | | | | | | | | |"]
+    lines += [_closed_row(lot) for lot in recent] or ["| — | 끝난 거래 없음 | | | | | | | | |"]
     lines += ["", "### 보유 중", "",
               "| 종목 | 셋업 | 매수일 | 매수일 시장 상태 | 매수가 | 수량 | 현재가 | 평가손익 | 수익률 |",
               "|---|---|---|---|---:|---:|---:|---:|---:|"]
@@ -170,16 +211,41 @@ def ledger(records: list[dict]) -> list[str]:
 def body(record: dict, analysis: str, backtest: str, run_url: str | None, records: list[dict] | None = None,
          replay: str = "") -> str:
     # The record replay comes first: it judges every rule set on the data the account actually traded.
-    lines = [*([replay.strip(), ""] if replay.strip() else [NO_REPLAY, ""]),
-             *session_summary(record), "", *([*ledger(records), ""] if records else []),
-             "## 거래별 기록 재현 (5분 봉, 우선 후보, 현금·종목 수 제한 없음)", "", section(analysis, "### 1.") or "(결과 없음)", "",
-             "## 백테스트 (일봉, 전체 기간)", "", section(backtest, "## 1.") or NO_BACKTEST, "",
-             "<details><summary>실시간 기록 분석 전체</summary>", "", analysis.strip(), "", "</details>", "",
-             "<details><summary>백테스트 전체</summary>", "", backtest.strip(), "", "</details>", "",
-             "규칙 변경은 이 결과를 근거로 별도 PR로만 제안하며, 병합 전에는 계좌에 반영되지 않습니다."]
+    head = [*([replay.strip(), ""] if replay.strip() else [NO_REPLAY, ""]),
+            *session_summary(record), "", *([*ledger(records), ""] if records else []),
+            "## 거래별 기록 재현 (5분 봉, 우선 후보, 현금·종목 수 제한 없음)", "", section(analysis, "### 1.") or "(결과 없음)", "",
+            "## 백테스트 (일봉, 전체 기간)", "", section(backtest, "## 1.") or NO_BACKTEST, ""]
+    details = ["<details><summary>실시간 기록 분석 전체</summary>", "", analysis.strip(), "", "</details>", "",
+               "<details><summary>백테스트 전체</summary>", "", backtest.strip(), "", "</details>", ""]
+    tail = ["규칙 변경은 이 결과를 근거로 별도 PR로만 제안하며, 병합 전에는 계좌에 반영되지 않습니다."]
     if run_url:
-        lines += ["", f"생성 실행: {run_url} (데이터와 결과 파일은 이 실행의 artifact에 있습니다)"]
-    return "\n".join(lines) + "\n"
+        tail += ["", f"생성 실행: {run_url} (데이터와 결과 파일은 이 실행의 artifact에 있습니다)"]
+    text = "\n".join([*head, *details, *tail]) + "\n"
+    if len(text) <= MAX_BODY:
+        return text
+    # Too long for an issue: the full reports go first (they are in the artifact), then the rest is cut.
+    short = "\n".join([*head, TRUNCATED, "", *tail]) + "\n"
+    if len(short) <= MAX_BODY:
+        return short
+    ending = "\n".join(["", TRUNCATED, "", *tail]) + "\n"
+    return short[:MAX_BODY - len(ending)] + ending
+
+
+def trades_csv(records: list[dict]) -> str:
+    """Every closed lot of the account across all records, one row each (the issue lists only the latest)."""
+
+    sizes = {record["date"]: (record.get("market") or {}).get("sizeMultiplier") for record in records}
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["ticker", "setup", "entry_date", "entry_state", "entry_size", "entry_price", "cost",
+                     "exit_date", "realized_pnl", "return", "exit_reasons"])
+    for lot in _lots(records):
+        pnl, cost = _pnl(lot), lot.get("cost")
+        writer.writerow([lot["ticker"], lot.get("setup") or "", lot.get("entryDate") or "", lot.get("state") or "",
+                         sizes.get(lot.get("entryDate")) or "", lot.get("entryPrice") or "", round(cost, 4) if cost else "",
+                         lot["exits"][-1]["date"], round(pnl, 4), round(pnl / cost, 6) if cost else "",
+                         " / ".join(exit_["reason"] for exit_ in lot["exits"])])
+    return buffer.getvalue()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -188,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--analysis", type=Path, default=OUTPUT_DIR / "report.md")
     parser.add_argument("--backtest", type=Path, default=BACKTEST_DIR / "report.md")
     parser.add_argument("--replay", type=Path, default=REPLAY_DIR / "report.md")
+    parser.add_argument("--trades-out", type=Path, default=REVIEW_DIR / TRADES_FILE,
+                        help="where to write every closed trade of the account (kept in the artifact)")
     parser.add_argument("--out", type=Path, required=True, help="where to write the issue body")
     parser.add_argument("--title-out", type=Path, required=True, help="where to write the issue title")
     args = parser.parse_args(argv)
@@ -203,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
     args.out.write_text(body(records[-1], read(args.analysis), read(args.backtest), run_url, records=records,
                              replay=read(args.replay)), encoding="utf-8")
     args.title_out.write_text(title(records[-1]), encoding="utf-8")
+    args.trades_out.parent.mkdir(parents=True, exist_ok=True)
+    args.trades_out.write_text(trades_csv(records), encoding="utf-8")
     print(title(records[-1]))
     return 0
 

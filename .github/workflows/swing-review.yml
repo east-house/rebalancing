@@ -46,6 +46,17 @@ jobs:
         run: |
           python -m pip install -r requirements-market-report.txt
           npm ci --no-audit --no-fund
+      - name: Restore the records, bundles and daily bars of earlier runs
+        # The downloads copy only new or changed objects (SHA-256 check) and finished candidates keep
+        # their daily bars, so years of sessions stay quick. A missed cache only means a full download.
+        uses: actions/cache@v6
+        with:
+          path: |
+            data/cache/swing-research
+            data/cache/swing-backtest/bundles
+            data/cache/swing-backtest/bars
+          key: swing-review-data-${{ github.run_id }}
+          restore-keys: swing-review-data-
       - name: Replay the live research records
         run: python -m market_report_pipeline.swing_analysis --download > /dev/null
       - name: Backtest on daily bars
@@ -68,6 +79,7 @@ jobs:
             data/results/swing-analysis/
             data/results/swing-backtest/
             data/results/swing-replay/
+            data/results/swing-review/
             data/cache/swing-research/*.json
             data/cache/swing-backtest/plans.json
             data/cache/swing-backtest/bars/

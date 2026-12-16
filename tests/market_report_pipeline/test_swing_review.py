@@ -40,7 +40,9 @@ def test_main_writes_the_body_and_title(tmp_path):
     (records / "2026-12-10.json").write_text(json.dumps(RECORD, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "a.md").write_text(ANALYSIS, encoding="utf-8")
     swing_review.main(["--records", str(records), "--analysis", str(tmp_path / "a.md"), "--backtest", str(tmp_path / "none.md"),
-                       "--out", str(tmp_path / "body.md"), "--title-out", str(tmp_path / "title.txt")])
+                       "--out", str(tmp_path / "body.md"), "--title-out", str(tmp_path / "title.txt"),
+                       "--trades-out", str(tmp_path / "trades.csv")])
+    assert (tmp_path / "trades.csv").read_text(encoding="utf-8").startswith("ticker,setup,entry_date")
     assert (tmp_path / "title.txt").read_text(encoding="utf-8") == "스윙 복기 2026-12-10"
     assert swing_review.NO_BACKTEST in (tmp_path / "body.md").read_text(encoding="utf-8")
 
@@ -101,6 +103,26 @@ def test_ledger_pairs_each_buy_with_its_sells_across_sessions():
     # Open positions come from the latest record, valued at its last price.
     assert "| BBB | 추세 추종 | 2026-12-09 | 하락 추세 | 50.00 | 1 | 52.00 | +1.95 | +3.90% |" in text
     assert "끝난 거래 2건: 이익 1건, 손실 1건, 실현손익 합계 +12.18" in text
+
+
+def test_ledger_groups_every_trade_but_lists_only_the_latest(monkeypatch):
+    monkeypatch.setattr(swing_review, "RECENT_LOTS", 1)
+    text = "\n".join(swing_review.ledger(LEDGER_RECORDS))
+    assert "| 돌파 | 1 | 1 | +18.18 |" in text and "| — | 1 | 0 | -6.00 |" in text  # both lots are grouped
+    assert "| 손절(50일선) | 1 | 0 | -6.00 |" in text
+    assert "최근 1건, 전체 2건은 실행 결과 파일의 account-trades.csv" in text
+    assert "| AAA | 돌파 |" not in text and "| OLD |" in text  # only the latest closed lot is listed
+    rows = swing_review.trades_csv(LEDGER_RECORDS).splitlines()
+    assert len(rows) == 3 and rows[1].startswith("AAA,돌파,2026-12-08,조정,")
+
+
+def test_a_body_too_long_for_an_issue_drops_the_full_reports_first(monkeypatch):
+    monkeypatch.setattr(swing_review, "MAX_BODY", 2_000)
+    text = swing_review.body(RECORD, ANALYSIS, BACKTEST + "x" * 5_000, "https://example.test/run/1", replay="## 기록 재현\n\n| r |\n")
+    assert len(text) <= 2_000 and swing_review.TRUNCATED in text and "<details>" not in text
+    assert "| r |" in text and "https://example.test/run/1" in text
+    huge = swing_review.body(RECORD, ANALYSIS, BACKTEST, None, replay="## 기록 재현\n\n" + "y" * 5_000)
+    assert len(huge) <= 2_000 and huge.endswith("병합 전에는 계좌에 반영되지 않습니다.\n")
 
 
 def test_ledger_counts_a_trade_seen_in_two_records_once():
