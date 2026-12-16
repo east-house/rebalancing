@@ -121,6 +121,7 @@ VARIANTS = (
     SIZED,
     CURRENT_RULES,
     Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
+    Variant("현재 + 방어 국면 신규 매수 없음", skip_defensive=True),  # H-20 (H-04/H-13 재시험), 보류
     Variant("실제 계좌 이력", phases=ACCOUNT_HISTORY),
 )
 #: The most hypothesis rows VARIANTS may hold (see above).
