@@ -43,12 +43,14 @@ import requests
 
 from . import meritz_quotes
 from . import swing_account as swing
-from .swing_analysis import mirror, r2_reader
+from .swing_analysis import load_records, mirror, r2_reader
 from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = PROJECT_ROOT / "data" / "cache" / "swing-backtest"
 OUTPUT_DIR = PROJECT_ROOT / "data" / "results" / "swing-backtest"
+#: The account's session records (swing_analysis --download), whose 5-minute bars fix the newest daily bar.
+RESEARCH_DIR = PROJECT_ROOT / "data" / "cache" / "swing-research"
 NEW_YORK = ZoneInfo("America/New_York")
 BENCHMARK = "SPY"
 LOGGER = logging.getLogger(__name__)
@@ -75,6 +77,8 @@ class Variant:
     defensive_factor: float = 1.0
     #: Hypothesis H-12: sell at the close once held this many sessions below the entry price without the first point (0 = off).
     time_stop_sessions: int = 0
+    #: First tradeDate the size guide applies; earlier reports buy full slots ("" = always sized).
+    sized_from: str = ""
 
 
 #: The account's past and current rules, and the hypotheses still under watch (보류 in the pinned
@@ -86,6 +90,8 @@ VARIANTS = (
     Variant("비중 + 1:1 손익비(12/10)", min_reward_risk=1.0),
     Variant("현재 계좌(비중)"),
     Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
+    # The rules the live account actually ran: full slots through 12/08, the size guide from 12/09.
+    Variant("실제 계좌 이력(12/09부터 비중)", sized_from="2026-12-09"),
 )
 
 
@@ -120,7 +126,7 @@ def _held_groups(account: dict, groups: dict[str, str]) -> set[str]:
 def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], variant: Variant,
           groups: dict[str, str], entries: dict[tuple[str, str], dict]) -> dict:
     market = (plan.get("research") or {}).get("market") or {}
-    multiplier = swing.size_multiplier(plan) if variant.sized else 1.0
+    multiplier = swing.size_multiplier(plan) if variant.sized and plan["tradeDate"] >= variant.sized_from else 1.0
     if plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:
         multiplier *= variant.defensive_factor
     if variant.skip_defensive and plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:
@@ -297,7 +303,7 @@ def source_counts(sources: dict[str, str]) -> str:
 
 def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[RoundTrip]]],
            plans: list[dict], days: list[str], bars: dict[str, dict[str, Bar]],
-           sources: dict[str, str] | None = None) -> str:
+           sources: dict[str, str] | None = None, notes: tuple[str, ...] = ()) -> str:
     spy = bars[BENCHMARK]
     spy_curve = [spy[day][4] for day in days if day in spy]
     spy_return = spy[days[-1]][4] / spy[days[0]][1] - 1
@@ -310,6 +316,7 @@ def report(results: list[tuple[Variant, list[tuple[str, float, float]], list[Rou
         "- 일봉은 하루 안의 순서를 모르므로 시가 매수 뒤 손절을 먼저 확인합니다. 같은 날 익절가에 먼저 닿았어도 손절로 계산하는 보수적 근사입니다.",
         f"- 비교 기준: SPY를 첫날 시가에 사서 보유 {_pct(spy_return)} (종가 기준 최대 낙폭 {_pct(max_drawdown(spy_curve))})",
         *([f"- 일봉 출처(종목 수): {source_counts(sources)}"] if sources else []),
+        *(f"- {note}" for note in notes),
         "", "## 1. 계좌 결과", "",
         "| 규칙 | 최종 자산 | 수익률 | 최대 낙폭 | 평균 투자 비중 | 매수 | 승률 | 거래당 평균 | 손익비(PF) |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
@@ -434,6 +441,39 @@ def load_bars(folder: Path, tickers: set[str], start: str, now: datetime
     return bars, sources
 
 
+def _stamp(iso: str) -> int:
+    return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp())
+
+
+def session_bar(record: dict, ticker: str) -> Bar | None:
+    """The record's regular-session 5-minute bars as one daily bar, or None unless they reach the close."""
+
+    opens, closes = _stamp(record["session"]["open"]), _stamp(record["session"]["close"])
+    regular = [bar for bar in (record.get("bars") or {}).get(ticker) or [] if opens <= bar[0] < closes]
+    if not regular or regular[-1][0] < closes - swing.BAR_SECONDS:
+        return None
+    return [opens, regular[0][1], max(bar[2] for bar in regular), min(bar[3] for bar in regular), regular[-1][4]]
+
+
+def with_latest_session(bars: dict[str, dict[str, Bar]], records: list[dict]) -> tuple[dict[str, dict[str, Bar]], str | None]:
+    """Replace the newest recorded session's daily bars with that session's own 5-minute bars.
+
+    Why: right after the close the quote server's daily bar for that day can still be unsettled
+    (the 2026-12-15 run at 18:15 New York got a SPY bar that did not match the session), while the
+    account's record already holds the whole session. Only that one session is replaced; earlier
+    days keep the daily bars, which are settled by then. Returns the bars and a report note."""
+
+    if not records:
+        return bars, None
+    record = max(records, key=lambda r: r["date"])
+    day = record["date"]
+    fixed = {ticker: bar for ticker in bars if (bar := session_bar(record, ticker)) is not None}
+    if not fixed:
+        return bars, None
+    out = {ticker: ({**series, day: fixed[ticker]} if ticker in fixed else series) for ticker, series in bars.items()}
+    return out, f"{day} 일봉: 계좌 기록의 5분 봉으로 만듦({len(fixed)}종목, 장 마감 직후 일봉은 확정 전일 수 있음)"
+
+
 def write_trades(path: Path, results) -> None:
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
@@ -452,6 +492,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bucket", default=os.environ.get("R2_BUCKET_NAME", "closeprice"))
     parser.add_argument("--start", default=DEFAULT_START, help="first tradeDate to use")
     parser.add_argument("--out", type=Path, default=OUTPUT_DIR)
+    parser.add_argument("--records", type=Path, default=RESEARCH_DIR,
+                        help="the account's session records; the newest one's 5-minute bars replace that day's daily bars")
     parser.add_argument("--reuse-plans", action="store_true",
                         help="use --dir/plans.json as it is (e.g. from the review artifact) instead of building it from bundles")
     args = parser.parse_args(argv)
@@ -465,13 +507,14 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("no plans: run with --download first")
     tickers = {item["ticker"] for plan in plans for item in plan["candidates"]} | {BENCHMARK}
     bars, sources = load_bars(args.dir / "bars", tickers, plans[0]["tradeDate"], datetime.now(timezone.utc))
+    bars, note = with_latest_session(bars, load_records(args.records) if args.records.is_dir() else [])
     days = sorted(day for day in bars[BENCHMARK] if day >= plans[0]["tradeDate"])
     results = []
     for variant in VARIANTS:
         account, curve, entries = simulate(variant, plans, bars, days)
         results.append((variant, curve, round_trips(variant, account, entries)))
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "report.md").write_text(report(results, plans, days, bars, sources), encoding="utf-8")
+    (args.out / "report.md").write_text(report(results, plans, days, bars, sources, (note,) if note else ()), encoding="utf-8")
     write_trades(args.out / "trades.csv", results)
     print(f"saved {args.out / 'report.md'} and {args.out / 'trades.csv'}")
     return 0

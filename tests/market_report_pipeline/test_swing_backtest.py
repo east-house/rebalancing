@@ -161,3 +161,40 @@ def test_load_bars_falls_back_to_the_earlier_cache_only_when_both_fail(tmp_path,
     bars, sources = bt.load_bars(tmp_path, {"AAA"}, "2026-10-01", NOW)
     assert bars["AAA"] == {"2026-10-01": [5, 5, 5, 5, 5]} and sources == {"AAA": "이전 캐시(2026-12-09)"}
     assert bt.source_counts({"AAA": "Meritz", "BBB": "Meritz", "SPY": "Yahoo"}) == "Meritz 2, Yahoo 1"
+
+
+# --------------------------------------------------------------------------------------------
+# The newest session's daily bar comes from the account's own 5-minute record
+
+
+OPEN, CLOSE = "2026-12-15T14:30:00Z", "2026-12-15T21:00:00Z"
+OPEN_TS, CLOSE_TS = 1797345000, 1797368400
+
+
+def _record(day, rows):
+    return {"date": day, "session": {"open": OPEN, "close": CLOSE}, "bars": rows}
+
+
+def test_session_bar_needs_the_whole_regular_session():
+    full = [[OPEN_TS - 300, 1, 9, 0.5, 1], [OPEN_TS, 10, 12, 9, 11], [CLOSE_TS - 300, 11, 11.5, 8, 8.5], [CLOSE_TS, 7, 7, 7, 7]]
+    assert bt.session_bar(_record("2026-12-15", {"AAA": full}), "AAA") == [OPEN_TS, 10, 12, 8, 8.5]
+    assert bt.session_bar(_record("2026-12-15", {"AAA": full[:2]}), "AAA") is None
+    assert bt.session_bar(_record("2026-12-15", {}), "AAA") is None
+
+
+def test_only_the_newest_recorded_session_replaces_the_daily_bars():
+    whole = [[OPEN_TS, 10, 12, 9, 11], [CLOSE_TS - 300, 11, 11.5, 8, 8.5]]
+    daily = {"AAA": {"2026-12-14": [1, 5, 5, 5, 5], "2026-12-15": [OPEN_TS, 9, 13, 9, 12]}, "BBB": {"2026-12-15": [OPEN_TS, 1, 1, 1, 1]}}
+    records = [_record("2026-12-14", {"AAA": whole}), _record("2026-12-15", {"AAA": whole})]
+    fixed, note = bt.with_latest_session(daily, records)
+    assert fixed["AAA"] == {"2026-12-14": [1, 5, 5, 5, 5], "2026-12-15": [OPEN_TS, 10, 12, 8, 8.5]}
+    assert fixed["BBB"] == daily["BBB"] and daily["AAA"]["2026-12-15"] == [OPEN_TS, 9, 13, 9, 12]
+    assert note.startswith("2026-12-15 일봉") and "1종목" in note
+    assert bt.with_latest_session(daily, []) == (daily, None)
+
+
+def test_account_history_variant_buys_full_slots_before_the_size_guide_started():
+    data = bars({"AAA": [(d, 101, 102, 100, 101.5) for d in DAYS], "BBB": [(d, 101, 102, 100, 101.5) for d in DAYS]})
+    plans = [plan("2026-10-01", [item("AAA")], size=0.25), plan("2026-10-02", [item("BBB")], size=0.25)]
+    account = run(bt.Variant("t", sized_from="2026-10-02"), plans, data)[0]
+    assert [(t["ticker"], t["shares"]) for t in account["trades"]] == [("AAA", 19), ("BBB", 4)]
