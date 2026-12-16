@@ -64,6 +64,19 @@ def test_the_account_has_no_reward_to_risk_check_but_buy_can_apply_one():
     assert skipped == "손익비 1:1 미만(1차 익절가가 손절폭보다 가까움)"
 
 
+def test_no_breakout_buy_while_the_report_says_downtrend():
+    bars = bars_from([(0, 100, 101, 99, 100.5)])
+    down = {**PLAN, "research": {"market": {"state": "하락 추세"}}}
+    account, records = step(None, {}, at(6), bars, plan=down)
+    assert account["trades"] == [] and records[DAY]["candidates"][0]["skipped"] == "하락 추세 돌파 제외"
+    trend = {**down, "candidates": [{**ITEM, "setup": "추세 추종"}]}
+    assert len(step(None, {}, at(6), bars, plan=trend)[0]["trades"]) == 1
+    for state in ("조정", None):
+        plan = {**PLAN, "research": {"market": {"state": state}}}
+        assert len(step(None, {}, at(6), bars, plan=plan)[0]["trades"]) == 1
+    assert len(step(None, {}, at(6), bars)[0]["trades"]) == 1  # a plan without the snapshot buys as before
+
+
 def test_buys_only_the_trading_pages_size_share_of_a_slot():
     bars = bars_from([(0, 100, 101, 99, 100.5)])
     account, records = step(None, {}, at(6), bars, plan={**PLAN, "sizeMultiplier": 0.25})

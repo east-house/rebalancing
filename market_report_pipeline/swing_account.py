@@ -59,6 +59,12 @@ TRAIL_ATR = 3.0
 #: on 2026-12-10 only: the daily-bar backtest of 2026-10-01..12-10 (swing_backtest.py) made +1.01%
 #: with it against +4.94% without it (both sized), so it is off. buy() keeps the parameter for the backtest.
 MIN_REWARD_RISK = 0.0
+#: Hypothesis H-08, adopted 2026-12-16: no buy of this setup while the day's report says one of these
+#: market states (the report's own state, carried in the plan's research snapshot). In the daily-bar
+#: backtest of 2026-10-01..12-15 it made +4.59% against +4.11% and was no worse in either half; over
+#: the account's own period 12-07..12-15 it made -0.59% against -1.15%.
+SKIP_SETUP = "돌파"
+SKIP_SETUP_STATES = ("하락 추세",)
 BAR_SECONDS = 300
 #: A first run this soon after the open still buys at the first bar's open.
 OPEN_WINDOW = timedelta(minutes=15)
@@ -227,6 +233,21 @@ def size_multiplier(plan: dict) -> float:
     return float(value) if isinstance(value, (int, float)) and 0 < value <= 1 else 1.0
 
 
+def market_state(plan: dict) -> str | None:
+    """The report's market state for the day, from the plan's research snapshot (None when unknown)."""
+
+    value = ((plan.get("research") or {}).get("market") or {}).get("state")
+    return value if isinstance(value, str) and value else None
+
+
+def setup_skip(item: dict, state: str | None) -> str | None:
+    """The skip reason when the account does not buy this setup in this market state."""
+
+    if item.get("setup") == SKIP_SETUP and state in SKIP_SETUP_STATES:
+        return f"{state} {SKIP_SETUP} 제외"
+    return None
+
+
 def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: bool,
         multiplier: float = 1.0, min_reward_risk: float = MIN_REWARD_RISK) -> tuple[dict, str | None]:
     """Buy one candidate; returns the account and a skip reason when nothing was bought."""
@@ -332,8 +353,12 @@ def open_session(account: dict, record: dict, session: Session, now: datetime, p
         return account, {**record, "stages": stages, "candidates": [], "note": "이 거래일의 매매 리포트 후보가 없습니다."}
     late = now - session.open > OPEN_WINDOW
     multiplier = size_multiplier(plan)
+    state = market_state(plan)
     notes = []
     for item in plan["candidates"]:
+        if (rule := setup_skip(item, state)) is not None:
+            notes.append({**item, "skipped": rule})
+            continue
         series = [bar for bar in loaded.get(item["ticker"], []) if bar[0] <= now.timestamp()]
         if not series:
             notes.append({**item, "skipped": "가격 없음"})

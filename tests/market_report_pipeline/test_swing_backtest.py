@@ -204,6 +204,16 @@ def test_account_history_variant_buys_full_slots_before_the_size_guide_started()
 # Hypotheses H-08, H-17..H-19 and the goal / split-period sections
 
 
+def test_current_rules_skip_breakouts_in_downtrend_and_the_history_row_starts_it_on_its_day():
+    flat = [(d, 100, 101, 99, 100) for d in DAYS]
+    data = bars({"AAA": flat, "BBB": flat})
+    plans = [plan("2026-10-01", [item("AAA")], state="하락 추세"), plan("2026-10-02", [item("BBB")], state="하락 추세")]
+    assert run(bt.Variant(bt.CURRENT), plans, data)[0]["trades"] == []
+    assert len(run(bt.Variant("t", skip_setup=""), plans, data)[0]["trades"]) == 2
+    history = run(bt.Variant("t", skip_setup_from="2026-10-02"), plans, data)[0]
+    assert [t["ticker"] for t in history["trades"]] == ["AAA"]
+
+
 def test_setup_skip_follows_the_market_state():
     flat = [(d, 100, 101, 99, 100) for d in DAYS]
     data = bars({"AAA": flat})
@@ -211,7 +221,7 @@ def test_setup_skip_follows_the_market_state():
     only_down = bt.Variant("t", skip_setup="돌파", skip_setup_states=("하락 추세",))
     assert run(only_down, down, data)[0]["trades"] == []
     assert len(run(only_down, up, data)[0]["trades"]) == 1
-    assert run(bt.Variant("t", skip_setup="돌파"), up, data)[0]["trades"] == []
+    assert run(bt.Variant("t", skip_setup="돌파", skip_setup_states=()), up, data)[0]["trades"] == []
     assert len(run(bt.Variant("t", skip_setup="추세 추종"), up, data)[0]["trades"]) == 1
 
 

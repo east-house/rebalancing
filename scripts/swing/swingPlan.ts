@@ -17,5 +17,5 @@ if (!input || !output) {
   process.exit(2);
 }
 const bundle = JSON.parse(readFileSync(input, "utf8")) as MarketReportBundle;
-// `research` is read only by market_report_pipeline/swing_research.py; the account ignores it.
+// `research` is read by market_report_pipeline/swing_research.py, and the account reads its market state.
 writeFileSync(output, JSON.stringify({ ...swingPlan(bundle), research: swingResearch(bundle) }, null, 2));

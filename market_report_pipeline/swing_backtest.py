@@ -80,8 +80,10 @@ class Variant:
     #: First tradeDate the size guide applies; earlier reports buy full slots ("" = always sized).
     sized_from: str = ""
     #: Hypotheses H-08/H-17: no buy of this setup, in these market states ((), with a setup = every state).
-    skip_setup: str = ""
-    skip_setup_states: tuple[str, ...] = ()
+    skip_setup: str = swing.SKIP_SETUP
+    skip_setup_states: tuple[str, ...] = swing.SKIP_SETUP_STATES
+    #: First tradeDate the setup skip applies; earlier reports buy every setup ("" = always).
+    skip_setup_from: str = ""
     #: Hypothesis H-18: a 돌파 candidate's stop is the entry price − this many ATR instead of the pre-breakout high (0 = off).
     breakout_atr_stop: float = 0.0
     #: Hypothesis H-19: once equity is this far below its peak (the starting cash at first), no new buy for
@@ -94,14 +96,15 @@ class Variant:
 #: '스윙 가설 장부' issue). Rejected (기각) hypotheses are dropped from this list so the daily report
 #: stays short; their switches above are kept, so a re-test on new evidence is one line here.
 VARIANTS = (
-    Variant("비중 없음(12/08까지)", sized=False),
-    Variant("비중 없음 + 1:1 손익비", min_reward_risk=1.0, sized=False),
-    Variant("비중 + 1:1 손익비(12/10)", min_reward_risk=1.0),
-    Variant("현재 계좌(비중)"),
+    Variant("비중 없음(12/08까지)", sized=False, skip_setup=""),
+    Variant("비중 없음 + 1:1 손익비", min_reward_risk=1.0, sized=False, skip_setup=""),
+    Variant("비중 + 1:1 손익비(12/10)", min_reward_risk=1.0, skip_setup=""),
+    Variant("비중만(12/09~12/15)", skip_setup=""),
+    Variant("현재 계좌(비중 + 하락 추세 돌파 제외)"),  # H-08 채택 2026-12-16
     Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
-    # The rules the live account actually ran: full slots through 12/08, the size guide from 12/09.
-    Variant("실제 계좌 이력(12/09부터 비중)", sized_from="2026-12-09"),
-    Variant("현재 + 하락 추세 돌파 제외", skip_setup="돌파", skip_setup_states=("하락 추세",)),  # H-08, 보류(관찰)
+    # The rules the live account actually ran: full slots through 12/08, the size guide from 12/09,
+    # no 돌파 buy in 하락 추세 from 12/16.
+    Variant("실제 계좌 이력(12/09 비중, 12/16 돌파 제외)", sized_from="2026-12-09", skip_setup_from="2026-12-16"),
 )
 
 #: Goals the reviewer judges a rule by (see the pinned '스윙 가설 장부' issue): the trade expectancy
@@ -110,7 +113,7 @@ GOAL_RECENT_TRADES = 30
 GOAL_PROFIT_FACTOR = 1.2
 
 
-CURRENT = "현재 계좌(비중)"
+CURRENT = "현재 계좌(비중 + 하락 추세 돌파 제외)"
 
 
 @dataclass(frozen=True)
@@ -154,7 +157,7 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
         bar = bars.get(item["ticker"], {}).get(day)
         if bar is None:
             continue
-        if _skips_setup(variant, item, state):
+        if _skips_setup(variant, item, state, plan["tradeDate"]):
             continue
         if variant.breakout_atr_stop and item["setup"] == "돌파":
             item = {**item, "stop": bar[1] - variant.breakout_atr_stop * item["atr"], "stopBasis": f"ATR {variant.breakout_atr_stop:g}배"}
@@ -174,8 +177,8 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
     return account
 
 
-def _skips_setup(variant: Variant, item: dict, state: str) -> bool:
-    return bool(variant.skip_setup) and item["setup"] == variant.skip_setup and (
+def _skips_setup(variant: Variant, item: dict, state: str, day: str) -> bool:
+    return bool(variant.skip_setup) and day >= variant.skip_setup_from and item["setup"] == variant.skip_setup and (
         not variant.skip_setup_states or state in variant.skip_setup_states)
 
 
