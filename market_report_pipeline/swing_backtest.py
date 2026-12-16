@@ -69,6 +69,12 @@ class Variant:
     skip_defensive: bool = False
     one_per_group: bool = False
     skip_event_days: bool = False
+    #: Hypothesis H-10: no new buy while this many positions are open (0 = off).
+    max_positions: int = 0
+    #: Hypothesis H-11: extra factor on the slot when the report's size guide is defensive (×0.25).
+    defensive_factor: float = 1.0
+    #: Hypothesis H-12: sell at the close once held this many sessions below the entry price without the first point (0 = off).
+    time_stop_sessions: int = 0
 
 
 VARIANTS = (
@@ -80,6 +86,9 @@ VARIANTS = (
     Variant("현재 + 섹터당 1종목", one_per_group=True),
     Variant("현재 + 일정 경고일 매수 보류", skip_event_days=True),
     Variant("현재 + 세 가지 모두", skip_defensive=True, one_per_group=True, skip_event_days=True),
+    Variant("현재 + 동시 보유 최대 6종목", max_positions=6),
+    Variant("현재 + 방어 국면 비중 절반(×0.125)", defensive_factor=0.5),
+    Variant("현재 + 5거래일 손실 정체 청산", time_stop_sessions=5),
 )
 
 
@@ -115,6 +124,8 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
           groups: dict[str, str], entries: dict[tuple[str, str], dict]) -> dict:
     market = (plan.get("research") or {}).get("market") or {}
     multiplier = swing.size_multiplier(plan) if variant.sized else 1.0
+    if plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:
+        multiplier *= variant.defensive_factor
     if variant.skip_defensive and plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:
         return account
     if variant.skip_event_days and market.get("eventGate"):
@@ -125,6 +136,8 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
         if bar is None:
             continue
         group = group_of.get(item["ticker"], item["ticker"])
+        if variant.max_positions and len(account["positions"]) >= variant.max_positions:
+            break
         if variant.one_per_group and group in _held_groups(account, groups):
             continue
         # One second before the day bar, so apply_bar checks that day's range after the entry.
@@ -157,6 +170,13 @@ def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]
         closes = {p["ticker"]: (bars[p["ticker"]][day][0], bars[p["ticker"]][day][4])
                   for p in account["positions"] if day in bars.get(p["ticker"], {})}
         account = swing.settle(account, day, closes)
+        if variant.time_stop_sessions:
+            for position in list(account["positions"]):
+                if (not position["firstHit"] and position["sessionsHeld"] >= variant.time_stop_sessions
+                        and position["lastPrice"] < position["entryPrice"] and position["ticker"] in closes):
+                    stamp, close = closes[position["ticker"]]
+                    account, _ = swing.sell(account, position, day, stamp, position["shares"], close,
+                                            f"{variant.time_stop_sessions}거래일 손실 정체")
         invested = sum(p["shares"] * p["lastPrice"] for p in account["positions"])
         curve.append((day, account["cash"] + invested, invested))
     return account, curve, entries
