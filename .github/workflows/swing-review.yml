@@ -86,7 +86,8 @@ jobs:
             data/results/swing-selection/
             data/results/swing-review/
             data/cache/swing-research/*.json
-            data/cache/swing-backtest/plans.json
+            data/cache/swing-backtest/plans*.json
+            data/cache/swing-backtest/groups.json
             data/cache/swing-backtest/bars/
       - name: Post the issue once per session
         env:

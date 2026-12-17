@@ -4,7 +4,7 @@
  * the account and the trading page can never disagree about the candidates.
  */
 import type { MarketReportBundle, TradeLevel } from "../../api/marketReports";
-import { eventGate, eventRisks, priorityCandidates, sizeGuide, swingCandidates, type EventRisk, type SwingCandidate } from "../trading/tradingRules";
+import { CANDIDATE_GROUP_RANKS, eventGate, eventRisks, priorityCandidates, sizeGuide, swingCandidates, type EventRisk, type SwingCandidate } from "../trading/tradingRules";
 
 export interface SwingPlanItem {
   ticker: string;
@@ -41,13 +41,14 @@ export interface SwingResearch {
   universe: (SwingCandidate & { priority: boolean; level: TradeLevel | null })[];
 }
 
-export function swingResearch(bundle: MarketReportBundle): SwingResearch {
+/** `topRanks` other than the page's CANDIDATE_GROUP_RANKS is only for the selection review (how many groups to draw from). */
+export function swingResearch(bundle: MarketReportBundle, topRanks = CANDIDATE_GROUP_RANKS): SwingResearch {
   const text = (value: unknown) => (value === null || value === undefined || value === "" ? null : String(value));
   const state = text(bundle.summary.state?.state);
   const risk = text(bundle.summary.state?.risk_level);
   const guide = sizeGuide(state ?? "", risk ?? "");
   const risks = eventRisks(bundle);
-  const rows = swingCandidates(bundle);
+  const rows = swingCandidates(bundle, topRanks);
   const priority = new Set(priorityCandidates(rows).map((row) => row.key));
   const levels = new Map((bundle.tradeLevels ?? []).map((level) => [level.ticker, level]));
   return {
@@ -56,8 +57,8 @@ export function swingResearch(bundle: MarketReportBundle): SwingResearch {
   };
 }
 
-export function swingPlan(bundle: MarketReportBundle): SwingPlan {
-  const candidates = priorityCandidates(swingCandidates(bundle)).flatMap((row): SwingPlanItem[] => {
+export function swingPlan(bundle: MarketReportBundle, topRanks = CANDIDATE_GROUP_RANKS): SwingPlan {
+  const candidates = priorityCandidates(swingCandidates(bundle, topRanks)).flatMap((row): SwingPlanItem[] => {
     const plan = row.plan;
     if (!plan || plan.stop === null || plan.stopBasis === null || plan.targets.length < 2) return [];
     const [first, second] = plan.targets;

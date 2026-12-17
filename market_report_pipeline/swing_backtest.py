@@ -43,6 +43,7 @@ import requests
 
 from . import meritz_quotes
 from . import swing_account as swing
+from . import swing_groups
 from .swing_picks import picked
 from .swing_analysis import load_records, mirror, r2_reader
 from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
@@ -133,6 +134,8 @@ MAX_HYPOTHESES = 3
 #: A candidate's daily bars stop changing what a simulation can see this many plans after its last
 #: candidacy (MAX_HOLD_SESSIONS plus a margin for sessions without a plan).
 ACTIVE_PLANS = swing.MAX_HOLD_SESSIONS + 5
+#: Other numbers of top groups the selection review draws candidates from (the page uses 3).
+GROUP_COUNTS = (2, 4, 5)
 
 #: Goals the reviewer judges a rule by (see the pinned '스윙 가설 장부' issue): the trade expectancy
 #: stays above zero, the latest trades keep a profit factor of at least this, and equity stays above the start.
@@ -567,10 +570,41 @@ def download_bundles(folder: Path, bucket: str, start: str) -> int:
     return mirror(folder, r2_reader(bucket), "morning", accept)
 
 
-def build_plans(folder: Path, target: Path) -> list[dict]:
-    subprocess.run([_npx(), "vite-node", "scripts/swing/swingPlanBatch.ts", "--", str(folder), str(target)],
+def build_plans(folder: Path, target: Path, group_ranks: int | None = None) -> list[dict]:
+    """Plans from every bundle; ``group_ranks`` draws candidates from that many top groups (review only)."""
+
+    extra = [] if group_ranks is None else [str(group_ranks)]
+    subprocess.run([_npx(), "vite-node", "scripts/swing/swingPlanBatch.ts", "--", str(folder), str(target), *extra],
                    check=True, cwd=PROJECT_ROOT)
     return json.loads(target.read_text(encoding="utf-8"))
+
+
+def group_plans_path(folder: Path, count: int) -> Path:
+    return folder / f"plans-groups-{count}.json"
+
+
+def selection_inputs(folder: Path, bundles: Path, reuse: bool) -> tuple[list[dict], dict[int, list[dict]]]:
+    """The group data and the plans drawn from other numbers of top groups (GROUP_COUNTS) that the
+    selection review reads; built from the bundles, or read back as kept when reusing the plans."""
+
+    if not reuse and bundles.is_dir():
+        swing_groups.save(swing_groups.extract(bundles), folder)
+        for count in GROUP_COUNTS:
+            build_plans(bundles, group_plans_path(folder, count), count)
+    others = {count: json.loads(group_plans_path(folder, count).read_text(encoding="utf-8"))
+              for count in GROUP_COUNTS if group_plans_path(folder, count).exists()}
+    return swing_groups.load(folder), others
+
+
+def tickers_by_day(plans: list[dict], others: dict[int, list[dict]], groups: list[dict]) -> list[dict]:
+    """Every ticker any input names on each tradeDate, shaped as plans so finished_after applies."""
+
+    days: dict[str, set[str]] = {}
+    for plan in [*plans, *(plan for rows in others.values() for plan in rows)]:
+        days.setdefault(plan["tradeDate"], set()).update(plan_tickers(plan))
+    for entry in groups:
+        days.setdefault(entry["tradeDate"], set()).update(swing_groups.tickers([entry]))
+    return [{"tradeDate": day, "candidates": [{"ticker": t} for t in sorted(days[day])]} for day in sorted(days)]
 
 
 def fetch_daily(symbol: str, start: datetime, end: datetime, *, retries: int = 4) -> dict[str, Bar]:
@@ -738,9 +772,12 @@ def main(argv: list[str] | None = None) -> int:
     plans = [plan for plan in built if plan["tradeDate"] >= start]
     if not plans:
         raise SystemExit("no plans: run with --download first")
-    tickers = set().union(*(plan_tickers(plan) for plan in plans)) | {BENCHMARK}
+    groups, others = selection_inputs(args.dir, bundles, args.reuse_plans)
+    every = tickers_by_day(plans, {count: [p for p in rows if p["tradeDate"] >= start] for count, rows in others.items()},
+                           [entry for entry in groups if entry["tradeDate"] >= start])
+    tickers = {item["ticker"] for plan in every for item in plan["candidates"]} | {BENCHMARK}
     bars, sources = load_bars(args.dir / "bars", tickers, plans[0]["tradeDate"], datetime.now(timezone.utc),
-                              finished_after(plans))
+                              finished_after(every))
     records = load_records(args.records) if args.records.is_dir() else []
     bars, note = with_latest_session(bars, records)
     days = sorted(day for day in bars[BENCHMARK] if day >= plans[0]["tradeDate"])
