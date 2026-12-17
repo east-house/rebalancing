@@ -43,6 +43,7 @@ import requests
 
 from . import meritz_quotes
 from . import swing_account as swing
+from .swing_picks import picked
 from .swing_analysis import load_records, mirror, r2_reader
 from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
 
@@ -97,6 +98,9 @@ class Variant:
     #: A rule history instead of fixed switches: (first tradeDate, rules) oldest first, the first one
     #: starting at "". Each session runs the latest rules that have started (see rules_on).
     phases: tuple[tuple[str, "Variant"], ...] = ()
+    #: Which candidates to buy: "" = the report's priority candidates (the account), or an order from
+    #: swing_picks.ORDERS applied to every candidate of the report (stock-selection review, 2026-12-17).
+    pick: str = ""
 
 
 #: Rule sets the live account has run, oldest first.
@@ -185,7 +189,7 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
         return account
     state = market.get("state") or "—"
     group_of = {row["ticker"]: row.get("group") or row["ticker"] for row in (plan.get("research") or {}).get("universe") or []}
-    for item in plan["candidates"]:
+    for item in picked(plan, variant.pick):
         bar = bars.get(item["ticker"], {}).get(day)
         if bar is None:
             continue
@@ -609,6 +613,13 @@ def fetch_daily_any(symbol: str, start: str, begin: datetime, end: datetime) -> 
     return fetch_daily(symbol, begin, end), "Yahoo"
 
 
+def plan_tickers(plan: dict) -> set[str]:
+    """Every ticker a plan can buy: its priority candidates and the rest of the report's candidates."""
+
+    universe = (plan.get("research") or {}).get("universe") or []
+    return {item["ticker"] for item in plan["candidates"]} | {row["ticker"] for row in universe if row.get("ticker")}
+
+
 def finished_after(plans: list[dict]) -> dict[str, str]:
     """For each ticker whose last candidacy is more than ACTIVE_PLANS plans old, the tradeDate of the plan
     ACTIVE_PLANS after it: a cached copy fetched on or after that day already holds every bar a
@@ -616,8 +627,8 @@ def finished_after(plans: list[dict]) -> dict[str, str]:
 
     last: dict[str, int] = {}
     for index, plan in enumerate(plans):
-        for item in plan["candidates"]:
-            last = {**last, item["ticker"]: index}
+        for ticker in plan_tickers(plan):
+            last = {**last, ticker: index}
     return {ticker: plans[index + ACTIVE_PLANS]["tradeDate"] for ticker, index in last.items()
             if index + ACTIVE_PLANS < len(plans)}
 
@@ -727,7 +738,7 @@ def main(argv: list[str] | None = None) -> int:
     plans = [plan for plan in built if plan["tradeDate"] >= start]
     if not plans:
         raise SystemExit("no plans: run with --download first")
-    tickers = {item["ticker"] for plan in plans for item in plan["candidates"]} | {BENCHMARK}
+    tickers = set().union(*(plan_tickers(plan) for plan in plans)) | {BENCHMARK}
     bars, sources = load_bars(args.dir / "bars", tickers, plans[0]["tradeDate"], datetime.now(timezone.utc),
                               finished_after(plans))
     records = load_records(args.records) if args.records.is_dir() else []

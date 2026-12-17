@@ -67,6 +67,10 @@ jobs:
         # Uses the plans the backtest step built; the issue says so when there are none.
         continue-on-error: true
         run: python -m market_report_pipeline.swing_replay
+      - name: Review the report's stock selection against random picks and other orders
+        # Uses the plans and every candidate's daily bars the backtest step kept; the issue says so when there are none.
+        continue-on-error: true
+        run: python -m market_report_pipeline.swing_selection
       - name: Compose the review
         run: python -m market_report_pipeline.swing_review --out review.md --title-out review-title.txt
       - name: Keep the data and results for the reviewer
@@ -79,6 +83,7 @@ jobs:
             data/results/swing-analysis/
             data/results/swing-backtest/
             data/results/swing-replay/
+            data/results/swing-selection/
             data/results/swing-review/
             data/cache/swing-research/*.json
             data/cache/swing-backtest/plans.json
