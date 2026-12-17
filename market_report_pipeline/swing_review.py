@@ -18,6 +18,7 @@ from pathlib import Path
 from .swing_analysis import CACHE_DIR, OUTPUT_DIR, load_records
 from .swing_backtest import OUTPUT_DIR as BACKTEST_DIR
 from .swing_replay import OUTPUT_DIR as REPLAY_DIR
+from .swing_exits import OUTPUT_DIR as EXITS_DIR
 from .swing_selection import OUTPUT_DIR as SELECTION_DIR
 
 REVIEW_DIR = OUTPUT_DIR.parent / "swing-review"
@@ -31,6 +32,7 @@ MAX_BODY = 60_000
 TRUNCATED = "(본문이 길어 전체 보고서는 생략했습니다. 생성 실행의 artifact 'swing-review'에 모두 있습니다)"
 NO_BACKTEST = "(백테스트 결과 없음: 이번 실행에서 일봉을 받지 못했거나 실패했습니다. 생성 실행의 로그를 보세요)"
 NO_SELECTION = "## 종목 선정 평가\n\n(종목 선정 평가 결과 없음: 생성 실행의 로그를 보세요)"
+NO_EXITS = "## 익절 방식 비교\n\n(익절 방식 비교 결과 없음: 생성 실행의 로그를 보세요)"
 NO_REPLAY = "## 기록 재현\n\n(기록 재현 결과 없음: 매매 계획(plans.json)을 만들지 못했거나 재현이 실패했습니다. 생성 실행의 로그를 보세요)"
 
 
@@ -211,12 +213,12 @@ def ledger(records: list[dict]) -> list[str]:
 
 
 def body(record: dict, analysis: str, backtest: str, run_url: str | None, records: list[dict] | None = None,
-         replay: str = "", selection: str = "") -> str:
+         replay: str = "", selection: str = "", exits: str = "") -> str:
     # The record replay comes first: it judges every rule set on the data the account actually traded.
     # The stock-selection review follows the account's own trades: was the report's pick any good?
     head = [*([replay.strip(), ""] if replay.strip() else [NO_REPLAY, ""]),
             *session_summary(record), "", *([*ledger(records), ""] if records else []),
-            selection.strip() or NO_SELECTION, "",
+            exits.strip() or NO_EXITS, "", selection.strip() or NO_SELECTION, "",
             "## 거래별 기록 재현 (5분 봉, 우선 후보, 현금·종목 수 제한 없음)", "", section(analysis, "### 1.") or "(결과 없음)", "",
             "## 백테스트 (일봉, 전체 기간)", "", section(backtest, "## 1.") or NO_BACKTEST, ""]
     details = ["<details><summary>실시간 기록 분석 전체</summary>", "", analysis.strip(), "", "</details>", "",
@@ -259,6 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--backtest", type=Path, default=BACKTEST_DIR / "report.md")
     parser.add_argument("--replay", type=Path, default=REPLAY_DIR / "report.md")
     parser.add_argument("--selection", type=Path, default=SELECTION_DIR / "report.md")
+    parser.add_argument("--exits", type=Path, default=EXITS_DIR / "report.md")
     parser.add_argument("--trades-out", type=Path, default=REVIEW_DIR / TRADES_FILE,
                         help="where to write every closed trade of the account (kept in the artifact)")
     parser.add_argument("--out", type=Path, required=True, help="where to write the issue body")
@@ -274,7 +277,8 @@ def main(argv: list[str] | None = None) -> int:
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
     args.out.write_text(body(records[-1], read(args.analysis), read(args.backtest), run_url, records=records,
-                             replay=read(args.replay), selection=read(args.selection)), encoding="utf-8")
+                             replay=read(args.replay), selection=read(args.selection),
+                             exits=read(args.exits)), encoding="utf-8")
     args.title_out.write_text(title(records[-1]), encoding="utf-8")
     args.trades_out.parent.mkdir(parents=True, exist_ok=True)
     args.trades_out.write_text(trades_csv(records), encoding="utf-8")

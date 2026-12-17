@@ -100,12 +100,13 @@ def simulate(variant: bt.Variant, plans: dict[str, dict], records: list[dict]
             # regular bar's start buys at that bar's start, so apply_bar skips the entry bar, as live.
             opening = {ticker: {day: [series[0][0] + 1, *series[0][1:5]]} for ticker, series in bars.items() if series}
             account = bt._open(account, plan, day, opening, variant, groups, entries)
+        exits = bt.rules_on(variant, day).exits
         held = {position["ticker"] for position in account["positions"]}
         for _, ticker, bar in sorted((bar[0], ticker, bar) for ticker in held for bar in bars.get(ticker, [])):
-            account = swing.apply_bar(account, ticker, bar, day)
+            account = swing.apply_bar(account, ticker, bar, day, exits)
         closes = {position["ticker"]: (bars[position["ticker"]][-1][0] + swing.BAR_SECONDS, bars[position["ticker"]][-1][4])
                   for position in account["positions"] if bars.get(position["ticker"])}
-        account = swing.settle(account, day, closes)
+        account = swing.settle(account, day, closes, exits)
         account = bt.time_stop(bt.rules_on(variant, day), account, day, closes)
         invested = sum(position["shares"] * position["lastPrice"] for position in account["positions"])
         curve.append((day, account["cash"] + invested, invested))
@@ -115,6 +116,21 @@ def simulate(variant: bt.Variant, plans: dict[str, dict], records: list[dict]
 
 def _buys(account: dict) -> set[tuple[str, str]]:
     return {(trade["date"], trade["ticker"]) for trade in account["trades"] if trade["side"] == "BUY"}
+
+
+def _sells(account: dict) -> set[tuple[str, str, str, float]]:
+    return {(trade["date"], trade["ticker"], trade["reason"], round(trade["price"], 2))
+            for trade in account["trades"] if trade["side"] == "SELL"}
+
+
+def changed_trades(variant: bt.Variant, account: dict, current: dict) -> int:
+    """Evidence against the current rules: buys that differ, or, for a rule whose take-profit
+    differs from the current rules', the larger of that and the sells that differ."""
+
+    buys = len(_buys(account) ^ _buys(current))
+    if variant.exits == bt.CURRENT_RULES.exits:
+        return buys
+    return max(buys, len(_sells(account) ^ _sells(current)))
 
 
 def accuracy(records: list[dict], account: dict) -> list[str]:
@@ -150,7 +166,7 @@ def _verdict(row: dict, current: dict) -> str:
     if row["mdd"] < current["mdd"]:
         short.append("낙폭이 더 큼")
     if row["changed"] < MIN_CHANGED_BUYS:
-        short.append(f"다른 매수 {row['changed']}건 < {MIN_CHANGED_BUYS}")
+        short.append(f"다른 거래 {row['changed']}건 < {MIN_CHANGED_BUYS}")
     if row["entries"] < current["entries"] * MIN_BUY_SHARE:
         short.append(f"매수 {row['entries']}건이 현재 규칙 {current['entries']}건의 {MIN_BUY_SHARE:.0%} 미만")
     if row.get("recent") is not None and row["recent"] < current["recent"]:
@@ -170,11 +186,10 @@ def rows(plans: dict[str, dict], records: list[dict]) -> tuple[list[dict], dict[
         accounts[variant.name] = account
         results.append({"name": variant.name, "return": equity[-1] / swing.INITIAL_CASH - 1, "mdd": bt.max_drawdown(equity),
                         "buys": s["count"], "win": s["win"], "pf": s["pf"], "mean": s["mean"]})
-    current = _buys(accounts[bt.CURRENT])
     recent = records[-RECENT_SESSIONS:] if len(records) > RECENT_SESSIONS else []
     for row, variant in zip(results, bt.VARIANTS):
         row["entries"] = len(_buys(accounts[row["name"]]))
-        row["changed"] = len(_buys(accounts[row["name"]]) ^ current)
+        row["changed"] = changed_trades(variant, accounts[row["name"]], accounts[bt.CURRENT])
         row["recent"] = _final_return(variant, plans, recent) if recent else None
     return results, accounts
 
@@ -197,7 +212,7 @@ def report(plans: dict[str, dict], records: list[dict]) -> str:
     lines = [f"{HEADING}: 실증기간 (5분봉, 계좌 단위: {first} 계좌 시작 ~ {last}, 기록 {len(records)}세션)", "",
              "매일 기록(후보 전체의 5분봉)으로 계좌를 첫 세션부터 규칙마다 다시 돌린 결과입니다. 데이터와 계산 함수가 같으므로 "
              "'현재 규칙' 줄과의 차이가 곧 규칙의 효과입니다.",
-             f"판단 기준(재현 부분): 현재 규칙보다 수익률이 높고, 최대 낙폭이 크지 않고, 현재 규칙과 다른 매수가 {MIN_CHANGED_BUYS}건 이상, "
+             f"판단 기준(재현 부분): 현재 규칙보다 수익률이 높고, 최대 낙폭이 크지 않고, 현재 규칙과 다른 매수가 {MIN_CHANGED_BUYS}건 이상(익절 방식이 다른 규칙은 다른 매도도 셈), "
              f"매수 건수가 현재 규칙의 {MIN_BUY_SHARE:.0%} 이상(매매를 멈춰서 이기는 규칙 제외)"
              f"(기록이 {RECENT_SESSIONS}세션을 넘으면 최근 {RECENT_SESSIONS}세션 수익률도 낮지 않아야 함). "
              "검증기간(계좌 시작 전, 일봉 백테스트 10절)에서 크게 나빠지지 않는지는 별도로 봅니다."]
@@ -210,7 +225,7 @@ def report(plans: dict[str, dict], records: list[dict]) -> str:
     actual_return, actual_mdd = _actual(records)
     windowed = current["recent"] is not None
     recent_head, recent_rule = (f" 최근 {RECENT_SESSIONS}세션 |", "---:|") if windowed else ("", "")
-    lines += ["", f"| 규칙 | 수익률 | 최대 낙폭 |{recent_head} 매수 | 승률 | 거래당 평균 | 손익비(PF) | 현재 규칙과 다른 매수 | 현재 규칙보다 | 판단 |",
+    lines += ["", f"| 규칙 | 수익률 | 최대 낙폭 |{recent_head} 매수 | 승률 | 거래당 평균 | 손익비(PF) | 현재 규칙과 다른 거래 | 현재 규칙보다 | 판단 |",
               f"|---|---:|---:|{recent_rule}---:|---:|---:|---:|---:|---:|---|"]
     if actual_return is not None:
         lines.append(f"| **실제 계좌** | {bt._pct(actual_return)} | {bt._pct(actual_mdd)} |{' — |' if windowed else ''} — | — | — | — | — | "

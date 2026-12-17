@@ -55,6 +55,11 @@ FEE_RATE = 0.001
 FIRST_TARGET_SESSIONS = 10
 MAX_HOLD_SESSIONS = 20
 TRAIL_ATR = 3.0
+#: Share of the position sold at the first point; the rest goes at FINAL_TARGET or the trailing exit.
+FIRST_SELL_SHARE = 0.5
+#: Where the rest goes after the first point: the nearer of the second point and the MDD point.
+FINAL_NEAREST, FINAL_SECOND, FINAL_NONE = "가까운 쪽", "2차", "없음"
+FINAL_TARGET = FINAL_NEAREST
 #: Minimum (first point − price) / (price − stop) to buy; 0 means no check. The account required 1:1
 #: on 2026-12-10 only: the daily-bar backtest of 2026-10-01..12-10 (swing_backtest.py) made +1.01%
 #: with it against +4.94% without it (both sized), so it is off. buy() keeps the parameter for the backtest.
@@ -66,6 +71,28 @@ MIN_REWARD_RISK = 0.0
 SKIP_SETUP = "돌파"
 SKIP_SETUP_STATES = ("하락 추세",)
 BAR_SECONDS = 300
+
+
+@dataclass(frozen=True)
+class Exits:
+    """The take-profit rules in one place, so the backtest and the replay can try others (2026-12-17).
+
+    The defaults are the account's rules; the live account always runs ``EXITS``.
+    """
+
+    #: Share sold at the first point (1.0 = all of it).
+    first_share: float = FIRST_SELL_SHARE
+    #: The first point moved toward the entry price: price + scale × (report's first point − price).
+    target1_scale: float = 1.0
+    #: FINAL_NEAREST (second or MDD point, whichever is nearer), FINAL_SECOND, or FINAL_NONE (trailing exit only).
+    final: str = FINAL_TARGET
+    #: After the first point, sell at the close once it is this many ATR below the highest close.
+    trail_atr: float = TRAIL_ATR
+    #: Sell at the close when the first point is not reached within this many sessions.
+    first_target_sessions: int = FIRST_TARGET_SESSIONS
+
+
+EXITS = Exits()
 #: A first run this soon after the open still buys at the first bar's open.
 OPEN_WINDOW = timedelta(minutes=15)
 INDEX_KEY = "swing-reports/index.json"
@@ -190,16 +217,19 @@ def sell(account: dict, position: dict, day: str, stamp: float, shares: int, pri
              "positions": _replace(account, remaining, position["ticker"])}, remaining)
 
 
-def final_target(position: dict) -> tuple[float, str]:
-    """After the first point the rest goes at the nearer of the MDD point and the second point."""
+def final_target(position: dict, exits: Exits = EXITS) -> tuple[float, str] | None:
+    """After the first point the rest goes at the nearer of the MDD point and the second point
+    (or, with other ``exits``, at the second point only, or at no target: trailing exit only)."""
 
+    if exits.final == FINAL_NONE:
+        return None
     options = [(position["target2"], "2차 익절")]
-    if position.get("mddTarget") and position["mddTarget"] > position["target1"]:
+    if exits.final == FINAL_NEAREST and position.get("mddTarget") and position["mddTarget"] > position["target1"]:
         options.append((position["mddTarget"], "MDD 익절"))
     return min(options)
 
 
-def apply_bar(account: dict, ticker: str, bar: Bar, day: str) -> dict:
+def apply_bar(account: dict, ticker: str, bar: Bar, day: str, exits: Exits = EXITS) -> dict:
     """Exit rules on one completed bar. The stop is assumed hit before a target in the same bar."""
 
     position = next((item for item in account["positions"] if item["ticker"] == ticker), None)
@@ -213,14 +243,15 @@ def apply_bar(account: dict, ticker: str, bar: Bar, day: str) -> dict:
         account, _ = sell(account, position, day, stamp, position["shares"], min(position["stop"], open_), f"손절({position['stopBasis']})")
         return account
     if not position["firstHit"] and high >= position["target1"]:
-        half = position["shares"] // 2 or position["shares"]
-        account, position = sell(account, position, day, stamp, half, max(position["target1"], open_), "1차 익절(일부)")
+        part = math.floor(position["shares"] * exits.first_share) or position["shares"]
+        label = "1차 익절(일부)" if exits.first_share < 1 else "1차 익절"
+        account, position = sell(account, position, day, stamp, part, max(position["target1"], open_), label)
         if position is None:
             return account
         position = {**position, "firstHit": True}
         account = {**account, "positions": _replace(account, position, ticker)}
-    if position["firstHit"]:
-        level, label = final_target(position)
+    if position["firstHit"] and (final := final_target(position, exits)) is not None:
+        level, label = final
         if high >= level:
             account, _ = sell(account, position, day, stamp, position["shares"], max(level, open_), label)
     return account
@@ -249,7 +280,7 @@ def setup_skip(item: dict, state: str | None) -> str | None:
 
 
 def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: bool,
-        multiplier: float = 1.0, min_reward_risk: float = MIN_REWARD_RISK) -> tuple[dict, str | None]:
+        multiplier: float = 1.0, min_reward_risk: float = MIN_REWARD_RISK, exits: Exits = EXITS) -> tuple[dict, str | None]:
     """Buy one candidate; returns the account and a skip reason when nothing was bought."""
 
     if any(position["ticker"] == item["ticker"] for position in account["positions"]):
@@ -269,7 +300,8 @@ def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: b
                    + (f" (비중 ×{multiplier:g})" if multiplier < 1 else ""))
     position = {"ticker": item["ticker"], "name": item["name"], "setup": item["setup"], "entryDate": day, "entryAt": iso(stamp),
                 "entryPrice": round(price, 4), "shares": shares, "initialShares": shares, "cost": shares * price + fee,
-                "stop": item["stop"], "stopBasis": item["stopBasis"], "atr": item["atr"], "target1": item["target1"],
+                "stop": item["stop"], "stopBasis": item["stopBasis"], "atr": item["atr"],
+                "target1": item["target1"] if exits.target1_scale == 1.0 else price + exits.target1_scale * (item["target1"] - price),
                 "target2": item["target2"], "mddTarget": item.get("mddTarget"), "firstHit": False,
                 "highestClose": None, "sessionsHeld": 0, "lastBarTs": int(stamp),
                 "lastPrice": round(price, 4), "lastPriceAt": iso(stamp)}
@@ -277,7 +309,7 @@ def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: b
              "positions": [*account["positions"], position]}, None)
 
 
-def settle(account: dict, day: str, closes: dict[str, tuple[float, float]]) -> dict:
+def settle(account: dict, day: str, closes: dict[str, tuple[float, float]], exits: Exits = EXITS) -> dict:
     """Daily rules at the session's last price: trailing exit after the first point, holding limits."""
 
     for position in list(account["positions"]):
@@ -289,10 +321,10 @@ def settle(account: dict, day: str, closes: dict[str, tuple[float, float]]) -> d
         position = {**position, "sessionsHeld": held, "highestClose": highest}
         account = {**account, "positions": _replace(account, position, position["ticker"])}
         reason = None
-        if position["firstHit"] and close <= highest - TRAIL_ATR * position["atr"]:
-            reason = "추적 손절(최고 종가 −3 ATR)"
-        elif not position["firstHit"] and held >= FIRST_TARGET_SESSIONS:
-            reason = f"{FIRST_TARGET_SESSIONS}거래일 1차 미도달"
+        if position["firstHit"] and close <= highest - exits.trail_atr * position["atr"]:
+            reason = f"추적 손절(최고 종가 −{exits.trail_atr:g} ATR)"
+        elif not position["firstHit"] and held >= exits.first_target_sessions:
+            reason = f"{exits.first_target_sessions}거래일 1차 미도달"
         elif held >= MAX_HOLD_SESSIONS:
             reason = f"최대 보유 {MAX_HOLD_SESSIONS}거래일"
         if reason:

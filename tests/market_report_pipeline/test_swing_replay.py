@@ -61,7 +61,7 @@ def test_verdict_needs_a_better_return_no_worse_drawdown_and_enough_changed_buys
     assert replay._verdict(current, current) == "기준(현재 규칙)"
     assert replay._verdict({"name": "x", "return": 0.02, "mdd": -0.01, "changed": 10, "entries": 5}, current) == "기준 충족"
     assert replay._verdict({"name": "x", "return": 0.02, "mdd": -0.03, "changed": 3, "entries": 10}, current) == \
-        "미충족: 낙폭이 더 큼, 다른 매수 3건 < 10"
+        "미충족: 낙폭이 더 큼, 다른 거래 3건 < 10"
 
 
 def test_a_rule_that_wins_by_not_buying_does_not_meet_the_bar():

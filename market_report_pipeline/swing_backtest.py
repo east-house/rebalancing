@@ -102,6 +102,9 @@ class Variant:
     #: Which candidates to buy: "" = the report's priority candidates (the account), or an order from
     #: swing_picks.ORDERS applied to every candidate of the report (stock-selection review, 2026-12-17).
     pick: str = ""
+    #: Take-profit rules (swing_account.Exits; the default is the account's). Tried in the exit
+    #: comparison (EXIT_CHOICES, swing_exits) and, once a hypothesis, as a Variant row here.
+    exits: swing.Exits = swing.EXITS
 
 
 #: Rule sets the live account has run, oldest first.
@@ -206,7 +209,8 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
         if variant.one_per_group and group in _held_groups(account, groups):
             continue
         # One second before the day bar, so apply_bar checks that day's range after the entry.
-        account, skipped = swing.buy(account, item, day, bar[0] - 1, bar[1], False, multiplier, variant.min_reward_risk)
+        account, skipped = swing.buy(account, item, day, bar[0] - 1, bar[1], False, multiplier, variant.min_reward_risk,
+                                     variant.exits)
         if skipped is None:
             groups[item["ticker"]] = group
             risk = bar[1] - item["stop"]
@@ -259,13 +263,14 @@ def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]
     for day in days:
         if day in by_day and not paused:
             account = _open(account, by_day[day], day, bars, variant, groups, entries)
+        exits = rules_on(variant, day).exits
         for position in list(account["positions"]):
             bar = bars.get(position["ticker"], {}).get(day)
             if bar is not None:
-                account = swing.apply_bar(account, position["ticker"], bar, day)
+                account = swing.apply_bar(account, position["ticker"], bar, day, exits)
         closes = {p["ticker"]: (bars[p["ticker"]][day][0], bars[p["ticker"]][day][4])
                   for p in account["positions"] if day in bars.get(p["ticker"], {})}
-        account = swing.settle(account, day, closes)
+        account = swing.settle(account, day, closes, exits)
         account = time_stop(rules_on(variant, day), account, day, closes)
         invested = sum(p["shares"] * p["lastPrice"] for p in account["positions"])
         curve.append((day, account["cash"] + invested, invested))
