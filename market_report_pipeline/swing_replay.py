@@ -42,6 +42,9 @@ HEADING = "## 기록 재현"
 #: A rule set must buy at least this many (session, ticker) pairs the current rules do not (or the
 #: reverse) before its result is read as more than chance.
 MIN_CHANGED_BUYS = 10
+#: A rule must itself buy at least this share of the current rules' buys (user, 2026-12-17): a rule that
+#: wins by not trading through a falling stretch is not an improvement the account can live on.
+MIN_BUY_SHARE = 0.5
 #: The replay of the account's own rule history may miss the account by this much before the
 #: table is flagged as unreliable.
 ACCURACY_TOLERANCE = 0.005
@@ -148,6 +151,8 @@ def _verdict(row: dict, current: dict) -> str:
         short.append("낙폭이 더 큼")
     if row["changed"] < MIN_CHANGED_BUYS:
         short.append(f"다른 매수 {row['changed']}건 < {MIN_CHANGED_BUYS}")
+    if row["entries"] < current["entries"] * MIN_BUY_SHARE:
+        short.append(f"매수 {row['entries']}건이 현재 규칙 {current['entries']}건의 {MIN_BUY_SHARE:.0%} 미만")
     if row.get("recent") is not None and row["recent"] < current["recent"]:
         short.append(f"최근 {RECENT_SESSIONS}세션 수익률이 낮음")
     return "기준 충족" if not short else "미충족: " + ", ".join(short)
@@ -168,6 +173,7 @@ def rows(plans: dict[str, dict], records: list[dict]) -> tuple[list[dict], dict[
     current = _buys(accounts[bt.CURRENT])
     recent = records[-RECENT_SESSIONS:] if len(records) > RECENT_SESSIONS else []
     for row, variant in zip(results, bt.VARIANTS):
+        row["entries"] = len(_buys(accounts[row["name"]]))
         row["changed"] = len(_buys(accounts[row["name"]]) ^ current)
         row["recent"] = _final_return(variant, plans, recent) if recent else None
     return results, accounts
@@ -191,9 +197,10 @@ def report(plans: dict[str, dict], records: list[dict]) -> str:
     lines = [f"{HEADING}: 실증기간 (5분봉, 계좌 단위: {first} 계좌 시작 ~ {last}, 기록 {len(records)}세션)", "",
              "매일 기록(후보 전체의 5분봉)으로 계좌를 첫 세션부터 규칙마다 다시 돌린 결과입니다. 데이터와 계산 함수가 같으므로 "
              "'현재 규칙' 줄과의 차이가 곧 규칙의 효과입니다.",
-             f"판단 기준(재현 부분): 현재 규칙보다 수익률이 높고, 최대 낙폭이 크지 않고, 현재 규칙과 다른 매수가 {MIN_CHANGED_BUYS}건 이상"
+             f"판단 기준(재현 부분): 현재 규칙보다 수익률이 높고, 최대 낙폭이 크지 않고, 현재 규칙과 다른 매수가 {MIN_CHANGED_BUYS}건 이상, "
+             f"매수 건수가 현재 규칙의 {MIN_BUY_SHARE:.0%} 이상(매매를 멈춰서 이기는 규칙 제외)"
              f"(기록이 {RECENT_SESSIONS}세션을 넘으면 최근 {RECENT_SESSIONS}세션 수익률도 낮지 않아야 함). "
-             "일봉 백테스트의 두 구간 검증에서 크게 나빠지지 않는지는 별도로 봅니다."]
+             "검증기간(계좌 시작 전, 일봉 백테스트 10절)에서 크게 나빠지지 않는지는 별도로 봅니다."]
     if without := [record["date"] for record in records if record["date"] not in plans]:
         lines += ["", f"- 매매 리포트 계획이 없는 세션(그날 매수 없이 보유만 처리): {', '.join(without)}"]
     if gaps := missing_sessions(records):

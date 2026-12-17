@@ -57,11 +57,18 @@ def test_the_accuracy_check_lists_buys_that_differ_from_the_account():
 
 
 def test_verdict_needs_a_better_return_no_worse_drawdown_and_enough_changed_buys():
-    current = {"name": bt.CURRENT, "return": 0.01, "mdd": -0.02, "changed": 0}
+    current = {"name": bt.CURRENT, "return": 0.01, "mdd": -0.02, "changed": 0, "entries": 10}
     assert replay._verdict(current, current) == "기준(현재 규칙)"
-    assert replay._verdict({"name": "x", "return": 0.02, "mdd": -0.01, "changed": 10}, current) == "기준 충족"
-    assert replay._verdict({"name": "x", "return": 0.02, "mdd": -0.03, "changed": 3}, current) == \
+    assert replay._verdict({"name": "x", "return": 0.02, "mdd": -0.01, "changed": 10, "entries": 5}, current) == "기준 충족"
+    assert replay._verdict({"name": "x", "return": 0.02, "mdd": -0.03, "changed": 3, "entries": 10}, current) == \
         "미충족: 낙폭이 더 큼, 다른 매수 3건 < 10"
+
+
+def test_a_rule_that_wins_by_not_buying_does_not_meet_the_bar():
+    current = {"name": bt.CURRENT, "return": -0.003, "mdd": -0.006, "changed": 0, "entries": 10}
+    idle = {"name": "x", "return": 0.0, "mdd": 0.0, "changed": 10, "entries": 0}
+    assert replay._verdict(idle, current) == "미충족: 매수 0건이 현재 규칙 10건의 50% 미만"
+    assert replay._verdict({**idle, "entries": 4}, current).endswith("매수 4건이 현재 규칙 10건의 50% 미만")
 
 
 def test_a_long_record_adds_the_recent_window_to_the_table_and_the_verdict(monkeypatch):
@@ -70,8 +77,9 @@ def test_a_long_record_adds_the_recent_window_to_the_table_and_the_verdict(monke
     second = record("2026-12-08", {"AAA": [(0, 100, 101, 99, 100)]}, equity=10_000.0)
     text = replay.report({"2026-12-07": plan("2026-12-07", [item("AAA")])}, [first, second])
     assert "| 규칙 | 수익률 | 최대 낙폭 | 최근 1세션 | 매수 |" in text
-    current = {"name": bt.CURRENT, "return": 0.0, "mdd": 0.0, "changed": 0, "recent": 0.01}
-    assert "최근 1세션 수익률이 낮음" in replay._verdict({"name": "x", "return": 0.1, "mdd": 0.0, "changed": 20, "recent": 0.0}, current)
+    current = {"name": bt.CURRENT, "return": 0.0, "mdd": 0.0, "changed": 0, "recent": 0.01, "entries": 1}
+    assert "최근 1세션 수익률이 낮음" in replay._verdict(
+        {"name": "x", "return": 0.1, "mdd": 0.0, "changed": 20, "recent": 0.0, "entries": 1}, current)
 
 
 def test_report_shows_the_account_and_names_sessions_without_a_record_or_plan():
