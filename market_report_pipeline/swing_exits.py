@@ -76,6 +76,8 @@ def choice_verdict(validation_gap: float | None, live_gap: float | None, changed
 
     if validation_gap is None or live_gap is None:
         return "데이터 없음"
+    if changed == 0:
+        return "아직 시험 안 됨 (실증기간 다른 거래 0건)"
     if live_gap > 0 and validation_gap >= -0.01:
         return "가설로 올릴 만함" if changed >= replay.MIN_CHANGED_BUYS else f"관찰 (다른 거래 {changed}건 < {replay.MIN_CHANGED_BUYS})"
     return "지금보다 낫지 않음"
@@ -86,7 +88,8 @@ def choice_section(plans: list[dict], bars: dict, days: list[str], records: list
     lines = ["", "### 1. 익절 방식별 계좌 (현재 계좌 규칙에서 익절만 바꿈)", "",
              "- 검증기간은 일봉(같은 날 손절과 익절이 다 닿으면 손절로 봄), 실증기간은 매일 기록한 5분봉. 칸: 수익률 · 거래 수",
              f"- '가설로 올릴 만함': 실증기간이 지금보다 높고, 지금과 다른 거래(매수 또는 매도) {replay.MIN_CHANGED_BUYS}건 이상, "
-             "검증기간이 1%p 넘게 낮지 않음. 채택 여부는 가설로 올린 뒤 기록 재현의 기준으로 판단합니다.", "",
+             "검증기간이 1%p 넘게 낮지 않음. 채택 여부는 가설로 올린 뒤 기록 재현의 기준으로 판단합니다.",
+             "- '아직 시험 안 됨': 실증기간에 지금과 다른 거래가 한 건도 없어 실제 거래로는 아직 비교할 수 없음(검증기간 결과만 참고).", "",
              "| 익절 방식 | 검증기간 | 지금보다 | 실증기간 | 지금보다 | 다른 거래 | 판단 |", "|---|---:|---:|---:|---:|---:|---|"]
     base = (bt._run_span(bt.CURRENT_RULES, plans, bars, validation), _live(bt.CURRENT_RULES, plans, records))
     for name, exits in EXIT_CHOICES:

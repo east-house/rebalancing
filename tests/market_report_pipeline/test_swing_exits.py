@@ -67,5 +67,6 @@ def test_endings_and_verdicts():
     assert exits_review.choice_verdict(0.0, 0.01, 12) == "가설로 올릴 만함"
     assert exits_review.choice_verdict(0.0, 0.01, 3).startswith("관찰")
     assert exits_review.choice_verdict(-0.02, 0.01, 12) == "지금보다 낫지 않음"
+    assert exits_review.choice_verdict(-0.02, 0.0, 0) == "아직 시험 안 됨 (실증기간 다른 거래 0건)"
     assert exits_review.EXIT_CHOICES[0][1] == swing.EXITS
     assert exits_review.variant_for(*exits_review.EXIT_CHOICES[0]) is bt.CURRENT_RULES
