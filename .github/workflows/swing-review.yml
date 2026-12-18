@@ -75,6 +75,10 @@ jobs:
         # Same inputs as the selection review; the issue says so when there are none.
         continue-on-error: true
         run: python -m market_report_pipeline.swing_exits
+      - name: Look for new hypotheses in the account's own trades
+        # Same inputs as the selection review; the issue says so when there are none.
+        continue-on-error: true
+        run: python -m market_report_pipeline.swing_discovery
       - name: Compose the review
         run: python -m market_report_pipeline.swing_review --out review.md --title-out review-title.txt
       - name: Keep the data and results for the reviewer
@@ -89,6 +93,7 @@ jobs:
             data/results/swing-replay/
             data/results/swing-selection/
             data/results/swing-exits/
+            data/results/swing-discovery/
             data/results/swing-review/
             data/cache/swing-research/*.json
             data/cache/swing-backtest/plans*.json

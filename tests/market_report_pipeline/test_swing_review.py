@@ -172,3 +172,10 @@ def test_body_puts_the_take_profit_comparison_before_the_selection_review():
                              exits="## 익절 방식 비교\n\n| exits |\n").split("<details>")[0]
     assert text.index("## 오늘 거래") < text.index("| exits |") < text.index("| picks |")
     assert swing_review.NO_EXITS in swing_review.body(RECORD, ANALYSIS, BACKTEST, None)
+
+
+def test_body_puts_the_search_for_new_hypotheses_after_the_selection_review():
+    text = swing_review.body(RECORD, ANALYSIS, BACKTEST, None, selection="## 종목 선정 평가\n\n| picks |\n",
+                             discovery="## 새 가설 찾기\n\n| leads |\n").split("<details>")[0]
+    assert text.index("| picks |") < text.index("| leads |") < text.index("## 거래별 기록 재현")
+    assert swing_review.NO_DISCOVERY in swing_review.body(RECORD, ANALYSIS, BACKTEST, None)
