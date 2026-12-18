@@ -129,6 +129,7 @@ VARIANTS = (
     SIZED,
     CURRENT_RULES,
     Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
+    Variant("현재 + 추적 매도 −4 ATR", exits=swing.Exits(trail_atr=4.0)),  # H-21, 보류
     Variant("실제 계좌 이력", phases=ACCOUNT_HISTORY),
 )
 #: The most hypothesis rows VARIANTS may hold (see above).

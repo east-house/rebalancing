@@ -66,12 +66,18 @@ def _momentum(row: dict) -> tuple:
     return (-value,) if isinstance(value, (int, float)) else (INF,)
 
 
+def _group_rank_low_first(row: dict) -> tuple:
+    value = _group_rank(row)
+    return (INF,) if value == INF else (-value,)
+
+
 _TREND_FIRST = {"추세 추종": 0, "눌림 매수": 1, "돌파": 2}
 
 #: Orders to pick by: name -> sort key of a universe row (smallest first; ties keep the report's order).
 ORDERS: dict[str, Callable[[dict], tuple]] = {
     REPORT_ORDER: lambda row: (_setup_rank(row), _group_rank(row), _stop_distance(row)),
     "그룹 순위 우선": lambda row: (_group_rank(row), _setup_rank(row), _stop_distance(row)),
+    "그룹 순위 낮은 순": lambda row: (_group_rank_low_first(row), _setup_rank(row), _stop_distance(row)),  # S-05
     "손익비 높은 순": _rr_key,
     "손절폭 넓은 순": _wide_first,
     "20일 수익률 높은 순": _momentum,
