@@ -71,4 +71,8 @@ describe("search exposure of generated pages", () => {
     expect(routeMeta({ page: "calculator", kind: "dca" }).noindex).toBeFalsy();
     expect(routeMeta({ page: "stocks" }).noindex).toBeFalsy();
   });
+
+  it("keeps the VR calculator out of search results", () => {
+    expect(routeMeta({ page: "vr" }).noindex).toBe(true);
+  });
 });
