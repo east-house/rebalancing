@@ -147,7 +147,7 @@ function calendarHtml(latest: MarketReportBundle | undefined): string {
 
 /** /market: the latest report in full (the page readers land on), then links to the dated archive. */
 function marketHubHtml(index: MarketReportIndex, latestHtml: string): string {
-  const tabs = shell(`<nav aria-label="시장 리포트 종류">${link("/market", "데일리")} · ${link("/market/weekly", "주간 정리")}</nav>`);
+  const tabs = shell(`<nav aria-label="시장 리포트 종류">${link("/market", "Daily")} · ${link("/market/weekly", "Weekly")}</nav>`);
   return `${tabs}${latestHtml}${shell(`<h2>주간 정리</h2><ul>${WEEKLY_RECAPS.map((recap) => `<li>${link(`/market/weekly/${recap.week}`, recap.title)}</li>`).join("")}</ul><h2>지난 리포트</h2><ul>${index.reports.map((r) => `<li>${link(`/market/${r.displayDate}`, `${r.displayDate} 리포트`)} · 미국장 ${esc(r.marketDate)} · ${esc(r.state)} · 위험 ${esc(r.riskLevel)}</li>`).join("")}</ul>`)}`;
 }
 

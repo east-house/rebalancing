@@ -4,8 +4,8 @@ import { cn } from "../../lib/utils";
 export type MarketTab = "daily" | "weekly";
 
 const TABS: ReadonlyArray<{ tab: MarketTab; href: string; label: string }> = [
-  { tab: "daily", href: "/market", label: "데일리" },
-  { tab: "weekly", href: "/market/weekly", label: "주간 정리" },
+  { tab: "daily", href: "/market", label: "Daily" },
+  { tab: "weekly", href: "/market/weekly", label: "Weekly" },
 ];
 
 /** Switch between the daily report and the weekly recaps; both are pages, so these are links. */
