@@ -96,7 +96,7 @@ function commentaryHtml(report: MarketReportBundle, previous: MarketReportBundle
   const changes = sessionChanges(report, previous, items);
   const summaryHtml = `<h2>핵심 요약</h2><p><strong>${esc(summary.headline)}</strong></p><ul>${summary.points.map((p) => `<li><b>${esc(p.label)}</b> ${esc(p.text)}</li>`).join("")}</ul>`;
   const changesHtml = changes.length ? `<h2>전일 대비 변화</h2>${changes.map((c) => `<h3>${esc(c.title)}</h3><p>${esc(c.text)}</p>`).join("")}` : "";
-  return `${summaryHtml}${changesHtml}<p>규칙에 따라 리포트 수치로 자동 작성한 해설이며 매수·매도 추천이 아닙니다.</p>`;
+  return `${summaryHtml}${changesHtml}<p>정해진 규칙과 리포트 수치로 정리한 해설이며 매수·매도 추천이 아닙니다.</p>`;
 }
 
 /** One news item: the report's own Korean reading first, the source headline only as the link to it. */

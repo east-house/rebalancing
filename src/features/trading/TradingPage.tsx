@@ -276,7 +276,7 @@ export default function TradingPage({ now, date }: { now?: Date; date?: string }
         <Candidates report={report} i1={i1Marks(i1.current)} />
         <I1SignalCard reports={i1} />
         <Quality report={report} />
-        <p className="m-0 text-xs text-muted-foreground">{report.displayDate} 시장 리포트 기준 · 규칙에 따라 자동 작성된 조건이며 매수·매도 추천이 아닙니다. 실제 주문 전 가격·일정을 직접 확인하세요.</p>
+        <p className="m-0 text-xs text-muted-foreground">{report.displayDate} 시장 리포트 기준 · 정해진 규칙에서 나온 조건이며 매수·매도 추천이 아닙니다. 실제 주문 전 가격·일정을 직접 확인하세요.</p>
       </>}
       <PageNotes kind="trading" />
     </AppShell>

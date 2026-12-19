@@ -16,7 +16,7 @@ export default function ChangesSection({ changes }: { changes: ChangeParagraph[]
             <p>{change.text}</p>
           </div>
         ))}
-        <p className="report-changes__note">규칙에 따라 리포트 수치로 자동 작성한 해설이며 매수·매도 추천이 아닙니다.</p>
+        <p className="report-changes__note">정해진 규칙과 리포트 수치로 정리한 해설이며 매수·매도 추천이 아닙니다.</p>
       </div>
     </section>
   );

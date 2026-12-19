@@ -34,7 +34,7 @@ export default function ReportOutlook({ report }: { report: MarketReportBundle }
       <p className="report-outlook__trading">
         이 상태에서의 매매 대응(진입 규모, 일정 전후 대응, 스윙 후보)은 <Link href="/trading">매매 리포트</Link>에서 봅니다.
       </p>
-      <p className="report-outlook__disclaimer">규칙에 따라 자동 작성된 요약이며 매수·매도 추천이 아닙니다.</p>
+      <p className="report-outlook__disclaimer">정해진 규칙과 리포트 수치로 정리한 요약이며 매수·매도 추천이 아닙니다.</p>
     </section>
   );
 }
