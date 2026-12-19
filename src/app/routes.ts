@@ -13,6 +13,7 @@ export type CalculatorKind = "dca" | "dividend" | "fx-return";
 export type Route =
   | { page: "home" }
   | { page: "market"; date?: string }
+  | { page: "weekly"; week?: string }
   | { page: "trading"; date?: string }
   | { page: "calendar" }
   | { page: "stocks" }
@@ -61,6 +62,7 @@ export function parseRoute(pathname: string): Route {
   }
   if (parts.length === 2) {
     if (first === "market" && DATE.test(second)) return { page: "market", date: second };
+    if (first === "market" && second === "weekly") return { page: "weekly" };
     if (first === "trading" && DATE.test(second)) return { page: "trading", date: second };
     if (first === "market" && second === "news") return { page: "stocks" }; // early link; news now lives in 테마 및 섹터
     if (first === "stocks" && /^[A-Za-z0-9.^=-]{1,12}$/.test(second)) return { page: "stock", ticker: standardTicker(second) };
@@ -74,6 +76,7 @@ export function parseRoute(pathname: string): Route {
     if (first === "guide" && second === "glossary") return { page: "glossary" };
     if (first === "guide" && /^[a-z0-9-]+$/.test(second)) return { page: "guide", slug: second };
   }
+  if (parts.length === 3 && first === "market" && second === "weekly" && DATE.test(parts[2])) return { page: "weekly", week: parts[2] };
   // Removed pages (/rebalancing, /etf-research, /soxl-loc, ...) and typos land on the home page.
   return { page: "home" };
 }
@@ -90,6 +93,7 @@ export function pathOf(route: Route): string {
   switch (route.page) {
     case "home": return "/";
     case "market": return route.date ? `/market/${route.date}` : "/market";
+    case "weekly": return route.week ? `/market/weekly/${route.week}` : "/market/weekly";
     case "trading": return route.date ? `/trading/${route.date}` : "/trading";
     case "calendar": return "/calendar";
     case "stocks": return "/stocks";
@@ -112,7 +116,7 @@ export function pathOf(route: Route): string {
 export function sectionOf(route: Route): Section | undefined {
   switch (route.page) {
     case "home": return "home";
-    case "market": case "calendar": return "market";
+    case "market": case "weekly": case "calendar": return "market";
     case "trading": return "trading";
     case "portfolio": case "myPortfolio": case "swing": return "portfolio";
     case "stocks": case "stock": case "sector": case "theme": return "themes";
@@ -148,6 +152,7 @@ const GENERATED_PAGE_NOINDEX = true;
 const STATIC_META: Partial<Record<Route["page"], PageMeta>> = {
   home: { title: `${BRAND} — 미국 주식 시장 정보와 투자 도구`, description: "매일 정리하는 미국 시장 리포트, 섹터·테마·종목 흐름, 적립식·배당·환율 계산기와 투자 가이드를 한곳에서 확인합니다." },
   market: { title: `미국 시장 데일리 리포트 — ${BRAND}`, description: "미국 시장의 흐름, 위험자산, 주도 섹터·테마와 경제 일정을 날짜별로 정리한 리포트입니다." },
+  weekly: { title: `미국 시장 주간 정리 — ${BRAND}`, description: "한 주 동안의 데일리 리포트를 묶어 지수·시장 폭·위험 수준·섹터와 테마 순위가 어떻게 바뀌었는지 정리합니다." },
   trading: { title: `매매 리포트 — ${BRAND}`, description: "시장 리포트의 국면·일정·대장주를 매매일의 신규 진입 규모, 일정 대응, 스윙 후보(종목·ETF)의 진입·손절 조건으로 정리합니다." },
   calendar: { title: `미국 경제 발표 일정 — ${BRAND}`, description: "최신 시장 리포트에 수집된 미국 공식 경제 발표 일정과 해석 기준을 정리합니다." },
   stocks: { title: `테마 및 섹터 — ${BRAND}`, description: "섹터·테마 상대강도 순위와 대장주, 테마별 뉴스와 그날의 가격 반응, 리포트에 등장한 종목·ETF 기록을 한곳에서 봅니다." },
@@ -192,6 +197,10 @@ export function routeMeta(route: Route, detail: { name?: string; date?: string; 
     }
     case "calculator": return CALCULATOR_META[route.kind];
     case "guide": return { title: `${detail.title ?? "투자 가이드"} — ${BRAND}`, description: detail.description ?? STATIC_META.guides!.description };
+    case "weekly":
+      return route.week
+        ? { title: `${detail.title ?? `${route.week} 주간 정리`} — ${BRAND}`, description: detail.description ?? STATIC_META.weekly!.description }
+        : STATIC_META.weekly!;
     case "info": return INFO_META[route.kind];
     default: return STATIC_META[route.page]!;
   }

@@ -20,6 +20,8 @@ import { setServerPath } from "../../src/app/navigation";
 import { GLOSSARY } from "../../src/content/glossary";
 import { GUIDES } from "../../src/content/guides";
 import { GlossaryPage, GuideIndexPage, GuidePage } from "../../src/features/guide/GuidePages";
+import { WEEKLY_RECAPS } from "../../src/content/weeklyRecaps";
+import { WeeklyIndexPage, WeeklyPage } from "../../src/features/market-report/WeeklyPages";
 import { previousSessionReport, sessionChanges } from "../../src/features/market-report/sessionChanges";
 import { eventTimeText, rowNumber, rowText } from "../../src/features/market-report/rowValues";
 import { reportSummary } from "../../src/features/market-report/summaryRules";
@@ -145,7 +147,8 @@ function calendarHtml(latest: MarketReportBundle | undefined): string {
 
 /** /market: the latest report in full (the page readers land on), then links to the dated archive. */
 function marketHubHtml(index: MarketReportIndex, latestHtml: string): string {
-  return `${latestHtml}${shell(`<h2>지난 리포트</h2><ul>${index.reports.map((r) => `<li>${link(`/market/${r.displayDate}`, `${r.displayDate} 리포트`)} · 미국장 ${esc(r.marketDate)} · ${esc(r.state)} · 위험 ${esc(r.riskLevel)}</li>`).join("")}</ul>`)}`;
+  const tabs = shell(`<nav aria-label="시장 리포트 종류">${link("/market", "데일리")} · ${link("/market/weekly", "주간 정리")}</nav>`);
+  return `${tabs}${latestHtml}${shell(`<h2>주간 정리</h2><ul>${WEEKLY_RECAPS.map((recap) => `<li>${link(`/market/weekly/${recap.week}`, recap.title)}</li>`).join("")}</ul><h2>지난 리포트</h2><ul>${index.reports.map((r) => `<li>${link(`/market/${r.displayDate}`, `${r.displayDate} 리포트`)} · 미국장 ${esc(r.marketDate)} · ${esc(r.state)} · 위험 ${esc(r.riskLevel)}</li>`).join("")}</ul>`)}`;
 }
 
 /** Static 404 page: the site's head and styles without the app script, so it never turns into home. */
@@ -216,6 +219,15 @@ async function main() {
     { route: { page: "vr" }, body: shell(`<h1>라오어 VR 적립식</h1><p>${esc(routeMeta({ page: "vr" }).description)}</p><p>${link("/guide/vr-method", "VR 적립식의 원리 알아보기")}</p>${renderToString(<PageNotes kind="vr" />)}`) },
     { route: { page: "portfolio" }, body: shell(`<h1>매매법 모의투자</h1><p>${esc(routeMeta({ page: "portfolio" }).description)}</p><p>${link("/guide/strategy-mock-portfolio", "네 가지 매매법 이해하기")}</p>${renderToString(<PageNotes kind="portfolio" />)}`) },
     { route: { page: "guides" }, body: renderAt({ page: "guides" }, <GuideIndexPage />) },
+    { route: { page: "weekly" }, body: renderAt({ page: "weekly" }, <WeeklyIndexPage />), lastmod: WEEKLY_RECAPS[0]?.updated },
+    ...WEEKLY_RECAPS.map((recap) => {
+      const route: Route = { page: "weekly", week: recap.week };
+      return {
+        route, body: renderAt(route, <WeeklyPage week={recap.week} />), lastmod: recap.updated,
+        meta: routeMeta(route, { title: recap.title, description: recap.description }),
+        jsonLd: { "@context": "https://schema.org", "@type": "Article", headline: recap.title, description: recap.description, dateModified: recap.updated, inLanguage: "ko", mainEntityOfPage: canonicalUrl(route), author: { "@type": "Person", name: "TM (Trade technical Manager)", url: `${SITE_ORIGIN}/about` }, publisher: { "@type": "Organization", name: "TM Reports" } },
+      };
+    }),
     { route: { page: "glossary" }, body: renderAt({ page: "glossary" }, <GlossaryPage />), jsonLd: { "@context": "https://schema.org", "@type": "DefinedTermSet", name: "투자 용어사전", hasDefinedTerm: GLOSSARY.map((t) => ({ "@type": "DefinedTerm", name: t.term, description: t.definition })) } },
     ...GUIDES.map((guide) => ({
       route: { page: "guide", slug: guide.slug } as Route, body: renderAt({ page: "guide", slug: guide.slug } as Route, <GuidePage slug={guide.slug} />), lastmod: guide.updated,

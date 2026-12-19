@@ -23,9 +23,11 @@ const CalculatorPage = lazyPage(() => import("./features/tools/CalculatorPage"))
 const GuideIndexPage = lazyPage(async () => ({ default: (await import("./features/guide/GuidePages")).GuideIndexPage }));
 const GuidePage = lazyPage(async () => ({ default: (await import("./features/guide/GuidePages")).GuidePage }));
 const GlossaryPage = lazyPage(async () => ({ default: (await import("./features/guide/GuidePages")).GlossaryPage }));
+const WeeklyIndexPage = lazyPage(async () => ({ default: (await import("./features/market-report/WeeklyPages")).WeeklyIndexPage }));
+const WeeklyPage = lazyPage(async () => ({ default: (await import("./features/market-report/WeeklyPages")).WeeklyPage }));
 
 const PAGE_CHUNKS: Partial<Record<Route["page"], { preload: () => Promise<void> }>> = {
-  home: HomePage, market: MarketReportPage, trading: TradingPage, portfolio: PortfolioReportPage, myPortfolio: MyPortfolioPage, swing: SwingAccountPage, vr: VrPage, calendar: CalendarPage,
+  home: HomePage, market: MarketReportPage, weekly: { preload: () => Promise.all([WeeklyIndexPage.preload(), WeeklyPage.preload()]).then(() => undefined) }, trading: TradingPage, portfolio: PortfolioReportPage, myPortfolio: MyPortfolioPage, swing: SwingAccountPage, vr: VrPage, calendar: CalendarPage,
   stocks: StocksPage, stock: StockPage, sector: GroupPage, theme: GroupPage,
   tools: ToolsPage, calculator: CalculatorPage, guides: GuideIndexPage, guide: GuidePage, glossary: GlossaryPage,
 };
@@ -54,6 +56,18 @@ function ensureCanonical(): HTMLLinkElement {
 }
 
 function applyMeta(route: Route): void {
+  if (route.page === "weekly" && route.week) {
+    // Like guides, the recap text stays out of the entry bundle.
+    const week = route.week;
+    void import("./content/weeklyRecaps")
+      .then(({ findWeeklyRecap }) => findWeeklyRecap(week))
+      .catch(() => undefined)
+      .then((recap) => {
+        const current = parseRoute(window.location.pathname);
+        if (current.page === "weekly" && current.week === week) writeMeta(route, recap && { title: recap.title, description: recap.description });
+      });
+    return;
+  }
   if (route.page !== "guide") { writeMeta(route); return; }
   // Guide titles live with the article text, which stays out of the entry bundle.
   const slug = route.slug;
@@ -82,6 +96,7 @@ function page(route: Route): ReactNode {
   switch (route.page) {
     case "home": return <HomePage />;
     case "market": return <MarketReportPage initialDate={route.date} />;
+    case "weekly": return route.week ? <WeeklyPage key={route.week} week={route.week} /> : <WeeklyIndexPage />;
     case "trading": return <TradingPage date={route.date} />;
     case "calendar": return <CalendarPage />;
     case "stocks": return <StocksPage />;

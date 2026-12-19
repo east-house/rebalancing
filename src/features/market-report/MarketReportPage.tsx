@@ -19,6 +19,7 @@ import InfoTip, { TitleWithInfo } from "./InfoTip";
 import LeadershipSection from "./LeadershipSection";
 import MacroSection from "./MacroSection";
 import MarketSidebar from "./MarketSidebar";
+import MarketTabs from "./MarketTabs";
 import NoNewSession from "./NoNewSession";
 import MarketStructureSection, { DASHBOARD_HEIGHT, DASHBOARD_WIDTH, dashboardSrc, showStaticDashboard } from "./MarketStructureSection";
 import { leadersByRank } from "./outlookRules";
@@ -204,6 +205,7 @@ export default function MarketReportPage({
         ? `시장 판단을 돕는 정보 자료 · 표시 기준 ${selectedMeta ? koreanDate(selectedMeta.displayDate) : koreanDate(report.displayDate)}`
         : "미국 시장의 흐름과 위험 요인을 정리하는 정보 자료"}>
         <div className="market-report-main">
+          <div className="mb-4 flex"><MarketTabs current="daily" /></div>
           {loading && !report ? <div className="report-state-card">시장 리포트를 불러오는 중입니다.</div> : null}
           {error ? <div className="report-state-card is-error">{error}</div> : null}
           {!loading && !error && !report ? <div className="report-state-card">오늘 표시할 시장 리포트가 아직 없습니다.</div> : null}

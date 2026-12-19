@@ -36,6 +36,17 @@ describe("site routes", () => {
     expect(sectionOf(parseRoute("/privacy"))).toBeUndefined();
   });
 
+  it("routes the weekly recaps under the market section", () => {
+    expect(parseRoute("/market/weekly")).toEqual({ page: "weekly" });
+    expect(parseRoute("/market/weekly/2026-12-14")).toEqual({ page: "weekly", week: "2026-12-14" });
+    expect(parseRoute("/market/weekly/latest")).toEqual({ page: "home" });
+    for (const path of ["/market/weekly", "/market/weekly/2026-11-02"]) expect(pathOf(parseRoute(path))).toBe(path);
+    expect(sectionOf(parseRoute("/market/weekly/2026-12-14"))).toBe("market");
+    expect(routeMeta({ page: "weekly" }).noindex).toBeFalsy();
+    expect(routeMeta({ page: "weekly", week: "2026-12-14" }, { title: "12월 셋째 주", description: "d" })).toMatchObject({ title: "12월 셋째 주 — TM Reports", description: "d" });
+    expect(isSitePath("/market/weekly/2026-12-14")).toBe(true);
+  });
+
   it("tells site pages from unknown paths, so unknown ones can answer 404", () => {
     for (const path of ["/", "/market", "/market/2026-11-20", "/trading/2026-12-04", "/stocks/AMD", "/tools/vr", "/guide/vr-method", "/about", "/report"]) {
       expect(isSitePath(path)).toBe(true);
