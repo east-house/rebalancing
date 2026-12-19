@@ -44,3 +44,9 @@ def test_the_backtest_buys_by_the_pick_and_fetches_bars_for_every_candidate():
              for v in (bt.Variant("report", skip_setup=""), bt.Variant("group", skip_setup="", pick="그룹 순위 우선"))}
     assert first == {"report": "AAA", "group": "BBB"}
     assert bt.plan_tickers(p) == {"AAA", "BBB"}
+
+
+def test_the_lower_group_first_order_reverses_only_the_group_rank():
+    rows = [row("A", "돌파", rank=1), row("B", "돌파", rank=3), row("C", "돌파", rank=2)]
+    assert [item["ticker"] for item in picks.picked(plan(rows), "그룹 순위 낮은 순")] == ["B", "C", "A"]
+    assert [item["ticker"] for item in picks.picked(plan(rows), "그룹 순위 우선")] == ["A", "C", "B"]
