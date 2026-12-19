@@ -43,7 +43,7 @@ describe("site routes", () => {
     for (const path of ["/market/weekly", "/market/weekly/2026-11-02"]) expect(pathOf(parseRoute(path))).toBe(path);
     expect(sectionOf(parseRoute("/market/weekly/2026-12-14"))).toBe("market");
     expect(routeMeta({ page: "weekly" }).noindex).toBeFalsy();
-    expect(routeMeta({ page: "weekly", week: "2026-12-14" }, { title: "12월 셋째 주", description: "d" })).toMatchObject({ title: "12월 셋째 주 — TM Reports", description: "d" });
+    expect(routeMeta({ page: "weekly", week: "2026-12-14" }, { title: "12월 3주차(12/14~12/17)", description: "d" })).toMatchObject({ title: "12월 3주차(12/14~12/17) — TM Reports", description: "d" });
     expect(isSitePath("/market/weekly/2026-12-14")).toBe(true);
   });
 
