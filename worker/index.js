@@ -1,3 +1,4 @@
+import { isSitePath } from "../src/app/routes.ts";
 import { handleScheduled } from "./scheduledDispatch.js";
 
 const LATEST_QUOTES_PATH = "/api/market-data/latest";
@@ -109,7 +110,7 @@ export async function handlePublishedReport(request, env, context, cache = globa
   if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
   if (!env.MARKET_DATA) {
     if (route.status) return jsonError("Report store is not configured.", 503);
-    const response = await env.ASSETS.fetch(new Request(new URL(route.fallback, url), { method: request.method, headers: request.headers }));
+    const response = await env.ASSETS.fetch(new Request(new URL(route.fallback, url), { method: request.method }));
     const headers = new Headers(response.headers);
     headers.set("x-report-source", "static-preview");
     return new Response(response.body, { status: response.status, headers });
@@ -343,7 +344,7 @@ export async function handleEtfResearch(
   }
   if (!object) {
     const fallbackUrl = new URL(staticPath, request.url);
-    return env.ASSETS.fetch(new Request(fallbackUrl, { method: request.method, headers: request.headers }));
+    return env.ASSETS.fetch(new Request(fallbackUrl, { method: request.method }));
   }
 
   const headers = quoteHeaders(object);
@@ -367,6 +368,21 @@ export async function handleEtfResearch(
   return response;
 }
 
+
+/**
+ * A path with no static file. Site pages that are only drawn in the browser (a ticker or report
+ * date without a prerendered file) get the app shell with 200, kept out of search because the
+ * shell carries the home page's text. Any other path gets the static 404 page with status 404,
+ * instead of a copy of home that search engines would index.
+ */
+export async function handleMissingPage(request, env, url) {
+  const page = isSitePath(url.pathname);
+  const shell = await env.ASSETS.fetch(new Request(new URL(page ? "/" : "/404", url), { method: request.method }));
+  const headers = new Headers(shell.headers);
+  headers.set("X-Robots-Tag", "noindex");
+  headers.set("Cache-Control", "public, max-age=300");
+  return new Response(shell.body, { status: page ? 200 : 404, headers });
+}
 
 export default {
   scheduled(controller, env, context) {
@@ -426,6 +442,8 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       return jsonError("API route not found.", 404);
     }
-    return env.ASSETS.fetch(request);
+    const asset = await env.ASSETS.fetch(request);
+    if (asset.status !== 404 || (request.method !== "GET" && request.method !== "HEAD")) return asset;
+    return handleMissingPage(request, env, url);
   },
 };

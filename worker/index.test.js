@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 
-import { handleEtfResearch, handleHistory, handlePublishedReport, handleLatestQuotes } from "./index.js";
+import worker, { handleEtfResearch, handleHistory, handlePublishedReport, handleLatestQuotes } from "./index.js";
 
 function request() {
   return new Request("https://portfolio.example/api/market-data/latest");
@@ -438,5 +438,46 @@ describe("report edge cache", () => {
     await handlePublishedReport(new Request("https://example.com/api/market-reports/2026-08-17"), env, {}, cache);
     expect(env.MARKET_DATA.get).toHaveBeenCalledTimes(4);
     expect(cache.store.size).toBe(0);
+  });
+});
+
+describe("pages without a static file", () => {
+  function assets() {
+    const served = [];
+    return {
+      served,
+      ASSETS: {
+        fetch: vi.fn(async (req) => {
+          const path = new URL(req.url).pathname;
+          served.push(path);
+          if (path === "/") return new Response("<html>app shell</html>", { headers: { "content-type": "text/html" } });
+          if (path === "/404") return new Response("<html>not found</html>", { headers: { "content-type": "text/html" } });
+          return new Response("missing", { status: 404 });
+        }),
+      },
+    };
+  }
+
+  it("answers an unknown path with the 404 page and status 404", async () => {
+    const env = assets();
+    const response = await worker.fetch(new Request("https://tm-reports.com/no-such-page"), env, {});
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("<html>not found</html>");
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+  });
+
+  it("serves the app shell for a site page drawn only in the browser, kept out of search", async () => {
+    const env = assets();
+    const response = await worker.fetch(new Request("https://tm-reports.com/trading/2026-12-04"), env, {});
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("<html>app shell</html>");
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+  });
+
+  it("passes existing files through untouched", async () => {
+    const env = { ASSETS: { fetch: vi.fn(async () => new Response("guide", { status: 200 })) } };
+    const response = await worker.fetch(new Request("https://tm-reports.com/guide/vr-method"), env, {});
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Robots-Tag")).toBeNull();
   });
 });

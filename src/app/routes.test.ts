@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseRoute, pathOf, routeMeta, sectionOf, slugify } from "./routes";
+import { isSitePath, parseRoute, pathOf, routeMeta, sectionOf, slugify } from "./routes";
 
 describe("site routes", () => {
   it.each([
@@ -36,6 +36,15 @@ describe("site routes", () => {
     expect(sectionOf(parseRoute("/privacy"))).toBeUndefined();
   });
 
+  it("tells site pages from unknown paths, so unknown ones can answer 404", () => {
+    for (const path of ["/", "/market", "/market/2026-11-20", "/trading/2026-12-04", "/stocks/AMD", "/tools/vr", "/guide/vr-method", "/about", "/report"]) {
+      expect(isSitePath(path)).toBe(true);
+    }
+    for (const path of ["/no-such-page", "/etf-research", "/swing-account", "/market/2026-11-20/extra", "/favicon.png"]) {
+      expect(isSitePath(path)).toBe(false);
+    }
+  });
+
   it("builds stable slugs for sector and theme names", () => {
     expect(slugify("유틸리티 (Utilities)")).toBe("utilities");
     expect(slugify("경기소비재 (Consumer Discretionary)")).toBe("consumer-discretionary");
@@ -52,8 +61,12 @@ describe("search exposure of generated pages", () => {
     expect(routeMeta({ page: "theme", slug: "ai-semiconductor" }).noindex).toBe(true);
   });
 
-  it("keeps reports, guides and tools indexable", () => {
-    expect(routeMeta({ page: "market", date: "2026-12-07" }).noindex).toBeFalsy();
+  it("keeps the dated report archive out of search results; the latest report page stays", () => {
+    expect(routeMeta({ page: "market", date: "2026-12-07" }).noindex).toBe(true);
+    expect(routeMeta({ page: "market" }).noindex).toBeFalsy();
+  });
+
+  it("keeps guides and tools indexable", () => {
     expect(routeMeta({ page: "guide", slug: "vr-method" }).noindex).toBeFalsy();
     expect(routeMeta({ page: "calculator", kind: "dca" }).noindex).toBeFalsy();
     expect(routeMeta({ page: "stocks" }).noindex).toBeFalsy();

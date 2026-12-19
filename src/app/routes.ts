@@ -78,6 +78,14 @@ export function parseRoute(pathname: string): Route {
   return { page: "home" };
 }
 
+/**
+ * Whether a path is one of the site's pages (parseRoute does not fall back to home for it).
+ * The Worker answers other paths with a 404 page, so search engines do not index copies of home.
+ */
+export function isSitePath(pathname: string): boolean {
+  return (pathname.replace(/\/+$/, "") || "/") === "/" || parseRoute(pathname).page !== "home";
+}
+
 export function pathOf(route: Route): string {
   switch (route.page) {
     case "home": return "/";
@@ -130,9 +138,10 @@ export function robotsContent(noindex: boolean | undefined): string {
 const BRAND = "TM Reports";
 
 /**
- * Ticker, sector and theme pages are assembled from report tables with the same template, so they
- * stay reachable for visitors but carry `noindex,follow` and are left out of sitemap.xml. Search
- * engines (and AdSense review) then judge the site by its reports, guides and tools.
+ * Ticker, sector and theme pages, and the dated report archive (/market/YYYY-MM-DD), are assembled
+ * from report data with the same template, so they stay reachable for visitors but carry
+ * `noindex,follow` and are left out of sitemap.xml. Search engines (and AdSense review) then judge
+ * the site by the latest report (/market), guides and tools.
  */
 const GENERATED_PAGE_NOINDEX = true;
 
@@ -170,7 +179,7 @@ export function routeMeta(route: Route, detail: { name?: string; date?: string; 
   switch (route.page) {
     case "market":
       return route.date
-        ? { title: `${route.date} 미국 시장 리포트 — ${BRAND}`, description: detail.description ?? `${route.date} 한국 보고일 기준 미국 시장 흐름, 주도 섹터·테마, 위험자산과 경제 일정을 정리했습니다.` }
+        ? { title: `${route.date} 미국 시장 리포트 — ${BRAND}`, description: detail.description ?? `${route.date} 한국 보고일 기준 미국 시장 흐름, 주도 섹터·테마, 위험자산과 경제 일정을 정리했습니다.`, noindex: GENERATED_PAGE_NOINDEX }
         : STATIC_META.market!;
     case "stock": {
       const name = detail.name ? `${detail.name} (${route.ticker})` : route.ticker;

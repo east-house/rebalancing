@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { loadSwingAccount, loadSwingSession, type SwingAccount, type SwingPosition, type SwingSession, type SwingTrade } from "../../api/swingAccount";
 import { Link } from "../../app/navigation";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import PageNotes from "../../components/PageNotes";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
 import { Field, NativeSelect } from "../../components/ui/form";
@@ -217,6 +218,7 @@ export default function SwingAccountPage() {
         <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>전체 체결 내역</CardTitle></CardHeader>
           <Trades trades={account.trades} empty="아직 체결이 없습니다." /></Card>
       </>}
+      <PageNotes kind="swing" />
     </AppShell>
   );
 }

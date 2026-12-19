@@ -3,6 +3,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { loadPortfolioCashQuote, loadPortfolioCoreQuote, loadPortfolioReport, loadPortfolioReportIndex, loadPortfolioStrategyInputs, type PortfolioReportIndex, type PortfolioReportPayload, type PortfolioStrategyInputs } from "../../api/portfolioReport";
 import { useReportRefresh } from "../../api/useReportRefresh";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import PageNotes from "../../components/PageNotes";
 import { Button } from "../../components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle, disclosureClass as DISCLOSURE } from "../../components/ui/card";
 import { Alert, Progress } from "../../components/ui/feedback";
@@ -363,5 +364,6 @@ export default function PortfolioReportPage(props: Props) {
         }}>기존 계좌를 보관하고 새로 시작</Button>
       </>}
       <p className="m-0 text-xs text-muted-foreground">계좌는 이 브라우저에 매매법별로 따로 저장됩니다. 새 보고서는 날짜순으로 이어서 처리하며, 이미 기록한 체결은 새로고침으로 중복 실행하거나 과거 가격 개정으로 다시 쓰지 않습니다. 과거 보고서에 기반한 재구성 결과입니다.</p>
+      <PageNotes kind="portfolio" />
   </AppShell>;
 }
