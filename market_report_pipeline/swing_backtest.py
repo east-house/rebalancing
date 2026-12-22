@@ -88,6 +88,9 @@ class Variant:
     max_positions: int = 0
     #: Hypothesis H-11: extra factor on the slot when the report's size guide is defensive (×0.25).
     defensive_factor: float = 1.0
+    #: Hypothesis H-22: instead of the report's size guide, ×1 on every day except when the report's state is
+    #: 하락 추세, which buys this multiplier (0 = off, the report's guide).
+    downtrend_size: float = 0.0
     #: Hypothesis H-12: sell at the close once held this many sessions below the entry price without the first point (0 = off).
     time_stop_sessions: int = 0
     #: Hypotheses H-08/H-17: no buy of this setup, in these market states ((), with a setup = every state).
@@ -138,6 +141,7 @@ VARIANTS = (
     CURRENT_RULES,
     Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
     Variant("현재 + 추적 매도 −4 ATR", exits=swing.Exits(trail_atr=4.0)),  # H-21, 보류
+    Variant("현재 + 비중은 하락 추세만 ×0.5", downtrend_size=0.5),  # H-22, 보류 (2026-12-22 사용자 요청)
     Variant("실제 계좌 이력", phases=ACCOUNT_HISTORY),
 )
 #: The most hypothesis rows VARIANTS may hold (see above).
@@ -196,6 +200,8 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
     variant = rules_on(variant, plan["tradeDate"])
     market = (plan.get("research") or {}).get("market") or {}
     multiplier = swing.size_multiplier(plan) if variant.sized else 1.0
+    if variant.downtrend_size:
+        multiplier = variant.downtrend_size if market.get("state") == "하락 추세" else 1.0
     if variant.size_boost:
         multiplier *= swing.size_boost(account)
     if plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:

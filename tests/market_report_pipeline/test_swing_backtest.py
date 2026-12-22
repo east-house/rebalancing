@@ -63,6 +63,10 @@ def test_position_cap_defensive_factor_and_time_stop_variants():
     guide = [plan("2026-10-01", [item("AAA")], size=0.25)]
     assert run(bt.Variant("t"), guide, data)[0]["trades"][0]["shares"] == 4
     assert run(bt.Variant("t", defensive_factor=0.5), guide, data)[0]["trades"][0]["shares"] == 2
+    # H-22: the report's guide is ignored except on 하락 추세 days, which buy the given multiplier.
+    assert run(bt.Variant("t", downtrend_size=0.5), guide, data)[0]["trades"][0]["shares"] == 19
+    down = [plan("2026-10-01", [{**item("AAA"), "setup": "추세 추종"}], size=0.25, state="하락 추세")]
+    assert run(bt.Variant("t", downtrend_size=0.5), down, data)[0]["trades"][0]["shares"] == 9
     slide = bars({"AAA": [("2026-10-01", 100, 101, 98, 99), ("2026-10-02", 99, 100, 97, 98), ("2026-10-05", 98, 99, 97, 98)]})
     plans = [plan("2026-10-01", [item("AAA", stop=90.0)])]
     assert run(bt.Variant("t"), plans, slide)[0]["trades"][-1]["side"] == "BUY"
@@ -203,7 +207,8 @@ def test_account_history_variant_buys_full_slots_before_the_size_guide_started()
 
 
 def test_report_rows_stay_bounded_and_the_history_row_ends_with_the_current_rules():
-    hypotheses = [v for v in bt.VARIANTS if v not in (bt.FULL_SLOTS, bt.SIZED, bt.CURRENT_RULES) and not v.phases]
+    fixed = (bt.FULL_SLOTS, bt.SIZED, bt.PREVIOUS_RULES, bt.CURRENT_RULES)
+    hypotheses = [v for v in bt.VARIANTS if v not in fixed and not v.phases]
     assert len(hypotheses) <= bt.MAX_HYPOTHESES
     history = next(v for v in bt.VARIANTS if v.phases)
     assert history.phases[0][0] == "" and history.phases[-1][1] is bt.CURRENT_RULES
