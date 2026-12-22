@@ -1,0 +1,53 @@
+name: Swing mock account rebuild (manual)
+# Recalculates the swing mock account under the current rules from its first session
+# (market_report_pipeline/swing_rebuild.py; user request 2026-12-22). Started by hand only. The dry run
+# prints the before/after summary without publishing. It shares the account's concurrency group, so it
+# never runs at the same time as an account run, and it refuses while a session is not settled.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the result without publishing"
+        default: true
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: production-swing-account
+  cancel-in-progress: false
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || vars.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME || vars.R2_BUCKET_NAME }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-market-report.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements-market-report.txt
+          npm ci --no-audit --no-fund
+      - name: Validate the rebuild
+        run: python -m pytest tests/market_report_pipeline/test_swing_rebuild.py tests/market_report_pipeline/test_swing_account.py -q
+      - name: Rebuild the account
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          if [[ "${DRY_RUN}" == "true" ]]; then args+=(--dry-run); fi
+          python -m market_report_pipeline.swing_rebuild "${args[@]}"

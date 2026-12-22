@@ -26,6 +26,8 @@ export interface SwingDay {
 export interface SwingAccount {
   startDate: string; initialCash: number; cash: number; feeRate: number;
   positions: SwingPosition[]; trades: SwingTrade[]; days: SwingDay[]; sessions: string[]; updatedAt?: string;
+  /** Set when the account was recalculated under the current rules from its first session (swing_rebuild.py). */
+  rebuilt?: { at: string; rules: string; fromReleaseId?: string | null; previousReturnRate?: number | null };
 }
 
 export interface SwingCandidateNote {

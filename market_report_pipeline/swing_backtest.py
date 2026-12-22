@@ -111,9 +111,11 @@ class Variant:
 FULL_SLOTS = Variant("비중 없음(12/08까지)", sized=False, skip_setup="")
 SIZED = Variant("비중만(12/09~12/15)", skip_setup="")
 CURRENT_RULES = Variant("현재 계좌(비중 + 하락 추세 돌파 제외)")  # H-08 채택 2026-12-16
-#: The live account's rule history: the first tradeDate of each rule set. (The 1:1 check of 2026-12-10
-#: alone skipped no buy that day, so it is left out; the replay of this history matches the account.)
-ACCOUNT_HISTORY = (("", FULL_SLOTS), ("2026-12-09", SIZED), ("2026-12-16", CURRENT_RULES))
+#: The live account's rule history: the first tradeDate of each rule set. On 2026-12-22, at the user's
+#: request, the account was rebuilt under CURRENT_RULES from its first session (swing_rebuild.py), so it
+#: has one phase; the earlier history (FULL_SLOTS to 12/08, SIZED 12/09-12/15, CURRENT_RULES from 12/16)
+#: stays in the release named by the account's ``rebuilt.fromReleaseId``. Append a phase on each adoption.
+ACCOUNT_HISTORY = (("", CURRENT_RULES),)
 
 #: The rows every report compares, kept to a fixed size so years of use do not grow it:
 #: * the unsized base (FULL_SLOTS, sections 2/4/6/7 split its trades),

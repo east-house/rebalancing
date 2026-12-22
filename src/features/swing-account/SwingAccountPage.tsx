@@ -52,6 +52,16 @@ function Summary({ account }: { account: SwingAccount }) {
   );
 }
 
+function RebuiltNote({ account }: { account: SwingAccount }) {
+  const previous = account.rebuilt?.previousReturnRate;
+  return (
+    <p className="m-0 text-sm text-muted-foreground">
+      지금 매매 규칙으로 시작일({account.startDate})부터 다시 계산한 기록입니다. 규칙이 바뀌기 전 방식이 섞여 있던 이전 기록은
+      {typeof previous === "number" ? ` 수익률 ${pct(previous)}였습니다.` : " 따로 보관했습니다."}
+    </p>
+  );
+}
+
 function Positions({ positions }: { positions: SwingPosition[] }) {
   if (!positions.length) return <p className="m-0 text-sm text-muted-foreground">보유 종목이 없습니다.</p>;
   return (
@@ -202,6 +212,7 @@ export default function SwingAccountPage() {
       )}
       {account && <>
         <Summary account={account} />
+        {account.rebuilt && <RebuiltNote account={account} />}
         <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>보유 종목</CardTitle>
           <CardDescription>시작 {account.startDate} · 손절·익절 가격은 매수한 날의 매매 리포트 기준</CardDescription></CardHeader>
           <HoldingsPie account={account} />

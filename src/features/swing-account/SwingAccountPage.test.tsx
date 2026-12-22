@@ -93,6 +93,14 @@ describe("스윙 매매 모의계좌", () => {
     expect(screen.getByRole("img", { name: "보유 비중: AAA 30.0%, BBB 20.0%, 현금 50.0%" })).toBeTruthy();
   });
 
+  it("says when the account was recalculated under the current rules", async () => {
+    const api = await import("../../api/swingAccount");
+    const rebuilt = { at: "2026-12-22T02:00:00Z", rules: "현재 계좌", fromReleaseId: "r1", previousReturnRate: -0.0301 };
+    vi.mocked(api.loadSwingAccount).mockResolvedValueOnce({ ...account, rebuilt });
+    render(<SwingAccountPage />);
+    expect(await screen.findByText(/지금 매매 규칙으로 시작일\(2026-12-07\)부터 다시 계산한 기록입니다\..*수익률 −3\.01%였습니다\./)).toBeTruthy();
+  });
+
   it("explains an account that has not started yet", async () => {
     const api = await import("../../api/swingAccount");
     vi.mocked(api.loadSwingAccount).mockResolvedValueOnce(null);
