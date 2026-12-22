@@ -70,6 +70,14 @@ MIN_REWARD_RISK = 0.0
 #: the account's own period 12-07..12-15 it made -0.59% against -1.15%.
 SKIP_SETUP = "돌파"
 SKIP_SETUP_STATES = ("하락 추세",)
+#: Size boost (user request 2026-12-22): once at least BOOST_TRADES positions are closed and the profit
+#: factor (gains ÷ losses) of the latest BOOST_TRADES is BOOST_ON_PF or more, each buy is BOOST_FACTOR ×
+#: the usual amount (the report's size guide still applies); it returns to the usual amount once that
+#: profit factor falls below BOOST_OFF_PF. Judged on the account's own closed trades (see size_boost).
+BOOST_TRADES = 20
+BOOST_ON_PF = 1.2
+BOOST_OFF_PF = 1.0
+BOOST_FACTOR = 1.5
 BAR_SECONDS = 300
 
 
@@ -271,6 +279,43 @@ def market_state(plan: dict) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+def closed_lot_pnls(trades: list[dict]) -> list[float]:
+    """Realized profit of each position, in the order the positions were fully sold."""
+
+    left: dict[str, int] = {}
+    pnl: dict[str, float] = {}
+    done = []
+    for trade in trades:
+        ticker = trade["ticker"]
+        if trade["side"] == "BUY":
+            left[ticker], pnl[ticker] = left.get(ticker, 0) + trade["shares"], pnl.get(ticker, 0.0)
+            continue
+        left[ticker] = left.get(ticker, 0) - trade["shares"]
+        pnl[ticker] = pnl.get(ticker, 0.0) + trade["realizedPnl"]
+        if left[ticker] <= 0:
+            done.append(pnl.pop(ticker))
+            left.pop(ticker)
+    return done
+
+
+def profit_factor(pnls: list[float]) -> float:
+    gains = sum(value for value in pnls if value > 0)
+    losses = -sum(value for value in pnls if value < 0)
+    return gains / losses if losses else math.inf if gains else 0.0
+
+
+def size_boost(account: dict) -> float:
+    """BOOST_FACTOR while the boost is on, else 1. Walks the closed positions in order: the boost turns on
+    when the latest BOOST_TRADES reach BOOST_ON_PF and off when they fall below BOOST_OFF_PF."""
+
+    pnls = closed_lot_pnls(account["trades"])
+    on = False
+    for end in range(BOOST_TRADES, len(pnls) + 1):
+        factor = profit_factor(pnls[end - BOOST_TRADES:end])
+        on = factor >= BOOST_ON_PF if not on else factor >= BOOST_OFF_PF
+    return BOOST_FACTOR if on else 1.0
+
+
 def setup_skip(item: dict, state: str | None) -> str | None:
     """The skip reason when the account does not buy this setup in this market state."""
 
@@ -297,7 +342,7 @@ def buy(account: dict, item: dict, day: str, stamp: float, price: float, late: b
         return account, "현금 부족" if account["cash"] < price * (1 + FEE_RATE) else f"배정 금액(비중 ×{multiplier:g})으로 1주 미만"
     fee = shares * price * FEE_RATE
     trade = _trade(account, day, stamp, item["ticker"], "BUY", shares, price, fee, 0.0, "장 시작 매수" + (" (지연)" if late else "")
-                   + (f" (비중 ×{multiplier:g})" if multiplier < 1 else ""))
+                   + (f" (비중 ×{multiplier:g})" if multiplier != 1 else ""))
     position = {"ticker": item["ticker"], "name": item["name"], "setup": item["setup"], "entryDate": day, "entryAt": iso(stamp),
                 "entryPrice": round(price, 4), "shares": shares, "initialShares": shares, "cost": shares * price + fee,
                 "stop": item["stop"], "stopBasis": item["stopBasis"], "atr": item["atr"],
@@ -384,7 +429,7 @@ def open_session(account: dict, record: dict, session: Session, now: datetime, p
     if plan is None:
         return account, {**record, "stages": stages, "candidates": [], "note": "이 거래일의 매매 리포트 후보가 없습니다."}
     late = now - session.open > OPEN_WINDOW
-    multiplier = size_multiplier(plan)
+    multiplier = size_multiplier(plan) * size_boost(account)
     state = market_state(plan)
     notes = []
     for item in plan["candidates"]:

@@ -78,6 +78,9 @@ class Variant:
     min_reward_risk: float = swing.MIN_REWARD_RISK
     #: Slot × the report's size multiplier; False buys full slots.
     sized: bool = True
+    #: The account's size boost (swing_account.size_boost, adopted 2026-12-22): ×1.5 while the latest
+    #: 20 closed positions have a profit factor of 1.2 or more, until it falls below 1.0.
+    size_boost: bool = True
     skip_defensive: bool = False
     one_per_group: bool = False
     skip_event_days: bool = False
@@ -108,14 +111,17 @@ class Variant:
 
 
 #: Rule sets the live account has run, oldest first.
-FULL_SLOTS = Variant("비중 없음(12/08까지)", sized=False, skip_setup="")
-SIZED = Variant("비중만(12/09~12/15)", skip_setup="")
-CURRENT_RULES = Variant("현재 계좌(비중 + 하락 추세 돌파 제외)")  # H-08 채택 2026-12-16
+FULL_SLOTS = Variant("비중 없음(12/08까지)", sized=False, skip_setup="", size_boost=False)
+#: The size guide alone (12/09-12/15 of the first account); kept for tests and re-tests, not a row.
+SIZED = Variant("비중만(12/09~12/15)", skip_setup="", size_boost=False)
+#: The rules before the size boost (the account rebuilt under them on 2026-12-22 ran them to 12/21).
+PREVIOUS_RULES = Variant("이전 계좌(비중 + 하락 추세 돌파 제외)", size_boost=False)  # H-08 채택 2026-12-16
+CURRENT_RULES = Variant("현재 계좌(비중 + 하락 추세 돌파 제외 + 손익비 비중 확대)")  # 사용자 결정 2026-12-22
 #: The live account's rule history: the first tradeDate of each rule set. On 2026-12-22, at the user's
-#: request, the account was rebuilt under CURRENT_RULES from its first session (swing_rebuild.py), so it
-#: has one phase; the earlier history (FULL_SLOTS to 12/08, SIZED 12/09-12/15, CURRENT_RULES from 12/16)
-#: stays in the release named by the account's ``rebuilt.fromReleaseId``. Append a phase on each adoption.
-ACCOUNT_HISTORY = (("", CURRENT_RULES),)
+#: request, the account was rebuilt under PREVIOUS_RULES from its first session (swing_rebuild.py); the
+#: account before that (FULL_SLOTS to 12/08, SIZED 12/09-12/15, then PREVIOUS_RULES) stays in the release
+#: named by the account's ``rebuilt.fromReleaseId``. The size boost starts with the 2026-12-22 session.
+ACCOUNT_HISTORY = (("", PREVIOUS_RULES), ("2026-12-22", CURRENT_RULES))
 
 #: The rows every report compares, kept to a fixed size so years of use do not grow it:
 #: * the unsized base (FULL_SLOTS, sections 2/4/6/7 split its trades),
@@ -128,7 +134,7 @@ ACCOUNT_HISTORY = (("", CURRENT_RULES),)
 #: hypotheses leave this list; their switches stay, so a re-test on new evidence is one line here.
 VARIANTS = (
     FULL_SLOTS,
-    SIZED,
+    PREVIOUS_RULES,
     CURRENT_RULES,
     Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
     Variant("현재 + 추적 매도 −4 ATR", exits=swing.Exits(trail_atr=4.0)),  # H-21, 보류
@@ -190,6 +196,8 @@ def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], 
     variant = rules_on(variant, plan["tradeDate"])
     market = (plan.get("research") or {}).get("market") or {}
     multiplier = swing.size_multiplier(plan) if variant.sized else 1.0
+    if variant.size_boost:
+        multiplier *= swing.size_boost(account)
     if plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:
         multiplier *= variant.defensive_factor
     if variant.skip_defensive and plan.get("sizeMultiplier") is not None and plan["sizeMultiplier"] <= DEFENSIVE_MULTIPLIER:

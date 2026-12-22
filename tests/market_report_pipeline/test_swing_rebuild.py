@@ -83,7 +83,7 @@ def test_the_rebuild_matches_the_replay_of_the_current_rules():
     plans, records = data()
     account, _, updated = rebuild.rebuild(OLD, CLOSED, records, plans.get)
     assert abs(rebuild.replay_gap(plans.get, updated, account)) < 1e-9
-    assert bt.ACCOUNT_HISTORY == (("", bt.CURRENT_RULES),)
+    assert bt.ACCOUNT_HISTORY[0] == ("", bt.PREVIOUS_RULES)
 
 
 def test_refuses_without_a_research_record_or_before_the_session_is_settled():

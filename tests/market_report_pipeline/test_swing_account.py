@@ -239,3 +239,41 @@ def test_a_single_share_is_sold_whole_at_the_first_point():
     account, records = step(account, records, at(70), bars)
     sells = [t for t in account["trades"] if t["side"] == "SELL"]
     assert [(t["shares"], t["reason"]) for t in sells] == [(1, "1차 익절(일부)")]
+
+
+def _lots(pnls):
+    """Trades for positions closed in order with these profits (one buy and one sell each)."""
+
+    trades = []
+    for index, pnl in enumerate(pnls):
+        ticker = f"T{index}"
+        trades += [{"ticker": ticker, "date": "2026-11-02", "side": "BUY", "shares": 2, "realizedPnl": 0.0},
+                   {"ticker": ticker, "date": "2026-11-03", "side": "SELL", "shares": 1, "realizedPnl": pnl / 2},
+                   {"ticker": ticker, "date": "2026-11-03", "side": "SELL", "shares": 1, "realizedPnl": pnl / 2}]
+    return trades
+
+
+def test_closed_positions_count_once_after_their_last_sell():
+    trades = _lots([10, -5]) + [{"ticker": "OPEN", "side": "BUY", "shares": 3, "realizedPnl": 0.0}]
+    assert swing.closed_lot_pnls(trades) == [10, -5]
+    assert swing.profit_factor([10, -5]) == 2 and swing.profit_factor([-1]) == 0
+
+
+def test_size_boost_needs_20_closed_positions_and_a_profit_factor_of_1_2():
+    assert swing.size_boost({"trades": _lots([12, -10] * 9)}) == 1.0  # 18 closed
+    assert swing.size_boost({"trades": _lots([12, -10] * 10)}) == swing.BOOST_FACTOR  # 20 closed, PF 1.2
+    assert swing.size_boost({"trades": _lots([11, -10] * 10)}) == 1.0  # PF 1.1
+
+
+def test_size_boost_stays_on_until_the_profit_factor_falls_below_1():
+    on = [12, -10] * 10
+    assert swing.size_boost({"trades": _lots(on + [10, -10])}) == swing.BOOST_FACTOR  # PF 1.0: still on
+    assert swing.size_boost({"trades": _lots(on + [-10, -10, -10])}) == 1.0  # PF below 1: off
+    assert swing.size_boost({"trades": _lots(on + [-10, -10, -10] + [30, 30])}) == swing.BOOST_FACTOR  # back on
+
+
+def test_a_boosted_account_buys_one_and_a_half_times_the_usual_amount():
+    boosted = {**swing.new_account(DAY), "trades": _lots([12, -10] * 10)}
+    account, _ = step(boosted, {}, at(6), bars_from([(0, 100, 101, 99, 100.5)]))
+    buy = account["trades"][-1]
+    assert buy["shares"] == 29 and buy["reason"] == "장 시작 매수 (비중 ×1.5)"  # floor(3000 / (100 × 1.001))

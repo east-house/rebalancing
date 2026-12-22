@@ -43,7 +43,7 @@ def test_rules_follow_the_variant_and_count_buys_that_differ_from_the_current_ru
     rows, accounts = replay.rows(plans, [rec])
     by_name = {row["name"]: row for row in rows}
     assert [t["ticker"] for t in accounts[bt.CURRENT]["trades"]] == ["BBB"]  # H-08: no 돌파 in 하락 추세
-    assert by_name["비중만(12/09~12/15)"]["changed"] == 1 and by_name[bt.CURRENT]["changed"] == 0
+    assert by_name["비중 없음(12/08까지)"]["changed"] == 1 and by_name[bt.CURRENT]["changed"] == 0
     assert accounts["비중 없음(12/08까지)"]["trades"][0]["shares"] == 19  # full slot, ×0.25 gives 4
 
 
