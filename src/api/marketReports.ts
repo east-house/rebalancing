@@ -65,6 +65,48 @@ export interface MarketReportBundle {
   tradeLevels?: TradeLevel[];
   /** Last 60 daily bars [date, open, high, low, close] of each trade-level ticker, up to the market date (reports from 2026-12 on). */
   tradeCandles?: Record<string, CandleBar[]>;
+  /** The swing account's four phases and the day's phase plan (market_phase.py, reports from 2026-12-23 on). */
+  marketPhase?: MarketPhase | null;
+}
+
+export type PhaseName = "추세 상승" | "보합" | "하락·완만" | "하락·공포";
+
+export interface PhaseItem {
+  ticker: string;
+  name: string;
+  kind: "ETF";
+  setup: string;
+  reference: number;
+  stop: number;
+  stopBasis: string;
+  atr: number;
+  target1: number;
+  target2: number;
+  mddTarget: null;
+  metrics?: Record<string, number | null>;
+}
+
+export interface MarketPhase {
+  version: number;
+  marketDate: string;
+  phase: PhaseName;
+  rawPhase: PhaseName;
+  /** Market dates the confirmed phase has lasted, this one included. */
+  age: number;
+  confirmSessions: number;
+  inputs: { gap50: number; gap200: number; drawdown: number; vix: number };
+  /** Size relative to the usual slot; null keeps the trading report's size guide. */
+  sizeMultiplier: number | null;
+  exits: "trail" | "default";
+  fearWaitSessions: number;
+  /** The ETFs the phase buys (추세 상승, 보합, 하락·공포 from its 4th date). */
+  candidates: PhaseItem[];
+  /** 하락·완만: report candidates left out as already strong (top 20% of members by 60-day return or 50-day gap). */
+  excluded: string[];
+  universe: string[];
+  history: { marketDate: string; raw: PhaseName; phase: PhaseName }[];
+  /** Made later from daily prices for a report published before it carried the phase. */
+  backfilled?: boolean;
 }
 
 export type CandleBar = [date: string, open: number, high: number, low: number, close: number];

@@ -100,7 +100,7 @@ def simulate(variant: bt.Variant, plans: dict[str, dict], records: list[dict]
             # regular bar's start buys at that bar's start, so apply_bar skips the entry bar, as live.
             opening = {ticker: {day: [series[0][0] + 1, *series[0][1:5]]} for ticker, series in bars.items() if series}
             account = bt._open(account, plan, day, opening, variant, groups, entries)
-        exits = bt.rules_on(variant, day).exits
+        exits = bt.day_exits(variant, day, plan)
         held = {position["ticker"] for position in account["positions"]}
         for _, ticker, bar in sorted((bar[0], ticker, bar) for ticker in held for bar in bars.get(ticker, [])):
             account = swing.apply_bar(account, ticker, bar, day, exits)
@@ -128,7 +128,7 @@ def changed_trades(variant: bt.Variant, account: dict, current: dict) -> int:
     differs from the current rules', the larger of that and the sells that differ."""
 
     buys = len(_buys(account) ^ _buys(current))
-    if variant.exits == bt.CURRENT_RULES.exits:
+    if (variant.exits, variant.phase_exits) == (bt.CURRENT_RULES.exits, bt.CURRENT_RULES.phase_exits):
         return buys
     return max(buys, len(_sells(account) ^ _sells(current)))
 

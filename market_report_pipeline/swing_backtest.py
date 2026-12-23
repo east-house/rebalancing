@@ -34,7 +34,7 @@ import shutil
 import statistics
 import subprocess
 import time
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, replace, fields
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -111,20 +111,27 @@ class Variant:
     #: Take-profit rules (swing_account.Exits; the default is the account's). Tried in the exit
     #: comparison (EXIT_CHOICES, swing_exits) and, once a hypothesis, as a Variant row here.
     exits: swing.Exits = swing.EXITS
+    #: Four-phase method (2026-12-23): each session takes its exits from its plan's phase
+    #: (swing_account.phase_exits) instead of ``exits``.
+    phase_exits: bool = False
 
 
 #: Rule sets the live account has run, oldest first.
 FULL_SLOTS = Variant("비중 없음(12/08까지)", sized=False, skip_setup="", size_boost=False)
 #: The size guide alone (12/09-12/15 of the first account); kept for tests and re-tests, not a row.
 SIZED = Variant("비중만(12/09~12/15)", skip_setup="", size_boost=False)
-#: The rules before the size boost (the account rebuilt under them on 2026-12-22 ran them to 12/21).
-PREVIOUS_RULES = Variant("이전 계좌(비중 + 하락 추세 돌파 제외)", size_boost=False)  # H-08 채택 2026-12-16
-CURRENT_RULES = Variant("현재 계좌(비중 + 하락 추세 돌파 제외 + 손익비 비중 확대)")  # 사용자 결정 2026-12-22
-#: The live account's rule history: the first tradeDate of each rule set. On 2026-12-22, at the user's
-#: request, the account was rebuilt under PREVIOUS_RULES from its first session (swing_rebuild.py); the
-#: account before that (FULL_SLOTS to 12/08, SIZED 12/09-12/15, then PREVIOUS_RULES) stays in the release
-#: named by the account's ``rebuilt.fromReleaseId``. The size boost starts with the 2026-12-22 session.
-ACCOUNT_HISTORY = (("", PREVIOUS_RULES), ("2026-12-22", CURRENT_RULES))
+#: The rules before the four-phase method (the account ran them to 2026-12-22): the report's priority
+#: candidates, its size guide, no 돌파 buy in 하락 추세 and the size boost.
+PREVIOUS_RULES = Variant("이전 계좌(리포트 후보 + 비중 + 하락 추세 돌파 제외 + 손익비 비중 확대)")  # 사용자 결정 2026-12-22
+#: The four-phase method (사용자 결정 2026-12-23, market_phase.py): the plan's candidates and size come from
+#: the day's phase (the trading page's swingPlan reads the report's marketPhase), and a 추세 상승 session sells
+#: the rest of a position only at the trailing exit (swing_account.PHASE_EXITS). The H-08 skip and the size
+#: boost stay.
+CURRENT_RULES = Variant("현재 계좌(4국면: 국면별 후보·비중·매도)", phase_exits=True)
+#: The live account's rule history: the first tradeDate of each rule set. On 2026-12-23, at the user's
+#: request, the account was rebuilt under CURRENT_RULES from its first session (swing_rebuild.py); the
+#: account before that stays in the release named by the account's ``rebuilt.fromReleaseId``.
+ACCOUNT_HISTORY = (("", CURRENT_RULES),)
 
 #: The rows every report compares, kept to a fixed size so years of use do not grow it:
 #: * the unsized base (FULL_SLOTS, sections 2/4/6/7 split its trades),
@@ -135,13 +142,14 @@ ACCOUNT_HISTORY = (("", PREVIOUS_RULES), ("2026-12-22", CURRENT_RULES))
 #: On an adoption: the new rule set becomes CURRENT_RULES, the old one the previous-rules row (the row
 #: before it goes unless it is the base), and ACCOUNT_HISTORY gets one more phase. Rejected (기각)
 #: hypotheses leave this list; their switches stay, so a re-test on new evidence is one line here.
+#: The hypotheses were rebased on the four-phase rules on 2026-12-23.
 VARIANTS = (
     FULL_SLOTS,
     PREVIOUS_RULES,
     CURRENT_RULES,
-    Variant("현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
-    Variant("현재 + 추적 매도 −4 ATR", exits=swing.Exits(trail_atr=4.0)),  # H-21, 보류
-    Variant("현재 + 비중은 하락 추세만 ×0.5", downtrend_size=0.5),  # H-22, 보류 (2026-12-22 사용자 요청)
+    replace(CURRENT_RULES, name="현재 + 동시 보유 최대 6종목", max_positions=6),  # H-10, 보류
+    replace(CURRENT_RULES, name="현재 + 모든 국면 추적 매도 −4 ATR", phase_exits=False, exits=swing.Exits(trail_atr=4.0)),  # H-21, 보류
+    replace(CURRENT_RULES, name="현재 + 비중은 하락 추세만 ×0.5", downtrend_size=0.5),  # H-22, 보류 (2026-12-22 사용자 요청)
     Variant("실제 계좌 이력", phases=ACCOUNT_HISTORY),
 )
 #: The most hypothesis rows VARIANTS may hold (see above).
@@ -193,6 +201,13 @@ def rules_on(variant: Variant, day: str) -> Variant:
     if not variant.phases:
         return variant
     return next(rules for start, rules in reversed(variant.phases) if day >= start)
+
+
+def day_exits(variant: Variant, day: str, plan: dict | None) -> swing.Exits:
+    """The take-profit rules a variant runs on ``day``: the plan's phase rules under the four-phase method."""
+
+    rules = rules_on(variant, day)
+    return swing.phase_exits((plan or {}).get("phase")) if rules.phase_exits else rules.exits
 
 
 def _open(account: dict, plan: dict, day: str, bars: dict[str, dict[str, Bar]], variant: Variant,
@@ -280,7 +295,7 @@ def simulate(variant: Variant, plans: list[dict], bars: dict[str, dict[str, Bar]
     for day in days:
         if day in by_day and not paused:
             account = _open(account, by_day[day], day, bars, variant, groups, entries)
-        exits = rules_on(variant, day).exits
+        exits = day_exits(variant, day, by_day.get(day))
         for position in list(account["positions"]):
             bar = bars.get(position["ticker"], {}).get(day)
             if bar is not None:
@@ -788,6 +803,12 @@ def main(argv: list[str] | None = None) -> int:
         first = args.start or max(DATA_START, (datetime.fromisoformat(years_before(today.isoformat(), BACKTEST_YEARS))
                                                - timedelta(days=7)).date().isoformat())
         print(f"copied {download_bundles(bundles, args.bucket, first)} bundles")
+    if not args.reuse_plans and bundles.is_dir():
+        # Bundles published before 2026-12-23 lack the four-phase plan the account trades (CURRENT_RULES):
+        # it is added to the local copies, so the replay buys what the account bought.
+        from .phase_backfill import fill_bundles
+
+        fill_bundles(bundles)
     built = (json.loads((args.dir / "plans.json").read_text(encoding="utf-8")) if args.reuse_plans
              else build_plans(bundles, args.dir / "plans.json"))
     start = args.start or (window_start(max(plan["tradeDate"] for plan in built)) if built else DATA_START)

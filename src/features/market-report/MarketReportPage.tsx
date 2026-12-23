@@ -24,6 +24,7 @@ import NoNewSession from "./NoNewSession";
 import MarketStructureSection, { DASHBOARD_HEIGHT, DASHBOARD_WIDTH, dashboardSrc, showStaticDashboard } from "./MarketStructureSection";
 import { leadersByRank } from "./outlookRules";
 import ReportOutlook from "./ReportOutlook";
+import { PhaseLine } from "../trading/PhaseCard";
 import ChangesSection from "./ChangesSection";
 import { previousSessionReport, sessionChanges } from "./sessionChanges";
 import { eventClock, eventLabel, isTradeDay, scheduledEarnings, scheduledEvents } from "./summaryRules";
@@ -225,6 +226,7 @@ export default function MarketReportPage({
               </section>
 
               <ReportOutlook report={report} />
+              <PhaseLine report={report} />
               <ChangesSection changes={changes} />
               <DaySection report={report} />
               <DriversSection report={report} />

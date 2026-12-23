@@ -3,7 +3,7 @@
  * levels the account trades on. Shared by the pipeline (scripts/swing/swingPlan.ts) and tests, so
  * the account and the trading page can never disagree about the candidates.
  */
-import type { MarketReportBundle, TradeLevel } from "../../api/marketReports";
+import type { MarketReportBundle, PhaseName, TradeLevel } from "../../api/marketReports";
 import { CANDIDATE_GROUP_RANKS, eventGate, eventRisks, priorityCandidates, sizeGuide, swingCandidates, type EventRisk, type SwingCandidate } from "../trading/tradingRules";
 
 export interface SwingPlanItem {
@@ -26,8 +26,10 @@ export interface SwingPlan {
   displayDate: string;
   marketDate: string;
   tradeDate: string | null;
-  /** The trading page's position-size guide for the day (×1 … ×0.25); null when the market state is unknown. */
+  /** The day's size: the report's guide (×1 … ×0.25), or the four-phase size (하락·완만 ×0.5, 하락·공포 ×1.33); null when unknown. */
   sizeMultiplier: number | null;
+  /** The four-phase phase of the report (null for a report without marketPhase: the report's candidates apply). */
+  phase: PhaseName | null;
   candidates: SwingPlanItem[];
 }
 
@@ -57,8 +59,9 @@ export function swingResearch(bundle: MarketReportBundle, topRanks = CANDIDATE_G
   };
 }
 
-export function swingPlan(bundle: MarketReportBundle, topRanks = CANDIDATE_GROUP_RANKS): SwingPlan {
-  const candidates = priorityCandidates(swingCandidates(bundle, topRanks)).flatMap((row): SwingPlanItem[] => {
+/** The report's priority candidates with their trade levels (the account's buy list before the four phases). */
+function reportCandidates(bundle: MarketReportBundle, topRanks: number): SwingPlanItem[] {
+  return priorityCandidates(swingCandidates(bundle, topRanks)).flatMap((row): SwingPlanItem[] => {
     const plan = row.plan;
     if (!plan || plan.stop === null || plan.stopBasis === null || plan.targets.length < 2) return [];
     const [first, second] = plan.targets;
@@ -69,7 +72,24 @@ export function swingPlan(bundle: MarketReportBundle, topRanks = CANDIDATE_GROUP
       target1: first.price, target2: second.price, mddTarget: row.mddTarget?.price ?? null,
     }];
   });
+}
+
+/**
+ * The account's buy list under the four-phase method (user decision 2026-12-23): 추세 상승 / 보합 /
+ * 하락·공포 buy the phase's ETFs (none in the first days of 하락·공포); 하락·완만 buys the report's
+ * priority candidates except the strong ones, at ×0.5. A report without marketPhase keeps the report's list.
+ */
+export function swingPlan(bundle: MarketReportBundle, topRanks = CANDIDATE_GROUP_RANKS): SwingPlan {
   const guide = sizeGuide(String(bundle.summary.state?.state ?? ""), String(bundle.summary.state?.risk_level ?? ""));
-  return { displayDate: bundle.displayDate, marketDate: bundle.marketDate, tradeDate: bundle.tradeDate ?? null,
-    sizeMultiplier: guide.multiplier, candidates };
+  const base = { displayDate: bundle.displayDate, marketDate: bundle.marketDate, tradeDate: bundle.tradeDate ?? null };
+  const phase = bundle.marketPhase;
+  if (!phase) return { ...base, sizeMultiplier: guide.multiplier, phase: null, candidates: reportCandidates(bundle, topRanks) };
+  const sizeMultiplier = phase.sizeMultiplier ?? guide.multiplier;
+  if (phase.phase === "하락·완만") {
+    const excluded = new Set(phase.excluded);
+    const candidates = reportCandidates(bundle, topRanks).filter((item) => !excluded.has(item.ticker));
+    return { ...base, sizeMultiplier, phase: phase.phase, candidates };
+  }
+  const candidates = phase.candidates.map(({ metrics: _metrics, ...item }) => item);
+  return { ...base, sizeMultiplier, phase: phase.phase, candidates };
 }

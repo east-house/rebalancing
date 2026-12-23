@@ -83,7 +83,7 @@ def test_the_rebuild_matches_the_replay_of_the_current_rules():
     plans, records = data()
     account, _, updated = rebuild.rebuild(OLD, CLOSED, records, plans.get)
     assert abs(rebuild.replay_gap(plans.get, updated, account)) < 1e-9
-    assert bt.ACCOUNT_HISTORY[0] == ("", bt.PREVIOUS_RULES)
+    assert bt.ACCOUNT_HISTORY == (("", bt.CURRENT_RULES),)  # rebuilt under the four-phase rules (2026-12-23)
 
 
 def test_refuses_without_a_research_record_or_before_the_session_is_settled():
@@ -100,3 +100,18 @@ def test_summary_compares_the_old_and_rebuilt_accounts():
     result = rebuild.summary(OLD, account)
     assert result["before"]["returnPct"] == -2.0 and result["before"]["buys"] == 1
     assert result["after"]["buys"] == 1 and result["after"]["positions"] == ["BBB 2"]
+
+
+def test_record_bars_fetch_a_ticker_the_record_lacks_once_and_keep_it():
+    calls = []
+
+    def fetch(ticker, start, end):
+        calls.append(ticker)
+        return [[int(start.timestamp()), 1.0, 1.0, 1.0, 1.0]]
+
+    bars = rebuild.RecordBars({"date": "2026-12-07", "bars": {"AAA": []}, "sources": {"AAA": "메리츠"}}, fetch)
+    session = rebuild.swing.session_of("2026-12-07")
+    assert bars("XLK", session.open, session.close, session.close) == [[int(session.open.timestamp()), 1.0, 1.0, 1.0, 1.0]]
+    bars("XLK", session.open, session.close, session.close)
+    bars("AAA", session.open, session.close, session.close)
+    assert calls == ["XLK"] and list(bars.added) == ["XLK"] and bars.used["XLK"] == "Yahoo"

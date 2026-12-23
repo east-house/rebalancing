@@ -38,6 +38,7 @@ import pandas as pd
 import requests
 
 from .meritz_quotes import MeritzUnavailable, fetch_minute_bars
+from .phase_backfill import with_market_phase
 from .report_store import ReportStore
 from .report_time import market_calendar, utc_now
 from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
@@ -101,6 +102,12 @@ class Exits:
 
 
 EXITS = Exits()
+#: Four-phase method (user decision 2026-12-23, market_phase.py): on a 추세 상승 session the rest of every
+#: position goes only at the trailing exit, 4 ATR below the highest close (no second or MDD point). Other
+#: phases keep EXITS. The phase is the one of the report whose tradeDate is the session.
+PHASE_EXITS = {"추세 상승": Exits(final=FINAL_NONE, trail_atr=4.0)}
+#: The largest size multiplier a plan may set (the four-phase method buys ×1.33 in 하락·공포).
+MAX_SIZE_MULTIPLIER = 1.33
 #: A first run this soon after the open still buys at the first bar's open.
 OPEN_WINDOW = timedelta(minutes=15)
 INDEX_KEY = "swing-reports/index.json"
@@ -180,6 +187,11 @@ def load_plan(morning: ReportStore, day: str) -> dict | None:
     bundle = morning.load(f"market-reports/{day}.json")
     if not bundle or bundle.get("tradeDate") != day:
         return None
+    try:
+        # Reports published before 2026-12-23 lack the four-phase plan; it is made from daily prices.
+        bundle = with_market_phase(bundle)
+    except Exception:  # noqa: BLE001 - without it the plan falls back to the trading report's candidates
+        LOGGER.exception("four-phase plan for %s could not be made", day)
     with tempfile.TemporaryDirectory() as folder:
         source, target = Path(folder, "bundle.json"), Path(folder, "plan.json")
         source.write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")
@@ -266,10 +278,17 @@ def apply_bar(account: dict, ticker: str, bar: Bar, day: str, exits: Exits = EXI
 
 
 def size_multiplier(plan: dict) -> float:
-    """The trading page's size guide for the day; a plan without one (unknown market state) keeps ×1."""
+    """The trading page's size for the day (the report's guide ×1 … ×0.25, or the four-phase size up to
+    MAX_SIZE_MULTIPLIER); a plan without one (unknown market state) keeps ×1."""
 
     value = plan.get("sizeMultiplier")
-    return float(value) if isinstance(value, (int, float)) and 0 < value <= 1 else 1.0
+    return float(value) if isinstance(value, (int, float)) and 0 < value <= MAX_SIZE_MULTIPLIER else 1.0
+
+
+def phase_exits(phase: str | None) -> Exits:
+    """The take-profit rules of a session of this four-phase phase (EXITS when it has none of its own)."""
+
+    return PHASE_EXITS.get(phase or "", EXITS)
 
 
 def market_state(plan: dict) -> str | None:
@@ -443,15 +462,16 @@ def open_session(account: dict, record: dict, session: Session, now: datetime, p
         bar = series[-1] if late else series[0]
         account, skipped = buy(account, item, session.day, bar[0], bar[1], late, multiplier)
         notes.append({**item, "skipped": skipped})
-    return account, {**record, "planDate": plan["displayDate"], "sizeMultiplier": multiplier, "candidates": notes, "stages": stages}
+    return account, {**record, "planDate": plan["displayDate"], "sizeMultiplier": multiplier, "phase": plan.get("phase"),
+                     "candidates": notes, "stages": stages}
 
 
-def check_bars(account: dict, session: Session, now: datetime, loaded: dict[str, list[Bar]]) -> dict:
+def check_bars(account: dict, session: Session, now: datetime, loaded: dict[str, list[Bar]], exits: Exits = EXITS) -> dict:
     """Every completed bar, in time order across tickers, after each position's last checked bar."""
 
     done = [(bar[0], ticker, bar) for ticker, series in loaded.items() for bar in series if bar[0] + BAR_SECONDS <= now.timestamp()]
     for _, ticker, bar in sorted(done, key=lambda row: (row[0], row[1])):
-        account = apply_bar(account, ticker, bar, session.day)
+        account = apply_bar(account, ticker, bar, session.day, exits)
     return account
 
 
@@ -462,9 +482,10 @@ def close_session(account: dict, record: dict, session: Session, now: datetime, 
     # The chart keeps the extended-hours bars; the rules see the regular session only.
     chart = {ticker: bars(ticker, session.open - PREMARKET, min(now, session.close + timedelta(hours=4)), session.open) for ticker in tickers}
     loaded = {ticker: regular(series, session) for ticker, series in chart.items()}
-    account = check_bars(account, session, now, loaded)
+    exits = phase_exits(record.get("phase"))
+    account = check_bars(account, session, now, loaded, exits)
     closes = {ticker: (series[-1][0] + BAR_SECONDS, series[-1][4]) for ticker, series in loaded.items() if series}
-    account = settle(account, day, closes)
+    account = settle(account, day, closes, exits)
     prices = {ticker: close for ticker, (_, close) in closes.items()}
     value = equity(account, prices)
     day_trades = [item for item in account["trades"] if item["date"] == day]
@@ -529,7 +550,7 @@ def run(account: dict | None, records: dict[str, dict], now: datetime, plans: Pl
         account, record = open_session(account, record, session, now, plan, _bars_for(tickers, session, now, bars))
     if now < session.close:
         loaded = _bars_for([item["ticker"] for item in account["positions"]], session, now, bars)
-        account = check_bars(account, session, now, loaded)
+        account = check_bars(account, session, now, loaded, phase_exits(record.get("phase")))
         changed[session.day] = {**record, "trades": [item for item in account["trades"] if item["date"] == session.day],
                                 "positions": account["positions"],
                                 "stages": {**record["stages"], "checks": [*record["stages"]["checks"], iso(now.timestamp())]}}

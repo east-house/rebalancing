@@ -36,7 +36,7 @@ from .report_time import utc_now
 from .swing_research import _decisions, research_key
 
 LOGGER = logging.getLogger(__name__)
-NOTE = "현재 매매 규칙으로 계좌 시작일부터 다시 계산한 기록입니다."
+NOTE = "4국면 매매 규칙으로 계좌 시작일부터 다시 계산한 기록입니다."
 #: The rebuild buys at the first bar's open: a run this soon after the open is not late.
 OPEN_RUN = timedelta(minutes=1)
 #: Settlement after the close, as for a session settled by a later run.
@@ -46,13 +46,23 @@ REPLAY_TOLERANCE = 0.0005
 
 
 class RecordBars:
-    """A BarLoader over one research record's saved bars (extended hours included where filled)."""
+    """A BarLoader over one research record's saved bars (extended hours included where filled).
 
-    def __init__(self, record: dict):
-        self.series = record.get("bars") or {}
+    A ticker the record has no bars for (an ETF of the four-phase plan that was not a report candidate that
+    day) gets the session's regular 5-minute bars from Yahoo once; ``added`` keeps them for the record."""
+
+    def __init__(self, record: dict, fetch: Callable = swing.fetch_bars):
+        self.series = dict(record.get("bars") or {})
         self.used = dict(record.get("sources") or {})
+        self.day = record.get("date")
+        self.fetch = fetch
+        self.added: dict[str, list[swing.Bar]] = {}
 
     def __call__(self, ticker: str, start: datetime, end: datetime, need: datetime) -> list[swing.Bar]:
+        if ticker not in self.series and self.day:
+            session = swing.session_of(self.day)
+            self.series[ticker] = self.added[ticker] = self.fetch(ticker, session.open, session.close)
+            self.used[ticker] = "Yahoo"
         return [bar for bar in self.series.get(ticker, []) if start.timestamp() <= bar[0] < end.timestamp()]
 
 
@@ -72,7 +82,7 @@ def rebuild_session(account: dict | None, day: str, plan: dict | None, research:
     # The real run times stay when the session had runs; the note says how the trades were made.
     stages = (old or {}).get("stages") or record["stages"]
     note = " ".join(text for text in (record.get("note"), NOTE) if text)
-    return account, {**record, "stages": stages, "note": note}
+    return account, {**record, "stages": stages, "note": note, "addedBars": bars.added}
 
 
 def rebuilt_research(research: dict, account: dict, record: dict) -> dict:
@@ -83,7 +93,11 @@ def rebuilt_research(research: dict, account: dict, record: dict) -> dict:
     decisions = _decisions(record, trades)
     unplanned = {"planned": False, "bought": False, "skipped": None}
     universe = [{**row, "account": decisions.get(row["ticker"], unplanned)} for row in research.get("universe", [])]
-    return {**research, "universe": universe,
+    # Bars fetched for the rebuild (four-phase ETFs) stay with the record, so the daily review replays them.
+    added = record.get("addedBars") or {}
+    bars = {**(research.get("bars") or {}), **added}
+    sources = {**(research.get("sources") or {}), **{ticker: "Yahoo" for ticker in added}}
+    return {**research, "universe": universe, "bars": bars, "sources": sources,
             "account": {"trades": trades, "positions": account["positions"], "summary": record.get("summary"),
                         "cash": account["cash"], "note": record.get("note")}}
 
@@ -101,8 +115,9 @@ def rebuild(old: dict, records: dict[str, dict | None], research: dict[str, dict
     sessions: dict[str, dict] = {}
     updated: dict[str, dict] = {}
     for day in days:
-        account, sessions[day] = rebuild_session(account, day, plans(day), research[day], records.get(day))
-        updated[day] = rebuilt_research(research[day], account, sessions[day])
+        account, record = rebuild_session(account, day, plans(day), research[day], records.get(day))
+        updated[day] = rebuilt_research(research[day], account, record)
+        sessions[day] = {key: value for key, value in record.items() if key != "addedBars"}
     return account, sessions, updated
 
 

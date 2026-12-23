@@ -124,6 +124,9 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
     # Daily bars for the trading report's candle charts (added 2026-12): optional as well.
     candles_path = source / "trade_candles.csv"
     trade_candles = candles_by_ticker(_records(candles_path)) if candles_path.exists() else {}
+    # The swing account's four phases and the day's phase plan (added 2026-12-23): optional as well.
+    phase_path = source / "market_phase.json"
+    market_phase = _read_json(phase_path) if phase_path.exists() else None
 
     market_date = pd.Timestamp(state["market_date"]).normalize()
     display_date = report_display_date(manifest)
@@ -166,6 +169,7 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
             "earnings": earnings,
             "tradeLevels": trade_levels,
             "tradeCandles": trade_candles,
+            "marketPhase": market_phase,
             "quality": quality,
             # Input for the trading report; the market report itself stays descriptive.
             "tradingContext": build_trading_context(

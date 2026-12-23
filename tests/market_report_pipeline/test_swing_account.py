@@ -277,3 +277,27 @@ def test_a_boosted_account_buys_one_and_a_half_times_the_usual_amount():
     account, _ = step(boosted, {}, at(6), bars_from([(0, 100, 101, 99, 100.5)]))
     buy = account["trades"][-1]
     assert buy["shares"] == 29 and buy["reason"] == "장 시작 매수 (비중 ×1.5)"  # floor(3000 / (100 × 1.001))
+
+
+def test_the_four_phase_size_can_exceed_one_slot_up_to_1_33():
+    bars = bars_from([(0, 100, 101, 99, 100.5)])
+    account, records = step(None, {}, at(6), bars, plan={**PLAN, "sizeMultiplier": 1.33, "phase": "하락·공포"})
+    assert account["trades"][0]["shares"] == 26  # floor(2660 / (100 × 1.001))
+    assert records[DAY]["phase"] == "하락·공포" and records[DAY]["sizeMultiplier"] == 1.33
+    account, _ = step(None, {}, at(6), bars, plan={**PLAN, "sizeMultiplier": 2.0})
+    assert account["trades"][0]["shares"] == 19  # a size above the four-phase maximum is ignored (×1)
+
+
+def test_a_trend_up_session_keeps_the_rest_for_the_trailing_exit_only():
+    bars = bars_from([(0, 100, 101, 99, 100), (60, 104, 105.5, 103, 105), (120, 106, 108.2, 105, 108)])
+    plan = {**PLAN, "phase": "추세 상승"}
+    account, records = step(None, {}, at(1), bars, plan)
+    account, records = step(account, records, at(130), bars, plan)
+    sells = [t for t in account["trades"] if t["side"] == "SELL"]
+    assert [(t["shares"], t["price"], t["reason"]) for t in sells] == [(9, 105, "1차 익절(일부)")]
+    assert account["positions"][0]["shares"] == 10  # no MDD or second take-profit in 추세 상승
+
+
+def test_phase_exits_fall_back_to_the_usual_rules():
+    assert swing.phase_exits("추세 상승") == swing.Exits(final=swing.FINAL_NONE, trail_atr=4.0)
+    assert swing.phase_exits("보합") == swing.EXITS and swing.phase_exits(None) == swing.EXITS

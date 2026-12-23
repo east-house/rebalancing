@@ -14,6 +14,7 @@ import MarketSidebar from "../market-report/MarketSidebar";
 import NoNewSession from "../market-report/NoNewSession";
 import { useMarketReportFor } from "../market-report/useLatestMarketReport";
 import CandleChart from "./CandleChart";
+import PhaseCard from "./PhaseCard";
 import SwingCards from "./SwingCards";
 import { price, SETUP_BADGE, targetLines, useIsPhone } from "./swingDisplay";
 import I1SignalCard, { useI1Reports } from "./I1SignalCard";
@@ -271,6 +272,7 @@ export default function TradingPage({ now, date }: { now?: Date; date?: string }
       {report && <>
         <NoNewSession report={report} reports={available} className="m-0 rounded-md border border-warn/20 bg-warn-soft px-3 py-2 text-sm text-foreground" />
         <Environment report={report} archive={available} />
+        <PhaseCard report={report} />
         <Events report={report} />
         <Changes report={report} />
         <Candidates report={report} i1={i1Marks(i1.current)} />

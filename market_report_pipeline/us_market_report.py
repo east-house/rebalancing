@@ -49,6 +49,7 @@ from .us_market_html_report import (
     render_market_html,
 )
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
+from .market_phase import BENCHMARK as PHASE_BENCHMARK, build_market_phase, etf_names
 from .price_fallback import fill_from_meritz
 from .universe_exclusions import exclude_delisted_members
 from .trade_levels import build_trade_candles, build_trade_levels
@@ -1973,6 +1974,7 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
         symbols.add(str(definition["proxy"]))
         symbols.update(str(value) for value in definition["members"])
     symbols.add(str(config.get("portfolio_report", {}).get("benchmark", "IVV")))
+    symbols.add(PHASE_BENCHMARK)  # the 4-phase plan's ETF beta (market_phase.py)
 
     LOGGER.info("2/10 Collecting post-close market prices for %d symbols", len(symbols))
     prices, price_audit = collect_context_prices(sorted(symbols), settings, config)
@@ -2000,6 +2002,14 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     # Entry and stop levels for the trading report, from sessions up to the market date only.
     trade_levels = build_trade_levels(prices.loc[prices["date"].le(market_date)], leaders, config, _chart_phase)
     trade_candles = build_trade_candles(prices.loc[prices["date"].le(market_date)], trade_levels["ticker"].astype(str).tolist())
+    # The swing account's four phases and the plan of the day's phase (market_phase.py, 2026-12-23).
+    phase_candidates = sorted({*leaders["ticker"].astype(str), *themes["proxy"].astype(str), *trade_levels["ticker"].astype(str)})
+    try:
+        market_phase = build_market_phase(prices, config, market_date, universe["ticker"].astype(str).tolist(), phase_candidates,
+                                          etf_names(config, SECTOR_DISPLAY_NAMES))
+    except Exception:  # noqa: BLE001 - the phase is an add-on; the report publishes without it
+        LOGGER.exception("four-phase plan could not be built")
+        market_phase = None
     breadth_audit = audit_ma50_breadth(
         prices,
         universe,
@@ -2121,6 +2131,8 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     atomic_write_csv(news_clusters, settings.output_dir / "news_clusters.csv")
     atomic_write_csv(transmissions, settings.output_dir / "transmission_signals.csv")
     write_json(market_state, settings.output_dir / "market_state.json")
+    if market_phase is not None:
+        write_json(market_phase, settings.output_dir / "market_phase.json")
     write_json(quality, settings.output_dir / "market_data_quality.json")
     plot_market_dashboard(prices, indices, sectors, themes, settings.output_dir, config)
 

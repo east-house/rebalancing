@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SwingAccount, SwingSession } from "../../api/swingAccount";
+import type { MarketPhase } from "../../api/marketReports";
 import { tradingReport } from "../trading/tradingFixture";
 import { priorityCandidates, sizeGuide, swingCandidates } from "../trading/tradingRules";
 import IntradayChart from "./IntradayChart";
@@ -133,6 +134,34 @@ describe("스윙 계좌 매수 목록", () => {
     const defensive = { ...report, summary: { ...report.summary, state: { ...report.summary.state, state: "하락 추세", risk_level: "보통" } } };
     expect(swingPlan(defensive).sizeMultiplier).toBe(0.25);
     expect(swingPlan(defensive).sizeMultiplier).toBe(sizeGuide("하락 추세", "보통").multiplier);
+  });
+
+  const etf = { ticker: "XLK", name: "기술 ETF", kind: "ETF" as const, setup: "모멘텀", reference: 100, stop: 96, stopBasis: "ATR 2배",
+    atr: 2, target1: 104, target2: 108, mddTarget: null, metrics: { return60d: 0.1 } };
+  const phase = (overrides: Partial<MarketPhase>): MarketPhase => ({
+    version: 1, marketDate: "2026-12-03", phase: "추세 상승", rawPhase: "추세 상승", age: 5, confirmSessions: 3,
+    inputs: { gap50: 0.04, gap200: 0.1, drawdown: -0.01, vix: 14 }, sizeMultiplier: null, exits: "trail", fearWaitSessions: 3,
+    candidates: [etf], excluded: [], universe: ["XLK"], history: [], ...overrides,
+  });
+
+  it("buys the phase's ETFs under the four-phase method and keeps the report's size where the phase has none", () => {
+    const plan = swingPlan(tradingReport({ marketPhase: phase({}) }));
+    expect(plan.phase).toBe("추세 상승");
+    const { metrics: _metrics, ...item } = etf;
+    expect(plan.candidates).toEqual([item]);
+    expect(plan.sizeMultiplier).toBe(sizeGuide("조정", "보통").multiplier);
+    const fear = swingPlan(tradingReport({ marketPhase: phase({ phase: "하락·공포", sizeMultiplier: 1.33, candidates: [] }) }));
+    expect(fear.sizeMultiplier).toBe(1.33);
+    expect(fear.candidates).toEqual([]);
+  });
+
+  it("buys the report's priority candidates except the strong ones in 하락·완만, at half size", () => {
+    const report = tradingReport();
+    const all = swingPlan(report).candidates.map((item) => item.ticker);
+    const plan = swingPlan(tradingReport({ marketPhase: phase({ phase: "하락·완만", sizeMultiplier: 0.5, candidates: [], excluded: [all[0]] }) }));
+    expect(plan.candidates.map((item) => item.ticker)).toEqual(all.slice(1));
+    expect(plan.sizeMultiplier).toBe(0.5);
+    expect(swingPlan(report).phase).toBeNull();
   });
 });
 

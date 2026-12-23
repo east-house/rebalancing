@@ -24,10 +24,11 @@ const nyDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Am
 const nyTime = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)) : "—");
 
 const RULES = [
-  ["매수", "매매 리포트의 우선 후보를 장 시작(첫 5분 봉 시가)에 종목당 최대 $2,000 × 그날 리포트의 시장 비중(평소의 ×1~×0.25)만큼 매수 · 그날 리포트가 하락 추세면 돌파 셋업은 사지 않음"],
+  ["국면", "S&P 500의 50일·200일선, 52주 고점 대비 낙폭, VIX로 추세 상승 · 보합 · 하락·완만 · 하락·공포를 나누고, 같은 판정이 3거래일 이어질 때 국면을 바꿈"],
+  ["매수", "장 시작(첫 5분 봉 시가)에 종목당 최대 $2,000 × 국면 비중만큼 매수 · 추세 상승은 50일선 위 60일 수익률 상위 ETF 3개, 보합은 200일선 위 5일 하락폭 상위 ETF 3개(리포트 비중), 하락·완만은 이미 강한 종목을 뺀 매매 리포트 우선 후보(×0.5), 하락·공포는 4거래일째부터 베타가 크고 깊게 빠진 ETF 3개(×1.33) · 하락 추세 날에는 돌파 셋업을 사지 않음"],
   ["비중 확대", "끝난 거래가 20건 이상이고 최근 20건의 손익비(번 돈 ÷ 잃은 돈)가 1.2 이상이면 매수 금액을 1.5배로 늘리고, 1.0 아래로 내려가면 원래 금액으로 되돌림"],
   ["확인", "1시간마다 5분 봉의 고가·저가로 손절선·익절선 도달 여부를 확인해 그 가격에 체결"],
-  ["익절", "1차(ATR 2배)에서 절반 매도(1주만 있으면 전량) → MDD·2차 중 가까운 가격에서 나머지 매도, 그 전에 최고 종가 −3 ATR이면 정리"],
+  ["익절", "1차(ATR 2배)에서 절반 매도(1주만 있으면 전량) → MDD·2차 중 가까운 가격에서 나머지 매도, 그 전에 최고 종가 −3 ATR이면 정리 · 추세 상승 국면인 날은 2차 목표 없이 최고 종가 −4 ATR에서만 정리"],
   ["보유", "10거래일 안에 1차 미도달 시 종가 정리, 최대 20거래일 · 거래비용 편도 0.1%"],
 ] as const;
 
@@ -195,11 +196,11 @@ export default function SwingAccountPage() {
   }, [day]);
 
   return (
-    <AppShell current="portfolio" footerNote="매매 리포트 우선 후보로 운용하는 스윙 모의계좌">
+    <AppShell current="portfolio" footerNote="4국면 규칙으로 운용하는 스윙 모의계좌">
       <PortfolioTabs current="swing" />
       <PageHeader eyebrow="스윙 매매 · 모의계좌" title="매매 리포트 후보로 스윙 매매하면?"
         description={<>
-          <Link href="/trading">매매 리포트</Link>의 우선 후보를 장 시작에 사고, 1시간마다 손절·익절을 확인한 기록입니다.
+          <Link href="/trading">매매 리포트</Link>의 스윙 4국면에 따라 국면별 후보를 장 시작에 사고, 1시간마다 손절·익절을 확인한 기록입니다.
           매수, 매도, 장 종료 때 갱신되며 실제 주문은 하지 않습니다.
         </>} />
       <ul className="m-0 grid list-none gap-1 p-0 text-sm" aria-label="매매 규칙">
