@@ -171,8 +171,28 @@ def with_trade_candles(bundle: dict[str, Any], prices: pd.DataFrame | None) -> t
     }, f"{len(candles)} tickers"
 
 
+def with_phase(bundle: dict[str, Any], phase_from: str | None, prices: pd.DataFrame | None = None,
+               make: Any = None) -> tuple[dict[str, Any], str | None]:
+    """``bundle`` with the four-phase ``marketPhase`` (phase_backfill, the same function the swing account
+    uses for a report without one) when its Korean report date is ``phase_from`` or later and it has none.
+    The phase is the one of the report's own market date, from its stored input prices when there are
+    any; no date is converted."""
+
+    if not phase_from or bundle.get("displayDate", "") < phase_from:
+        return bundle, None
+    if bundle.get("marketPhase"):
+        return bundle, "already present"
+    if make is None:
+        from .phase_backfill import with_market_phase as make
+    result = make(bundle, prices)
+    if not result.get("marketPhase"):
+        return bundle, "prices not complete"
+    revision = bundle.get("improvementRevision", {})
+    return {**result, "improvementRevision": {**revision, "added": sorted({*revision.get("added", []), "marketPhase"})}}, result["marketPhase"]["phase"]
+
+
 def run(store: Any, output: Path, *, dry_run: bool, keep_published_phases: bool = False, fill_trade_dates: bool = False,
-        add_candles: bool = False) -> dict[str, Any]:
+        add_candles: bool = False, phase_from: str | None = None) -> dict[str, Any]:
     index = store.load("market-reports/index.json")
     if not index:
         raise RuntimeError("Market report index is missing")
@@ -185,7 +205,8 @@ def run(store: Any, output: Path, *, dry_run: bool, keep_published_phases: bool 
             raise RuntimeError(f"Indexed report is missing: {day}")
         wanted = not bundle.get("tradeLevels") and (keep_published_phases or "improvementRevision" not in bundle)
         wants_candles = add_candles and not bundle.get("tradeCandles")
-        raw = store.read(f"report-inputs/morning/{day}/input_prices.parquet") if wanted or wants_candles else None
+        wants_phase = bool(phase_from) and day >= phase_from and not bundle.get("marketPhase")
+        raw = store.read(f"report-inputs/morning/{day}/input_prices.parquet") if wanted or wants_candles or wants_phase else None
         prices = pd.read_parquet(io.BytesIO(raw)) if raw else None
         if keep_published_phases:
             result, notes = levels_with_published_phases(bundle, prices, sector_proxies) if prices is not None else (bundle, {"tradeLevels": "no stored input prices" if wanted else "already present"})
@@ -199,6 +220,9 @@ def run(store: Any, output: Path, *, dry_run: bool, keep_published_phases: bool 
         if add_candles:
             result, note = with_trade_candles(result, prices)
             notes = {**notes, "tradeCandles": note}
+        result, note = with_phase(result, phase_from, prices)
+        if note is not None:
+            notes = {**notes, "marketPhase": note}
         if result is not bundle:
             improved[day] = result
         changes.append({"displayDate": day, "changed": result is not bundle, **notes})
@@ -207,7 +231,8 @@ def run(store: Any, output: Path, *, dry_run: bool, keep_published_phases: bool 
         return {"dryRun": dry_run, "reports": len(days), "updated": len(improved)}
     for day, bundle in improved.items():
         store.stage(f"market-reports/{day}.json", bundle)
-    manifest = store.commit(details={"improvementBackfill": "B-2, B-6, B-7 labels and trade levels"})
+    what = "B-2, B-6, B-7 labels and trade levels" + (f"; marketPhase from {phase_from}" if phase_from else "")
+    manifest = store.commit(details={"improvementBackfill": what})
     return {"dryRun": False, "reports": len(days), "updated": len(improved), "releaseId": manifest["releaseId"]}
 
 
@@ -217,11 +242,13 @@ def main(argv: Iterable[str] | None = None) -> None:
     parser.add_argument("--keep-published-phases", action="store_true")
     parser.add_argument("--fill-trade-dates", action="store_true")
     parser.add_argument("--add-candles", action="store_true")
+    parser.add_argument("--market-phase-from", default="", help="Add marketPhase to reports of this Korean report date (YYYY-MM-DD) or later")
     parser.add_argument("--output", type=Path, default=Path("action-output/improvements"))
     args = parser.parse_args(list(argv) if argv is not None else None)
     args.output.mkdir(parents=True, exist_ok=True)
     print(json.dumps(run(ReportStore.from_environment("morning"), args.output, dry_run=args.dry_run, keep_published_phases=args.keep_published_phases,
-                                fill_trade_dates=args.fill_trade_dates, add_candles=args.add_candles), ensure_ascii=False))
+                                fill_trade_dates=args.fill_trade_dates, add_candles=args.add_candles,
+                                phase_from=args.market_phase_from or None), ensure_ascii=False))
 
 
 if __name__ == "__main__":

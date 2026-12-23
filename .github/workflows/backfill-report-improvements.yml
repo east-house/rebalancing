@@ -22,6 +22,10 @@ on:
         description: "Add 60 daily bars per trade-level ticker (from stored input prices) for the candle charts"
         default: false
         type: boolean
+      market_phase_from:
+        description: "Add the four-phase marketPhase to reports of this Korean report date (YYYY-MM-DD) or later that lack it"
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -58,12 +62,14 @@ jobs:
           KEEP_PUBLISHED_PHASES: ${{ inputs.keep_published_phases }}
           FILL_TRADE_DATES: ${{ inputs.fill_trade_dates }}
           ADD_CANDLES: ${{ inputs.add_candles }}
+          MARKET_PHASE_FROM: ${{ inputs.market_phase_from }}
         run: |
           args=()
           if [[ "${DRY_RUN}" == "true" ]]; then args+=(--dry-run); fi
           if [[ "${KEEP_PUBLISHED_PHASES}" == "true" ]]; then args+=(--keep-published-phases); fi
           if [[ "${FILL_TRADE_DATES}" == "true" ]]; then args+=(--fill-trade-dates); fi
           if [[ "${ADD_CANDLES}" == "true" ]]; then args+=(--add-candles); fi
+          if [[ -n "${MARKET_PHASE_FROM}" ]]; then args+=(--market-phase-from "${MARKET_PHASE_FROM}"); fi
           python -m market_report_pipeline.backfill_report_improvements "${args[@]}"
       - uses: actions/upload-artifact@v6
         if: always()

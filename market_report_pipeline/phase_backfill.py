@@ -54,6 +54,22 @@ def _download(symbols: list[str]) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
+def _prices(symbols: list[str], stored: pd.DataFrame | None) -> pd.DataFrame:
+    """Daily prices of ``symbols``: the report's own stored input prices when given (what the report itself
+    read), with only the symbols they lack downloaded."""
+
+    if stored is None:
+        return _download(symbols)
+    stored = stored.assign(date=pd.to_datetime(stored["date"]).dt.normalize())
+    wanted = set(symbols)
+    have = set(stored["ticker"].astype(str))
+    extra = sorted(wanted - have)
+    frames = [stored.loc[stored["ticker"].astype(str).isin(wanted)]]
+    if extra:
+        frames.append(_download(extra))
+    return pd.concat(frames, ignore_index=True)
+
+
 def _config() -> dict[str, Any]:
     from .us_market_report import DEFAULT_CONFIG, load_config
 
@@ -65,9 +81,11 @@ def _base() -> list[str]:
     return [str(config["indices"]["S&P 500"]), str(config["risk_assets"]["VIX"]), mp.BENCHMARK, *mp.etf_tickers(config)]
 
 
-def market_phase_for(bundle: dict[str, Any], members: list[str] | None = None) -> dict[str, Any] | None:
+def market_phase_for(bundle: dict[str, Any], members: list[str] | None = None,
+                     stored: pd.DataFrame | None = None) -> dict[str, Any] | None:
     """The ``marketPhase`` the report of ``bundle`` would have carried; None when the prices are not complete.
-    ``members`` (the S&P 500 tickers) is looked up when a 하락·완만 date needs it and none is given."""
+    ``members`` (the S&P 500 tickers) is looked up when a 하락·완만 date needs it and none is given. ``stored``
+    is the report's own input prices (report-inputs/morning/<day>/input_prices.parquet), when available."""
 
     from .support import fetch_sp500_snapshot
     from .us_market_report import SECTOR_DISPLAY_NAMES
@@ -75,7 +93,7 @@ def market_phase_for(bundle: dict[str, Any], members: list[str] | None = None) -
     config = _config()
     market_date = pd.Timestamp(bundle["marketDate"]).normalize()
     base = _base()
-    prices = _download(base)
+    prices = _prices(base, stored)
     history = mp.phase_history(prices, config, market_date)
     if history.empty or history.index[-1] != market_date:
         LOGGER.warning("phase backfill: S&P 500 or VIX close of %s is not available", market_date.date())
@@ -87,16 +105,16 @@ def market_phase_for(bundle: dict[str, Any], members: list[str] | None = None) -
         if members is None:
             members = fetch_sp500_snapshot(market_date)["ticker"].astype(str).tolist()
         candidates = mp.bundle_candidate_tickers(bundle)
-        prices = _download([*base, *members, *candidates])
+        prices = _prices([*base, *members, *candidates], stored)
     return mp.build_market_phase(prices, config, market_date, members, candidates, mp.etf_names(config, SECTOR_DISPLAY_NAMES))
 
 
-def with_market_phase(bundle: dict[str, Any]) -> dict[str, Any]:
+def with_market_phase(bundle: dict[str, Any], stored: pd.DataFrame | None = None) -> dict[str, Any]:
     """``bundle`` with ``marketPhase`` (the bundle's own when it has one); unchanged when it cannot be made."""
 
     if bundle.get("marketPhase"):
         return bundle
-    phase = market_phase_for(bundle)
+    phase = market_phase_for(bundle, stored=stored)
     if phase is None:
         return bundle
     return {**bundle, "marketPhase": {**phase, "backfilled": True}}

@@ -112,3 +112,35 @@ def test_candles_come_from_the_reports_own_prices_up_to_its_market_date():
     assert with_trade_candles(result, PRICES) == (result, "already present")
     assert with_trade_candles(levelled, None) == (levelled, "no stored input prices")
     assert with_trade_candles(bundle(), PRICES) == (bundle(), "no trade levels")
+
+
+def test_market_phase_is_added_only_from_the_given_report_date_and_only_when_missing():
+    from market_report_pipeline.backfill_report_improvements import with_phase
+
+    def make(bundle, prices):
+        assert prices is None
+        return {**bundle, "marketPhase": {"phase": "하락·완만", "backfilled": True}}
+
+    old = {"displayDate": "2026-12-22", "marketDate": "2026-12-19"}
+    new = {"displayDate": "2026-12-23", "marketDate": "2026-12-22"}
+    assert with_phase(old, "2026-12-23", None, make) == (old, None)
+    assert with_phase(new, None, None, make) == (new, None)
+    result, note = with_phase(new, "2026-12-23", None, make)
+    assert note == "하락·완만"
+    assert result["marketPhase"]["phase"] == "하락·완만"
+    assert result["marketDate"] == "2026-12-22" and result["displayDate"] == "2026-12-23"
+    assert result["improvementRevision"]["added"] == ["marketPhase"]
+    assert with_phase(result, "2026-12-23", None, make) == (result, "already present")
+    assert with_phase(new, "2026-12-23", None, lambda bundle, prices: bundle) == (new, "prices not complete")
+
+
+def test_phase_backfill_reads_the_reports_stored_prices_and_downloads_only_what_they_lack(monkeypatch):
+    from market_report_pipeline import phase_backfill
+
+    asked = []
+    monkeypatch.setattr(phase_backfill, "_download", lambda symbols: asked.append(sorted(symbols)) or pd.DataFrame(
+        {"date": [pd.Timestamp("2026-12-22")], "ticker": ["SPY"], "close": [1.0]}))
+    stored = pd.DataFrame({"date": ["2026-12-22", "2026-12-22"], "ticker": ["^GSPC", "XLK"], "close": [2.0, 3.0]})
+    prices = phase_backfill._prices(["^GSPC", "SPY"], stored)
+    assert asked == [["SPY"]]
+    assert sorted(prices["ticker"]) == ["SPY", "^GSPC"]
