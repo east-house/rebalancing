@@ -78,7 +78,9 @@ def _config() -> dict[str, Any]:
 
 def _base() -> list[str]:
     config = _config()
-    return [str(config["indices"]["S&P 500"]), str(config["risk_assets"]["VIX"]), mp.BENCHMARK, *mp.etf_tickers(config)]
+    dollar = config["risk_assets"].get(mp.DOLLAR_KEY)
+    return [str(config["indices"]["S&P 500"]), str(config["risk_assets"]["VIX"]), mp.BENCHMARK, *mp.etf_tickers(config),
+            *([str(dollar)] if dollar else [])]
 
 
 def market_phase_for(bundle: dict[str, Any], members: list[str] | None = None,

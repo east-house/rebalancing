@@ -36,4 +36,19 @@ describe("스윙 4국면 카드", () => {
     const { container } = render(<PhaseLine report={tradingReport()} />);
     expect(container.innerHTML).toBe("");
   });
+
+  it("shows the rebound signal in 하락·완만 and, when it is on, the sector ETFs bought instead", () => {
+    const rebound = { on: true, breadth: 0.45, breadthChange: 0.22, dollarBelowAvg: false };
+    render(<PhaseCard report={tradingReport({ marketPhase: phase({ phase: "하락·완만", rawPhase: "하락·완만", sizeMultiplier: 0.5, exits: "default", rebound }) })} />);
+    expect(screen.getByText(/반등 신호 켜짐 · 20일선 위 종목 45% \(10거래일 변화 \+22%p\) · 달러\(UUP\) 20일 평균 위/)).toBeTruthy();
+    expect(screen.getByText(/리포트 후보 대신 아래 섹터 ETF/)).toBeTruthy();
+    expect(screen.getByText("XLK")).toBeTruthy();
+  });
+
+  it("keeps the report candidates when the 하락·완만 rebound signal is off", () => {
+    const rebound = { on: false, breadth: 0.3, breadthChange: -0.05, dollarBelowAvg: null };
+    render(<PhaseCard report={tradingReport({ marketPhase: phase({ phase: "하락·완만", rawPhase: "하락·완만", sizeMultiplier: 0.5, exits: "default", candidates: [], rebound }) })} />);
+    expect(screen.getByText(/반등 신호 꺼짐 · 20일선 위 종목 30% \(10거래일 변화 −5%p\) · 달러\(UUP\) 확인 불가/)).toBeTruthy();
+    expect(screen.getByText(/우선 후보를 평소 절반 규모로/)).toBeTruthy();
+  });
 });

@@ -19,7 +19,11 @@ The method of each phase (the account buys these at the tradeDate's open):
 * 추세 상승: of the 19 sector/theme ETFs, the 3 above their 50-day average with the highest 60-day return.
 * 보합: of the 19 ETFs, the 3 above their 200-day average with the largest 5-day fall.
 * 하락·완만: the trading report's priority candidates, except those in the S&P 500 members' top 20% by 60-day
-  return or by distance above the 50-day average; ×0.5 size.
+  return or by distance above the 50-day average; ×0.5 size. On a rebound date (user decision 2026-12-24) it
+  buys instead the 3 of the 11 sector ETFs above their 50-day average with the highest 60-day return, also
+  ×0.5. A rebound date is one where the share of members above their own 20-day average rose by
+  REBOUND_BREADTH_GAIN or more over REBOUND_SESSIONS market dates, or the dollar ETF closed below its 20-day
+  average (2018-2025 study: both told the next 10 sessions apart in 2022-2025 and again in 2018-2021).
 * 하락·공포: no buy on the first 3 market dates of the phase; from the 4th, the 3 ETFs ranked by 60-day beta,
   distance below the 52-week high and 60-day weakness; ×1.33 size.
 
@@ -35,7 +39,7 @@ from typing import Any, Iterable
 import numpy as np
 import pandas as pd
 
-PHASE_VERSION = 1
+PHASE_VERSION = 2
 TREND_UP, RANGE, DOWN_MILD, DOWN_FEAR = "추세 상승", "보합", "하락·완만", "하락·공포"
 PHASES = (TREND_UP, RANGE, DOWN_MILD, DOWN_FEAR)
 #: S&P 500 distance above its 50-day average that splits the report's 상승 states (fitted on 2022-2025).
@@ -56,7 +60,14 @@ EXIT_TRAIL, EXIT_DEFAULT = "trail", "default"
 EXITS = {TREND_UP: EXIT_TRAIL, RANGE: EXIT_DEFAULT, DOWN_MILD: EXIT_DEFAULT, DOWN_FEAR: EXIT_DEFAULT}
 ATR_SESSIONS = 14
 STOP_ATR, TARGET1_ATR, TARGET2_ATR = 2.0, 2.0, 4.0
-SETUP = {TREND_UP: "모멘텀", RANGE: "눌림", DOWN_FEAR: "반등"}
+SETUP = {TREND_UP: "모멘텀", RANGE: "눌림", DOWN_MILD: "반등 모멘텀", DOWN_FEAR: "반등"}
+#: 하락·완만 rebound signal: breadth (members above their own BREADTH_AVERAGE-day average) up this much over
+#: REBOUND_SESSIONS market dates, or the dollar ETF below its DOLLAR_AVERAGE-day average.
+REBOUND_BREADTH_GAIN = 0.20
+REBOUND_SESSIONS = 10
+BREADTH_AVERAGE = 20
+DOLLAR_AVERAGE = 20
+DOLLAR_KEY = "US Dollar ETF proxy"
 HISTORY_SHOWN = 10
 #: Beta of the ETFs is measured against this fund's daily returns.
 BENCHMARK = "SPY"
@@ -68,6 +79,12 @@ def etf_tickers(config: dict[str, Any]) -> list[str]:
     sectors = [str(value) for value in config["sector_proxies"].values()]
     themes = [str(item["proxy"]) for item in config["themes"].values()]
     return list(dict.fromkeys([*sectors, *themes]))
+
+
+def sector_tickers(config: dict[str, Any]) -> list[str]:
+    """The 11 sector ETFs (the 하락·완만 rebound buys only these, not the theme ETFs)."""
+
+    return list(dict.fromkeys(str(value) for value in config["sector_proxies"].values()))
 
 
 def raw_phase(gap50: float, gap200: float, drawdown: float, vix: float) -> str:
@@ -234,6 +251,47 @@ def strong_tickers(prices: pd.DataFrame, members: list[str], candidates: list[st
                   and (mom60.get(ticker, np.nan) > cut_mom or gap50.get(ticker, np.nan) > cut_gap))
 
 
+def _breadth(close: pd.DataFrame, members: list[str], position: int) -> float | None:
+    """Share of ``members`` above their own BREADTH_AVERAGE-day average at row ``position`` (None without data)."""
+
+    known = [ticker for ticker in members if ticker in close.columns]
+    if not known or len(close.index) <= abs(position):
+        return None
+    average = close[known].rolling(BREADTH_AVERAGE).mean().iloc[position]
+    last = close[known].iloc[position]
+    usable = average.notna() & last.notna()
+    return float((last[usable] > average[usable]).mean()) if usable.any() else None
+
+
+def rebound_signal(prices: pd.DataFrame, config: dict[str, Any], members: list[str], market_date: pd.Timestamp,
+                   sessions: pd.DatetimeIndex) -> dict[str, Any]:
+    """The 하락·완만 rebound signal of ``market_date`` (closes up to that date only)."""
+
+    dollar = config.get("risk_assets", {}).get(DOLLAR_KEY)
+    close = _wide(prices, [*members, *([str(dollar)] if dollar else [])], market_date, sessions)["close"]
+    now = _breadth(close, members, -1)
+    before = _breadth(close, members, -1 - REBOUND_SESSIONS)
+    change = None if now is None or before is None else now - before
+    below = None
+    if dollar and str(dollar) in close.columns:
+        series = close[str(dollar)]
+        average = series.rolling(DOLLAR_AVERAGE).mean().iloc[-1]
+        if _finite(series.iloc[-1]) and _finite(average):
+            below = bool(series.iloc[-1] < average)
+    thrust = change is not None and change >= REBOUND_BREADTH_GAIN - 1e-12
+    return {"on": bool(thrust or below), "breadth": None if now is None else round(now, 4),
+            "breadthChange": None if change is None else round(change, 4), "dollarBelowAvg": below}
+
+
+def rebound_picks(metrics: pd.DataFrame, names: dict[str, str]) -> list[dict[str, Any]]:
+    """The sector ETFs a 하락·완만 rebound buys: above the 50-day average, highest 60-day return first."""
+
+    if metrics.empty:
+        return []
+    rows = metrics.loc[metrics["gap50"] > 0, "mom60"].dropna().sort_values(ascending=False, kind="stable")
+    return _take(rows.index, metrics, names, SETUP[DOWN_MILD])
+
+
 def build_market_phase(prices: pd.DataFrame, config: dict[str, Any], market_date: pd.Timestamp, members: list[str],
                        candidates: list[str], names: dict[str, str] | None = None) -> dict[str, Any] | None:
     """The bundle's ``marketPhase``: the phase of ``market_date`` and the swing plan of that phase."""
@@ -249,8 +307,13 @@ def build_market_phase(prices: pd.DataFrame, config: dict[str, Any], market_date
     etfs = etf_tickers(config)
     picks: list[dict[str, Any]] = []
     excluded: list[str] = []
+    rebound: dict[str, Any] | None = None
     if phase == DOWN_MILD:
         excluded = strong_tickers(prices, members, candidates, market_date, sessions)
+        rebound = rebound_signal(prices, config, members, market_date, sessions)
+        if rebound["on"]:
+            metrics = instrument_metrics(prices, sector_tickers(config), BENCHMARK, market_date, sessions)
+            picks = rebound_picks(metrics, names or {})
     else:
         metrics = instrument_metrics(prices, etfs, BENCHMARK, market_date, sessions)
         picks = etf_picks(phase, age, metrics, names or {})
@@ -268,6 +331,7 @@ def build_market_phase(prices: pd.DataFrame, config: dict[str, Any], market_date
         "fearWaitSessions": FEAR_WAIT_SESSIONS,
         "candidates": picks,
         "excluded": excluded,
+        "rebound": rebound,
         "universe": etfs,
         "history": [{"marketDate": stamp.strftime("%Y-%m-%d"), "raw": str(row["raw"]), "phase": str(row["phase"])}
                     for stamp, row in shown.iterrows()],

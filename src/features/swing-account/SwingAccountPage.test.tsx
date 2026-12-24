@@ -163,6 +163,16 @@ describe("스윙 계좌 매수 목록", () => {
     expect(plan.sizeMultiplier).toBe(0.5);
     expect(swingPlan(report).phase).toBeNull();
   });
+
+  it("buys the phase's sector ETFs instead on a 하락·완만 rebound date, still at half size", () => {
+    const rebound = { on: true, breadth: 0.45, breadthChange: 0.22, dollarBelowAvg: false };
+    const plan = swingPlan(tradingReport({ marketPhase: phase({ phase: "하락·완만", sizeMultiplier: 0.5, rebound }) }));
+    const { metrics: _metrics, ...item } = etf;
+    expect(plan.candidates).toEqual([item]);
+    expect(plan.sizeMultiplier).toBe(0.5);
+    const off = swingPlan(tradingReport({ marketPhase: phase({ phase: "하락·완만", sizeMultiplier: 0.5, rebound: { ...rebound, on: false } }) }));
+    expect(off.candidates.map((row) => row.ticker)).not.toContain("XLK");
+  });
 });
 
 describe("5분 봉 차트", () => {

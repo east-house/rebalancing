@@ -86,6 +86,17 @@ export interface PhaseItem {
   metrics?: Record<string, number | null>;
 }
 
+/** 하락·완만 rebound signal (market_report_pipeline/market_phase.py rebound_signal). */
+export interface PhaseRebound {
+  on: boolean;
+  /** Share of S&P 500 members above their own 20-day average. */
+  breadth: number | null;
+  /** Change of that share over 10 market dates (the signal needs +0.20 or more). */
+  breadthChange: number | null;
+  /** The dollar ETF (UUP) closed below its 20-day average; null without its prices. */
+  dollarBelowAvg: boolean | null;
+}
+
 export interface MarketPhase {
   version: number;
   marketDate: string;
@@ -103,6 +114,11 @@ export interface MarketPhase {
   candidates: PhaseItem[];
   /** 하락·완만: report candidates left out as already strong (top 20% of members by 60-day return or 50-day gap). */
   excluded: string[];
+  /**
+   * 하락·완만 only (null in other phases; absent before 2026-12-24): the rebound signal. When on, the phase's
+   * candidates are the sector ETFs it buys instead of the report's candidates.
+   */
+  rebound?: PhaseRebound | null;
   universe: string[];
   history: { marketDate: string; raw: PhaseName; phase: PhaseName }[];
   /** Made later from daily prices for a report published before it carried the phase. */

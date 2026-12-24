@@ -1,6 +1,6 @@
 import { Layers } from "lucide-react";
 
-import type { MarketPhase, MarketReportBundle, PhaseName } from "../../api/marketReports";
+import type { MarketPhase, MarketReportBundle, PhaseName, PhaseRebound } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Badge } from "../../components/ui/feedback";
@@ -24,7 +24,7 @@ export const PHASE_RULES: Record<PhaseName, { when: string; pick: string; size: 
   },
   "하락·완만": {
     when: "S&P 500이 50일·200일선 아래이거나 52주 고점 대비 −10% 이하, VIX 25 미만",
-    pick: "매매 리포트 우선 후보 중 이미 강한 종목(구성 종목 상위 20%의 60일 수익률·50일선 이격) 제외",
+    pick: "매매 리포트 우선 후보 중 이미 강한 종목(구성 종목 상위 20%의 60일 수익률·50일선 이격) 제외. 반등 신호(20일선 위 종목 비율이 10거래일 전보다 20%p 이상 늘거나 달러 UUP가 20일 평균 아래)가 켜진 날은 대신 섹터 ETF 11개 중 50일선 위에서 60일 수익률이 가장 높은 3개",
     size: "평소의 ×0.5",
     exit: "기본 규칙",
   },
@@ -57,19 +57,44 @@ function Inputs({ phase }: { phase: MarketPhase }) {
   );
 }
 
+function reboundText(rebound: PhaseRebound): string {
+  const breadth = rebound.breadth === null ? "—" : `${(rebound.breadth * 100).toFixed(0)}%`;
+  const change = rebound.breadthChange === null ? "—" : `${rebound.breadthChange >= 0 ? "+" : "−"}${Math.abs(rebound.breadthChange * 100).toFixed(0)}%p`;
+  const dollar = rebound.dollarBelowAvg === null ? "확인 불가" : rebound.dollarBelowAvg ? "20일 평균 아래" : "20일 평균 위";
+  return `반등 신호 ${rebound.on ? "켜짐" : "꺼짐"} · 20일선 위 종목 ${breadth} (10거래일 변화 ${change}) · 달러(UUP) ${dollar}`;
+}
+
 function Picks({ phase }: { phase: MarketPhase }) {
-  if (phase.phase === "하락·완만") {
+  const rebound = phase.phase === "하락·완만" ? phase.rebound ?? null : null;
+  if (phase.phase === "하락·완만" && !rebound?.on) {
     return (
-      <p className="m-0 text-sm">
-        아래 스윙 후보 중 우선 후보를 평소 절반 규모로 봅니다.
-        {phase.excluded.length > 0 ? ` 이미 강한 종목으로 빠지는 후보: ${phase.excluded.join(", ")}.` : " 이미 강해서 빠지는 후보는 없습니다."}
-      </p>
+      <>
+        {rebound && <p className="m-0 text-xs text-muted-foreground tabular-nums">{reboundText(rebound)}</p>}
+        <p className="m-0 text-sm">
+          아래 스윙 후보 중 우선 후보를 평소 절반 규모로 봅니다.
+          {phase.excluded.length > 0 ? ` 이미 강한 종목으로 빠지는 후보: ${phase.excluded.join(", ")}.` : " 이미 강해서 빠지는 후보는 없습니다."}
+        </p>
+      </>
+    );
+  }
+  if (rebound?.on) {
+    return (
+      <>
+        <p className="m-0 text-xs text-muted-foreground tabular-nums">{reboundText(rebound)}</p>
+        <p className="m-0 text-sm">반등 신호가 켜져, 오늘은 리포트 후보 대신 아래 섹터 ETF를 평소 절반 규모로 봅니다.</p>
+        <EtfTable phase={phase} />
+      </>
     );
   }
   if (phase.candidates.length === 0) {
     const wait = phase.phase === "하락·공포" && phase.age <= phase.fearWaitSessions;
     return <p className="m-0 text-sm">{wait ? `하락·공포 국면 ${phase.age}일째로, ${phase.fearWaitSessions}일째까지는 신규 매수 조건이 없습니다.` : "조건을 채운 ETF가 없습니다."}</p>;
   }
+  return <EtfTable phase={phase} />;
+}
+
+function EtfTable({ phase }: { phase: MarketPhase }) {
+  if (phase.candidates.length === 0) return <p className="m-0 text-sm">조건을 채운 ETF가 없습니다.</p>;
   return (
     <Table>
       <THead><Tr><Th>ETF</Th><Th className="text-right">기준가</Th><Th className="text-right">손절</Th><Th className="text-right">1차 · 2차 익절</Th></Tr></THead>

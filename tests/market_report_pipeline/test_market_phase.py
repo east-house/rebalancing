@@ -71,6 +71,50 @@ def test_mild_downtrend_lists_only_the_strong_candidates_to_leave_out():
     out = mp.build_market_phase(prices, CONFIG, DAYS[-1], list(members), ["HOT", "COLD"])
     assert out["phase"] == mp.DOWN_MILD and out["sizeMultiplier"] == 0.5
     assert out["excluded"] == ["HOT"] and out["candidates"] == []
+    assert out["rebound"]["on"] is False and out["rebound"]["dollarBelowAvg"] is None  # no dollar series configured
+
+
+def dip_then_thrust() -> np.ndarray:
+    """Up for 300 dates, −1%/date for 10, then +3%/date for the last 10: below the 20-day line 10 dates ago, above it now."""
+
+    base = rising(0.001, 300)
+    dip = base[-1] * rising(-0.01, 11)[1:] / 100
+    return np.concatenate([base, dip, dip[-1] * rising(0.03, 11)[1:] / 100])
+
+
+def mild_downtrend_index() -> np.ndarray:
+    return np.concatenate([rising(0.002, 260), rising(0.002, 260)[-1] * rising(-0.004, 60)])
+
+
+SECTOR_ETFS = {"XLK": rising(0.003), "XLE": rising(0.001), "XLU": rising(-0.001), "XLV": rising(0.002), "SMH": rising(0.006)}
+
+
+def test_mild_downtrend_rebound_buys_the_strongest_sector_etfs_when_breadth_jumps():
+    members = {f"M{i}": dip_then_thrust() for i in range(10)}
+    prices = panel(mild_downtrend_index(), np.full(len(DAYS), 20.0), SECTOR_ETFS, members)
+    out = mp.build_market_phase(prices, CONFIG, DAYS[-1], list(members), [], {"XLK": "기술 ETF"})
+    assert out["phase"] == mp.DOWN_MILD and out["sizeMultiplier"] == 0.5
+    assert out["rebound"]["on"] is True and out["rebound"]["breadthChange"] >= mp.REBOUND_BREADTH_GAIN
+    # sector ETFs only (SMH is a theme), above the 50-day line, by 60-day return
+    assert [item["ticker"] for item in out["candidates"]] == ["XLK", "XLV", "XLE"]
+    assert out["candidates"][0]["setup"] == "반등 모멘텀" and out["candidates"][0]["name"] == "기술 ETF"
+
+
+def test_mild_downtrend_rebound_also_turns_on_when_the_dollar_is_below_its_20_day_average():
+    config = {**CONFIG, "risk_assets": {"VIX": "^VIX", "US Dollar ETF proxy": "UUP"}}
+    members = {f"M{i}": rising(0.0002 * i) for i in range(10)}
+    prices = panel(mild_downtrend_index(), np.full(len(DAYS), 20.0), SECTOR_ETFS, {**members, "UUP": rising(-0.001)})
+    out = mp.build_market_phase(prices, config, DAYS[-1], list(members), [])
+    assert out["rebound"] == {**out["rebound"], "on": True, "dollarBelowAvg": True}
+    assert len(out["candidates"]) == 3
+    rising_dollar = panel(mild_downtrend_index(), np.full(len(DAYS), 20.0), SECTOR_ETFS, {**members, "UUP": rising(0.001)})
+    off = mp.build_market_phase(rising_dollar, config, DAYS[-1], list(members), [])
+    assert off["rebound"]["on"] is False and off["candidates"] == []
+
+
+def test_other_phases_carry_no_rebound_signal():
+    prices = panel(rising(0.002), np.full(len(DAYS), 14.0), SECTOR_ETFS)
+    assert mp.build_market_phase(prices, CONFIG, DAYS[-1], [], [])["rebound"] is None
 
 
 def test_fear_waits_three_dates_then_buys_the_deepest_high_beta_etfs():
