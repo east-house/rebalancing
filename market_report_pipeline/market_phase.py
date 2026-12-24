@@ -27,6 +27,16 @@ The method of each phase (the account buys these at the tradeDate's open):
 * 하락·공포: no buy on the first 3 market dates of the phase; from the 4th, the 3 ETFs ranked by 60-day beta,
   distance below the 52-week high and 60-day weakness; ×1.33 size.
 
+Warning dates (user decision 2026-12-24, rule R3): on a quiet date that shows two or more of three signs seen
+before falls, every phase but 하락·공포 buys SAFE_ASSETS (gold GLD, the dollar ETF UUP, utilities XLU) instead
+of its own list, at the phase's size. Quiet: VIX, or SPY's 20-day realised volatility, in the lowest
+QUIET_PERCENTILE of its last QUIET_WINDOW market dates; or SPY within NEAR_HIGH of its 52-week closing high with
+VIX below NEAR_HIGH_VIX. Signs: the Russell 2000 behind the S&P 500 by SMALL_CAP_LAG or more over SIGN_SESSIONS
+dates, gold futures up more than GOLD_RISE over SIGN_SESSIONS dates, and more than CALM_SESSIONS dates since VIX
+last closed at CALM_VIX or above. The cuts are the terciles of 2022-2025 quiet dates. 2018-2025 study account
+(19 ETFs): 2022-2025 +41.1% (max drawdown -10.1%) vs +38.4% (-11.0%); 2018-2021 +61.8% (-21.4%) vs +57.5%
+(-23.0%). The signs and the safe assets were picked after seeing both periods, so 2026 on is the first clean check.
+
 ETF picks get the report's ATR convention: stop entry − 2 ATR, take-profits + 2 / + 4 ATR (14-session ATR).
 These are rule-based conditions, never a buy or sell recommendation.
 """
@@ -39,7 +49,7 @@ from typing import Any, Iterable
 import numpy as np
 import pandas as pd
 
-PHASE_VERSION = 2
+PHASE_VERSION = 3
 TREND_UP, RANGE, DOWN_MILD, DOWN_FEAR = "추세 상승", "보합", "하락·완만", "하락·공포"
 PHASES = (TREND_UP, RANGE, DOWN_MILD, DOWN_FEAR)
 #: S&P 500 distance above its 50-day average that splits the report's 상승 states (fitted on 2022-2025).
@@ -69,6 +79,22 @@ BREADTH_AVERAGE = 20
 DOLLAR_AVERAGE = 20
 DOLLAR_KEY = "US Dollar ETF proxy"
 HISTORY_SHOWN = 10
+#: Warning dates (R3, user decision 2026-12-24): quiet + WARN_SIGNS of the three signs -> buy SAFE_ASSETS.
+SAFE_ASSETS = ("GLD", "UUP", "XLU")
+SAFE_SETUP = "경고일 방어"
+QUIET_PERCENTILE = 0.2
+QUIET_WINDOW = 252
+QUIET_MIN_SESSIONS = 200
+VOL_SESSIONS = 20
+NEAR_HIGH = -0.02
+NEAR_HIGH_VIX = 16.0
+SIGN_SESSIONS = 20
+SMALL_CAP_LAG = -0.0151826
+GOLD_RISE = 0.0317450
+CALM_VIX = 20.0
+CALM_SESSIONS = 44
+WARN_SIGNS = 2
+SMALL_CAP_KEY, GOLD_KEY = "Russell 2000", "Gold"
 #: Beta of the ETFs is measured against this fund's daily returns.
 BENCHMARK = "SPY"
 
@@ -292,6 +318,59 @@ def rebound_picks(metrics: pd.DataFrame, names: dict[str, str]) -> list[dict[str
     return _take(rows.index, metrics, names, SETUP[DOWN_MILD])
 
 
+def _share_at_or_below_last(series: pd.Series) -> float | None:
+    """Share of the last QUIET_WINDOW values at or below the last one (None with fewer than QUIET_MIN_SESSIONS)."""
+
+    window = series.iloc[-QUIET_WINDOW:]
+    if window.notna().sum() < QUIET_MIN_SESSIONS or not _finite(window.iloc[-1]):
+        return None
+    return float((window <= window.iloc[-1]).mean())
+
+
+def _change(series: pd.Series, sessions: int) -> float | None:
+    if len(series) <= sessions:
+        return None
+    now, before = series.iloc[-1], series.iloc[-1 - sessions]
+    return float(now / before - 1) if _finite(now) and _finite(before) and before > 0 else None
+
+
+def warning_signal(prices: pd.DataFrame, config: dict[str, Any], market_date: pd.Timestamp,
+                   sessions: pd.DatetimeIndex) -> dict[str, Any]:
+    """The R3 warning of ``market_date`` (closes up to that date only); signs without data count as off."""
+
+    vix_symbol = str(config["risk_assets"]["VIX"])
+    small_symbol = config.get("indices", {}).get(SMALL_CAP_KEY)
+    gold_symbol = config.get("risk_assets", {}).get(GOLD_KEY)
+    index_symbol = str(config["indices"]["S&P 500"])
+    symbols = [BENCHMARK, vix_symbol, index_symbol, *[str(s) for s in (small_symbol, gold_symbol) if s]]
+    close = _wide(prices, symbols, market_date, sessions)["close"].ffill()
+
+    def column(symbol: Any) -> pd.Series:
+        return close[str(symbol)] if symbol and str(symbol) in close.columns else pd.Series(np.nan, index=close.index)
+
+    spy, vix = column(BENCHMARK), column(vix_symbol)
+    vol = spy.pct_change(fill_method=None).rolling(VOL_SESSIONS).std() * math.sqrt(252)
+    vix_share, vol_share = _share_at_or_below_last(vix), _share_at_or_below_last(vol)
+    off_high = float(spy.iloc[-1] / spy.iloc[-QUIET_WINDOW:].max() - 1) if _finite(spy.iloc[-1]) else None
+    vix_now = float(vix.iloc[-1]) if _finite(vix.iloc[-1]) else None
+    quiet_by = [name for name, on in (
+        ("VIX", vix_share is not None and vix_share <= QUIET_PERCENTILE),
+        ("변동성", vol_share is not None and vol_share <= QUIET_PERCENTILE),
+        ("고점 근처", off_high is not None and vix_now is not None and off_high >= NEAR_HIGH and vix_now < NEAR_HIGH_VIX),
+    ) if on]
+    small = _change(column(small_symbol) / column(index_symbol), SIGN_SESSIONS)
+    gold = _change(column(gold_symbol), SIGN_SESSIONS)
+    high_vix = np.flatnonzero((vix >= CALM_VIX).to_numpy())
+    calm = int(len(vix) - 1 - high_vix[-1]) if len(high_vix) else int(vix.notna().sum())
+    signs = {"smallCap": small is not None and small <= SMALL_CAP_LAG + 1e-12,
+             "gold": gold is not None and gold > GOLD_RISE,
+             "calm": calm > CALM_SESSIONS}
+    quiet = bool(quiet_by)
+    return {"on": quiet and sum(signs.values()) >= WARN_SIGNS, "quiet": quiet, "quietBy": quiet_by,
+            "signs": signs, "smallCapChange": None if small is None else round(small, 6),
+            "goldChange": None if gold is None else round(gold, 6), "calmSessions": calm}
+
+
 def build_market_phase(prices: pd.DataFrame, config: dict[str, Any], market_date: pd.Timestamp, members: list[str],
                        candidates: list[str], names: dict[str, str] | None = None) -> dict[str, Any] | None:
     """The bundle's ``marketPhase``: the phase of ``market_date`` and the swing plan of that phase."""
@@ -317,6 +396,11 @@ def build_market_phase(prices: pd.DataFrame, config: dict[str, Any], market_date
     else:
         metrics = instrument_metrics(prices, etfs, BENCHMARK, market_date, sessions)
         picks = etf_picks(phase, age, metrics, names or {})
+    warning = warning_signal(prices, config, market_date, sessions)
+    if warning["on"] and phase != DOWN_FEAR:
+        safe = instrument_metrics(prices, list(SAFE_ASSETS), BENCHMARK, market_date, sessions)
+        safe_names = {"GLD": "금 ETF", "UUP": "달러 ETF", **(names or {})}
+        picks = _take([t for t in SAFE_ASSETS if t in safe.index], safe, safe_names, SAFE_SETUP) if not safe.empty else []
     shown = history.tail(HISTORY_SHOWN)
     return {
         "version": PHASE_VERSION,
@@ -332,6 +416,8 @@ def build_market_phase(prices: pd.DataFrame, config: dict[str, Any], market_date
         "candidates": picks,
         "excluded": excluded,
         "rebound": rebound,
+        "warning": warning,
+        "safeAssets": list(SAFE_ASSETS),
         "universe": etfs,
         "history": [{"marketDate": stamp.strftime("%Y-%m-%d"), "raw": str(row["raw"]), "phase": str(row["phase"])}
                     for stamp, row in shown.iterrows()],

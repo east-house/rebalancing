@@ -173,6 +173,15 @@ describe("스윙 계좌 매수 목록", () => {
     const off = swingPlan(tradingReport({ marketPhase: phase({ phase: "하락·완만", sizeMultiplier: 0.5, rebound: { ...rebound, on: false } }) }));
     expect(off.candidates.map((row) => row.ticker)).not.toContain("XLK");
   });
+
+  it("buys the phase's safe assets on a 하락·완만 warning date even without a rebound", () => {
+    const warning = { on: true, quiet: true, quietBy: ["VIX"], signs: { smallCap: true, gold: true, calm: false },
+      smallCapChange: -0.02, goldChange: 0.04, calmSessions: 10 };
+    const plan = swingPlan(tradingReport({ marketPhase: phase({ phase: "하락·완만", sizeMultiplier: 0.5, warning }) }));
+    const { metrics: _metrics, ...item } = etf;
+    expect(plan.candidates).toEqual([item]);
+    expect(plan.sizeMultiplier).toBe(0.5);
+  });
 });
 
 describe("5분 봉 차트", () => {

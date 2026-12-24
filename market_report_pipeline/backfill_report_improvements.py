@@ -174,13 +174,16 @@ def with_trade_candles(bundle: dict[str, Any], prices: pd.DataFrame | None) -> t
 def with_phase(bundle: dict[str, Any], phase_from: str | None, prices: pd.DataFrame | None = None,
                make: Any = None) -> tuple[dict[str, Any], str | None]:
     """``bundle`` with the four-phase ``marketPhase`` (phase_backfill, the same function the swing account
-    uses for a report without one) when its Korean report date is ``phase_from`` or later and it has none.
+    uses for a report without one) when its Korean report date is ``phase_from`` or later and it has none, or
+    one of an older PHASE_VERSION (replaced by the current rules' phase of the same market date).
     The phase is the one of the report's own market date, from its stored input prices when there are
     any; no date is converted."""
 
     if not phase_from or bundle.get("displayDate", "") < phase_from:
         return bundle, None
-    if bundle.get("marketPhase"):
+    from . import market_phase as mp
+
+    if (bundle.get("marketPhase") or {}).get("version", 0) >= mp.PHASE_VERSION:
         return bundle, "already present"
     if make is None:
         from .phase_backfill import with_market_phase as make

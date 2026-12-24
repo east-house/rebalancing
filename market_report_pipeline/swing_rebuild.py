@@ -36,7 +36,7 @@ from .report_time import utc_now
 from .swing_research import _decisions, research_key
 
 LOGGER = logging.getLogger(__name__)
-NOTE = "4국면 매매 규칙으로 계좌 시작일부터 다시 계산한 기록입니다."
+NOTE = "4국면 매매 규칙(경고일 규칙 포함)으로 계좌 시작일부터 다시 계산한 기록입니다."
 #: The rebuild buys at the first bar's open: a run this soon after the open is not late.
 OPEN_RUN = timedelta(minutes=1)
 #: Settlement after the close, as for a session settled by a later run.

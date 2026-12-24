@@ -134,3 +134,43 @@ def test_fear_waits_three_dates_then_buys_the_deepest_high_beta_etfs():
 def test_no_phase_without_the_market_dates_close():
     prices = panel(rising(0.002), np.full(len(DAYS), 14.0), {"XLK": rising(0.003)})
     assert mp.build_market_phase(prices, CONFIG, DAYS[-1] + pd.Timedelta(days=1), [], []) is None
+
+
+WARN_CONFIG = {**CONFIG, "indices": {"S&P 500": "^GSPC", "Russell 2000": "^RUT"},
+               "risk_assets": {"VIX": "^VIX", "Gold": "GC=F"}}
+SAFE = {"GLD": rising(0.001), "UUP": rising(0.0005), "XLU": rising(0.0008)}
+
+
+def warning_panel(small, gold, vix=None):
+    vix = np.full(len(DAYS), 14.0) if vix is None else vix
+    return panel(rising(0.002), vix, SECTOR_ETFS, {**SAFE, "^RUT": small, "GC=F": gold})
+
+
+def test_a_quiet_date_with_two_signs_buys_gold_dollar_and_utilities_instead():
+    # near the high with VIX 14 (quiet), small caps lagging the S&P 500, VIX never at 20 (long calm)
+    out = mp.build_market_phase(warning_panel(rising(0.0005), rising(0.0)), WARN_CONFIG, DAYS[-1], [], [])
+    assert out["version"] == mp.PHASE_VERSION and out["phase"] == mp.TREND_UP
+    warning = out["warning"]
+    assert warning["on"] and warning["quiet"] and "고점 근처" in warning["quietBy"]
+    assert warning["signs"] == {"smallCap": True, "gold": False, "calm": True}
+    assert [item["ticker"] for item in out["candidates"]] == ["GLD", "UUP", "XLU"]
+    assert {item["setup"] for item in out["candidates"]} == {mp.SAFE_SETUP} and out["candidates"][0]["name"] == "금 ETF"
+    assert out["sizeMultiplier"] is None and out["safeAssets"] == list(mp.SAFE_ASSETS)
+
+
+def test_one_sign_is_not_a_warning_and_the_phase_keeps_its_own_etfs():
+    calm_only = mp.build_market_phase(warning_panel(rising(0.003), rising(0.0)), WARN_CONFIG, DAYS[-1], [], [])
+    assert calm_only["warning"]["on"] is False and calm_only["warning"]["signs"] == {"smallCap": False, "gold": False, "calm": True}
+    assert [item["ticker"] for item in calm_only["candidates"]] == ["SMH", "XLK", "XLV"]
+    # a VIX close at 20 ten dates ago ends the long calm; small caps lagging alone is one sign
+    vix = np.full(len(DAYS), 14.0); vix[-10] = 21.0
+    recent = mp.build_market_phase(warning_panel(rising(0.0005), rising(0.0), vix), WARN_CONFIG, DAYS[-1], [], [])
+    assert recent["warning"]["calmSessions"] == 9 and recent["warning"]["on"] is False
+
+
+def test_gold_rising_counts_as_a_sign_and_missing_series_count_as_off():
+    gold = mp.build_market_phase(warning_panel(rising(0.003), rising(0.003)), WARN_CONFIG, DAYS[-1], [], [])
+    assert gold["warning"]["signs"]["gold"] and gold["warning"]["on"]
+    plain = mp.build_market_phase(panel(rising(0.002), np.full(len(DAYS), 14.0), SECTOR_ETFS), CONFIG, DAYS[-1], [], [])
+    assert plain["warning"]["signs"]["smallCap"] is False and plain["warning"]["signs"]["gold"] is False
+    assert plain["warning"]["on"] is False

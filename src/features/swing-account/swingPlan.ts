@@ -78,7 +78,9 @@ function reportCandidates(bundle: MarketReportBundle, topRanks: number): SwingPl
  * The account's buy list under the four-phase method (user decision 2026-12-23): 추세 상승 / 보합 /
  * 하락·공포 buy the phase's ETFs (none in the first days of 하락·공포); 하락·완만 buys the report's
  * priority candidates except the strong ones, at ×0.5, or on a rebound date (marketPhase.rebound.on, user
- * decision 2026-12-24) the phase's sector ETFs at ×0.5. A report without marketPhase keeps the report's list.
+ * decision 2026-12-24) the phase's sector ETFs at ×0.5. On a warning date (marketPhase.warning.on, rule R3,
+ * user decision 2026-12-24) every phase but 하락·공포 buys the phase's safe assets (GLD, UUP, XLU) at its size.
+ * A report without marketPhase keeps the report's list.
  */
 export function swingPlan(bundle: MarketReportBundle, topRanks = CANDIDATE_GROUP_RANKS): SwingPlan {
   const guide = sizeGuide(String(bundle.summary.state?.state ?? ""), String(bundle.summary.state?.risk_level ?? ""));
@@ -86,7 +88,7 @@ export function swingPlan(bundle: MarketReportBundle, topRanks = CANDIDATE_GROUP
   const phase = bundle.marketPhase;
   if (!phase) return { ...base, sizeMultiplier: guide.multiplier, phase: null, candidates: reportCandidates(bundle, topRanks) };
   const sizeMultiplier = phase.sizeMultiplier ?? guide.multiplier;
-  if (phase.phase === "하락·완만" && !phase.rebound?.on) {
+  if (phase.phase === "하락·완만" && !phase.rebound?.on && !phase.warning?.on) {
     const excluded = new Set(phase.excluded);
     const candidates = reportCandidates(bundle, topRanks).filter((item) => !excluded.has(item.ticker));
     return { ...base, sizeMultiplier, phase: phase.phase, candidates };

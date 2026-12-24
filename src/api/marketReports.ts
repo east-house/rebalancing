@@ -97,6 +97,21 @@ export interface PhaseRebound {
   dollarBelowAvg: boolean | null;
 }
 
+/** Warning date (rule R3, market_report_pipeline/market_phase.py warning_signal; from 2026-12-24). */
+export interface PhaseWarning {
+  on: boolean;
+  /** VIX or SPY's 20-day volatility in its lowest 20% of a year, or SPY near its high with VIX under 16. */
+  quiet: boolean;
+  quietBy: string[];
+  signs: { smallCap: boolean; gold: boolean; calm: boolean };
+  /** Russell 2000 ÷ S&P 500 over 20 market dates (sign at −1.52% or lower). */
+  smallCapChange: number | null;
+  /** Gold futures over 20 market dates (sign above +3.17%). */
+  goldChange: number | null;
+  /** Market dates since VIX last closed at 20 or above (sign above 44). */
+  calmSessions: number;
+}
+
 export interface MarketPhase {
   version: number;
   marketDate: string;
@@ -119,6 +134,9 @@ export interface MarketPhase {
    * candidates are the sector ETFs it buys instead of the report's candidates.
    */
   rebound?: PhaseRebound | null;
+  /** Absent before version 3. When on (and the phase is not 하락·공포), the candidates are the safe assets. */
+  warning?: PhaseWarning | null;
+  safeAssets?: string[];
   universe: string[];
   history: { marketDate: string; raw: PhaseName; phase: PhaseName }[];
   /** Made later from daily prices for a report published before it carried the phase. */

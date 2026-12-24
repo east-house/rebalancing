@@ -51,4 +51,24 @@ describe("스윙 4국면 카드", () => {
     expect(screen.getByText(/반등 신호 꺼짐 · 20일선 위 종목 30% \(10거래일 변화 −5%p\) · 달러\(UUP\) 확인 불가/)).toBeTruthy();
     expect(screen.getByText(/우선 후보를 평소 절반 규모로/)).toBeTruthy();
   });
+
+  it("shows the warning and, when it is on, the gold, dollar and utilities ETFs bought instead", () => {
+    const warning = { on: true, quiet: true, quietBy: ["고점 근처"], signs: { smallCap: true, gold: false, calm: true },
+      smallCapChange: -0.021, goldChange: 0.01, calmSessions: 60 };
+    const safe = { ticker: "GLD", name: "금 ETF", kind: "ETF" as const, setup: "경고일 방어", reference: 300, stop: 290, stopBasis: "ATR 2배",
+      atr: 5, target1: 310, target2: 320, mddTarget: null };
+    render(<PhaseCard report={tradingReport({ marketPhase: phase({ version: 3, warning, candidates: [safe] }) })} />);
+    expect(screen.getByText(/경고 켜짐 · 조용한 날 예\(고점 근처\) · 신호 2개\(소형주 약세, 오래된 평온\)/)).toBeTruthy();
+    expect(screen.getByText(/국면 후보 대신 아래 방어 ETF를 매매 리포트의 진입 규모로/)).toBeTruthy();
+    expect(screen.getByText("GLD")).toBeTruthy();
+    expect(screen.getByText(/금\(GLD\)·달러\(UUP\)·유틸리티\(XLU\) ETF를 국면 규모로 봅니다/)).toBeTruthy();
+  });
+
+  it("keeps the phase's own ETFs when the warning is off", () => {
+    const warning = { on: false, quiet: false, quietBy: [], signs: { smallCap: false, gold: true, calm: false },
+      smallCapChange: 0.01, goldChange: 0.05, calmSessions: 3 };
+    render(<PhaseCard report={tradingReport({ marketPhase: phase({ version: 3, warning }) })} />);
+    expect(screen.getByText(/경고 꺼짐 · 조용한 날 아니오 · 신호 1개\(금 상승\)/)).toBeTruthy();
+    expect(screen.getByText("XLK")).toBeTruthy();
+  });
 });

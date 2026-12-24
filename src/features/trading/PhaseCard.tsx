@@ -1,6 +1,6 @@
 import { Layers } from "lucide-react";
 
-import type { MarketPhase, MarketReportBundle, PhaseName, PhaseRebound } from "../../api/marketReports";
+import type { MarketPhase, MarketReportBundle, PhaseName, PhaseRebound, PhaseWarning } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Badge } from "../../components/ui/feedback";
@@ -64,7 +64,36 @@ function reboundText(rebound: PhaseRebound): string {
   return `반등 신호 ${rebound.on ? "켜짐" : "꺼짐"} · 20일선 위 종목 ${breadth} (10거래일 변화 ${change}) · 달러(UUP) ${dollar}`;
 }
 
+/** The R3 warning rule in one sentence (shown under every phase's own rule). */
+export const WARNING_RULE =
+  "경고일: 시장이 조용한 날(VIX나 SPY 20일 변동성이 1년 중 하위 20%, 또는 SPY가 1년 고점 2% 이내이고 VIX 16 미만)에 소형주 약세(러셀2000이 S&P 500보다 20거래일 1.52% 이상 뒤처짐)·금 상승(금 선물 20거래일 +3.17% 초과)·오래된 평온(VIX 20 이상 이후 44거래일 초과) 중 2개 이상이면, 하락·공포를 뺀 국면은 국면 후보 대신 금(GLD)·달러(UUP)·유틸리티(XLU) ETF를 국면 규모로 봅니다";
+
+function warningText(warning: PhaseWarning): string {
+  const change = (value: number | null) => (value === null ? "—" : pct(value));
+  const signs = [warning.signs.smallCap && "소형주 약세", warning.signs.gold && "금 상승", warning.signs.calm && "오래된 평온"].filter(Boolean);
+  return `경고 ${warning.on ? "켜짐" : "꺼짐"} · 조용한 날 ${warning.quiet ? `예(${warning.quietBy.join(", ")})` : "아니오"} · 신호 ${signs.length}개${signs.length ? `(${signs.join(", ")})` : ""} · 러셀2000÷S&P 500 20일 ${change(warning.smallCapChange)} · 금 20일 ${change(warning.goldChange)} · VIX 20 이상 이후 ${warning.calmSessions}거래일`;
+}
+
 function Picks({ phase }: { phase: MarketPhase }) {
+  const warning = phase.warning ?? null;
+  if (warning?.on && phase.phase !== "하락·공포") {
+    return (
+      <>
+        <p className="m-0 text-xs text-muted-foreground tabular-nums">{warningText(warning)}</p>
+        <p className="m-0 text-sm">경고일이라, 오늘은 국면 후보 대신 아래 방어 ETF를 {sizeText(phase)}로 봅니다.</p>
+        <EtfTable phase={phase} />
+      </>
+    );
+  }
+  return (
+    <>
+      {warning && <p className="m-0 text-xs text-muted-foreground tabular-nums">{warningText(warning)}</p>}
+      <PhasePicks phase={phase} />
+    </>
+  );
+}
+
+function PhasePicks({ phase }: { phase: MarketPhase }) {
   const rebound = phase.phase === "하락·완만" ? phase.rebound ?? null : null;
   if (phase.phase === "하락·완만" && !rebound?.on) {
     return (
@@ -139,6 +168,7 @@ export default function PhaseCard({ report }: { report: MarketReportBundle }) {
       <div className="mt-3 grid gap-2">
         <Inputs phase={phase} />
         <p className="m-0 text-sm"><strong>고르는 기준</strong> · {rules.pick}</p>
+        {phase.warning !== undefined && <p className="m-0 text-xs text-muted-foreground">{WARNING_RULE}.</p>}
         <Picks phase={phase} />
       </div>
     </Card>

@@ -79,8 +79,9 @@ def _config() -> dict[str, Any]:
 def _base() -> list[str]:
     config = _config()
     dollar = config["risk_assets"].get(mp.DOLLAR_KEY)
+    warning = [config["indices"].get(mp.SMALL_CAP_KEY), config["risk_assets"].get(mp.GOLD_KEY)]
     return [str(config["indices"]["S&P 500"]), str(config["risk_assets"]["VIX"]), mp.BENCHMARK, *mp.etf_tickers(config),
-            *([str(dollar)] if dollar else [])]
+            *([str(dollar)] if dollar else []), *(str(t) for t in warning if t), *mp.SAFE_ASSETS]
 
 
 def market_phase_for(bundle: dict[str, Any], members: list[str] | None = None,
@@ -112,9 +113,11 @@ def market_phase_for(bundle: dict[str, Any], members: list[str] | None = None,
 
 
 def with_market_phase(bundle: dict[str, Any], stored: pd.DataFrame | None = None) -> dict[str, Any]:
-    """``bundle`` with ``marketPhase`` (the bundle's own when it has one); unchanged when it cannot be made."""
+    """``bundle`` with ``marketPhase``: the bundle's own when it is of the current PHASE_VERSION, otherwise one
+    made from daily prices (a report published before the current rules, e.g. before the R3 warning of
+    2026-12-24); unchanged when it cannot be made."""
 
-    if bundle.get("marketPhase"):
+    if (bundle.get("marketPhase") or {}).get("version", 0) >= mp.PHASE_VERSION:
         return bundle
     phase = market_phase_for(bundle, stored=stored)
     if phase is None:
@@ -131,7 +134,8 @@ def fill_bundles(folder: Path) -> int:
 
     paths = sorted(folder.glob("*.json"))
     missing = [(path, json.loads(path.read_text(encoding="utf-8"))) for path in paths]
-    missing = [(path, bundle) for path, bundle in missing if not bundle.get("marketPhase") and bundle.get("marketDate")]
+    missing = [(path, bundle) for path, bundle in missing
+               if (bundle.get("marketPhase") or {}).get("version", 0) < mp.PHASE_VERSION and bundle.get("marketDate")]
     if not missing:
         return 0
     try:

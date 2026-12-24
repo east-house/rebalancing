@@ -115,11 +115,12 @@ def test_candles_come_from_the_reports_own_prices_up_to_its_market_date():
 
 
 def test_market_phase_is_added_only_from_the_given_report_date_and_only_when_missing():
+    from market_report_pipeline import market_phase as mp
     from market_report_pipeline.backfill_report_improvements import with_phase
 
     def make(bundle, prices):
         assert prices is None
-        return {**bundle, "marketPhase": {"phase": "하락·완만", "backfilled": True}}
+        return {**bundle, "marketPhase": {"version": mp.PHASE_VERSION, "phase": "하락·완만", "backfilled": True}}
 
     old = {"displayDate": "2026-12-22", "marketDate": "2026-12-19"}
     new = {"displayDate": "2026-12-23", "marketDate": "2026-12-22"}
@@ -132,6 +133,10 @@ def test_market_phase_is_added_only_from_the_given_report_date_and_only_when_mis
     assert result["improvementRevision"]["added"] == ["marketPhase"]
     assert with_phase(result, "2026-12-23", None, make) == (result, "already present")
     assert with_phase(new, "2026-12-23", None, lambda bundle, prices: bundle) == (new, "prices not complete")
+    # a phase of an older version (before the R3 warning) is replaced by the current rules' phase
+    older = {**new, "marketPhase": {"version": mp.PHASE_VERSION - 1, "phase": "보합"}}
+    replaced, note = with_phase(older, "2026-12-23", None, make)
+    assert note == "하락·완만" and replaced["marketPhase"]["version"] == mp.PHASE_VERSION
 
 
 def test_phase_backfill_reads_the_reports_stored_prices_and_downloads_only_what_they_lack(monkeypatch):
