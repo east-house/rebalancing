@@ -23,7 +23,6 @@ export type Route =
   | { page: "tools" }
   | { page: "vr" }
   | { page: "portfolio" }
-  | { page: "myPortfolio" }
   | { page: "calculator"; kind: CalculatorKind }
   | { page: "guides" }
   | { page: "glossary" }
@@ -69,7 +68,8 @@ export function parseRoute(pathname: string): Route {
     if (first === "themes") return { page: "theme", slug: second };
     if (first === "tools" && second === "vr") return { page: "vr" };
     if (first === "tools" && second === "portfolio") return { page: "portfolio" };
-    if (first === "portfolio-report" && second === "mine") return { page: "myPortfolio" };
+    // The reader-holdings page was removed on 2026-12-28; its address opens the portfolio report.
+    if (first === "portfolio-report" && second === "mine") return { page: "portfolio" };
     // The swing account was its own page until 2026-12-28; it is now part of the trading report.
     if ((first === "trading" || first === "portfolio-report") && second === "swing") return { page: "trading" };
     if (first === "tools" && (CALCULATORS as readonly string[]).includes(second)) return { page: "calculator", kind: second as CalculatorKind };
@@ -103,7 +103,6 @@ export function pathOf(route: Route): string {
     case "tools": return "/tools";
     case "vr": return "/vr";
     case "portfolio": return "/portfolio-report";
-    case "myPortfolio": return "/portfolio-report/mine";
     case "calculator": return `/tools/${route.kind}`;
     case "guides": return "/guide";
     case "glossary": return "/guide/glossary";
@@ -117,7 +116,7 @@ export function sectionOf(route: Route): Section | undefined {
     case "home": return "home";
     case "market": case "weekly": case "calendar": return "market";
     case "trading": return "trading";
-    case "portfolio": case "myPortfolio": return "portfolio";
+    case "portfolio": return "portfolio";
     case "stocks": case "stock": case "sector": case "theme": return "themes";
     case "tools": case "vr": case "calculator": return "tools";
     case "guides": case "glossary": case "guide": return "guide";
@@ -157,8 +156,7 @@ const STATIC_META: Partial<Record<Route["page"], PageMeta>> = {
   stocks: { title: `테마 및 섹터 — ${BRAND}`, description: "섹터·테마 상대강도 순위와 대장주, 테마별 뉴스와 그날의 가격 반응, 리포트에 등장한 종목·ETF 기록을 한곳에서 봅니다." },
   tools: { title: `투자 도구 — ${BRAND}`, description: "VR 적립식 계산기와 적립식·배당·환율 수익률 계산기를 제공합니다." },
   vr: { title: `${BRAND} — 라오어 VR 적립식`, description: "VR 5.0 적립식의 2주 사이클 V·밴드와 예약 주문표를 계산하고 브라우저에 원장을 이어서 기록합니다.", noindex: true },
-  portfolio: { title: `장기 매매 모의투자 — ${BRAND}`, description: "I1·I2·C1·H2b 장기 매매법마다 지금의 시장 판단, 규칙이 정한 목표 종목과 비중, 같은 규칙으로 운용하는 가상계좌의 보유·체결·손익을 한 화면에서 봅니다." },
-  myPortfolio: { title: `내 포트폴리오 점검 — ${BRAND}`, description: "보유 종목의 평가손익·비중을 최신 종가로 계산하고 추세·실적 일정·시장 국면에 맞춰 점검합니다. 보유 내역은 브라우저에만 저장됩니다.", noindex: true },
+  portfolio: { title: `포트폴리오 리포트 · C1 — ${BRAND}`, description: "장기 매매법 C1(I1 종목 + 하프 켈리 비중 + 남는 몫은 단기국채 ETF)이 지금 읽는 시장 판단, 규칙이 정한 목표 종목과 비중, 같은 규칙으로 운용하는 가상계좌의 보유·체결·손익을 한 화면에서 봅니다." },
   guides: { title: `투자 가이드 — ${BRAND}`, description: "시장 리포트 읽는 법, 이동평균선과 차트 단계, 섹터·테마 강도, 매크로 지표, 적립식 투자의 원리를 설명합니다." },
   glossary: { title: `투자 용어사전 — ${BRAND}`, description: "시장 리포트와 투자 도구에 나오는 용어를 쉬운 말로 풀이합니다." },
   info: { title: BRAND, description: "" },

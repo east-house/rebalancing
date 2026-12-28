@@ -60,17 +60,6 @@ export function i1Signal(current: PortfolioReportPayload, previous?: PortfolioRe
   };
 }
 
-/** "I1 보유" for the target holdings, "I1 후보 n위" for candidates within the hold rank. */
-export function i1Marks(payload: PortfolioReportPayload | null | undefined): Map<string, string> {
-  const marks = new Map<string, string>();
-  if (!payload) return marks;
-  for (const item of payload.candidates) {
-    if (item.rank <= payload.policy.hold_rank) marks.set(item.ticker, `I1 후보 ${item.rank}위`);
-  }
-  for (const item of payload.selection) marks.set(item.ticker, "I1 보유");
-  return marks;
-}
-
 /** The report before `reportDate` in the I1 index (dates compared as written). */
 export function previousReportDate(reports: Array<{ reportDate: string }>, reportDate: string): string | null {
   const earlier = reports.map((item) => item.reportDate).filter((day) => day < reportDate).sort();

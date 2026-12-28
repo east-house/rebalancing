@@ -217,7 +217,7 @@ async function main() {
     { route: { page: "tools" }, body: renderAt({ page: "tools" }, <ToolsPage />) },
     ...(["dca", "dividend", "fx-return"] as CalculatorKind[]).map((kind) => ({ route: { page: "calculator", kind } as Route, body: renderAt({ page: "calculator", kind } as Route, <CalculatorPage kind={kind} />) })),
     { route: { page: "vr" }, body: shell(`<h1>라오어 VR 적립식</h1><p>${esc(routeMeta({ page: "vr" }).description)}</p><p>${link("/guide/vr-method", "VR 적립식의 원리 알아보기")}</p>${renderToString(<PageNotes kind="vr" />)}`) },
-    { route: { page: "portfolio" }, body: shell(`<h1>매매법 모의투자</h1><p>${esc(routeMeta({ page: "portfolio" }).description)}</p><p>${link("/guide/strategy-mock-portfolio", "네 가지 매매법 이해하기")}</p>${renderToString(<PageNotes kind="portfolio" />)}`) },
+    { route: { page: "portfolio" }, body: shell(`<h1>포트폴리오 리포트 · C1</h1><p>${esc(routeMeta({ page: "portfolio" }).description)}</p><p>${link("/guide/strategy-mock-portfolio", "장기 매매법 이해하기")}</p>${renderToString(<PageNotes kind="portfolio" />)}`) },
     { route: { page: "guides" }, body: renderAt({ page: "guides" }, <GuideIndexPage />) },
     { route: { page: "weekly" }, body: renderAt({ page: "weekly" }, <WeeklyIndexPage />), lastmod: WEEKLY_RECAPS[0]?.updated },
     ...WEEKLY_RECAPS.map((recap) => {
@@ -235,7 +235,6 @@ async function main() {
       jsonLd: { "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.description, dateModified: guide.updated, inLanguage: "ko", mainEntityOfPage: `${SITE_ORIGIN}/guide/${guide.slug}`, author: { "@type": "Person", name: "TM (Trade technical Manager)", url: `${SITE_ORIGIN}/about` }, publisher: { "@type": "Organization", name: "TM Reports" } },
     })),
     ...(["about", "privacy", "terms", "contact"] as const).map((kind) => ({ route: { page: "info", kind } as Route, body: renderAt({ page: "info", kind } as Route, <SiteInfoPage kind={kind} />) })),
-    { route: { page: "myPortfolio" }, body: shell(`<h1>내 포트폴리오 점검</h1><p>${esc(routeMeta({ page: "myPortfolio" }).description)}</p><p>${link("/portfolio-report", "장기 매매 모의계좌 보기")}</p>`) },
   ];
   if (data && snapshot) {
     pages.push({ route: { page: "market" }, body: marketHubHtml(data.index, reportHtml(data.reports[0], data.reports[1], data.index.reports)), lastmod: today });

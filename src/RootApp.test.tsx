@@ -95,7 +95,7 @@ describe("RootApp routes", () => {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     expect(await screen.findByRole("heading", { name: "Portfolio report" })).toBeTruthy();
-    expect(document.title).toBe("장기 매매 모의투자 — TM Reports");
+    expect(document.title).toBe("포트폴리오 리포트 · C1 — TM Reports");
     act(() => navigate("/"));
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
   });

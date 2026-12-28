@@ -24,7 +24,7 @@ describe("site routes", () => {
   });
 
   it("round-trips paths and assigns sections", () => {
-    for (const path of ["/", "/market", "/market/2026-11-20", "/trading", "/trading/2026-12-04", "/calendar", "/stocks", "/stocks/AMD", "/tools", "/vr", "/portfolio-report", "/portfolio-report/mine", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
+    for (const path of ["/", "/market", "/market/2026-11-20", "/trading", "/trading/2026-12-04", "/calendar", "/stocks", "/stocks/AMD", "/tools", "/vr", "/portfolio-report", "/tools/dca", "/guide", "/guide/glossary", "/guide/vr-method", "/about"]) {
       expect(pathOf(parseRoute(path))).toBe(path);
     }
     expect(sectionOf(parseRoute("/portfolio-report"))).toBe("portfolio");
@@ -32,7 +32,8 @@ describe("site routes", () => {
     expect(sectionOf(parseRoute("/stocks"))).toBe("themes");
     expect(sectionOf(parseRoute("/sectors/utilities"))).toBe("themes");
     expect(sectionOf(parseRoute("/trading"))).toBe("trading");
-    expect(sectionOf(parseRoute("/portfolio-report/mine"))).toBe("portfolio");
+    // The removed reader-holdings page address opens the portfolio report.
+    expect(parseRoute("/portfolio-report/mine")).toEqual({ page: "portfolio" });
     expect(sectionOf(parseRoute("/privacy"))).toBeUndefined();
   });
 

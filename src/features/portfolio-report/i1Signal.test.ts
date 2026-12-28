@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { fixture } from "./accountTestData";
-import { i1Marks, i1Signal, i1Term, previousReportDate } from "./i1Signal";
+import { i1Signal, i1Term, previousReportDate } from "./i1Signal";
 
 describe("I1 신호 요약", () => {
   it("lists the target holdings with dates as the I1 report states them", () => {
@@ -21,17 +21,6 @@ describe("I1 신호 요약", () => {
 
     expect(signal).toMatchObject({ hasPrevious: true, added: ["Z"], removed: ["D"] });
     expect(signal.candidates.map((item) => item.ticker)).toEqual(["D"]); // held names are not repeated as candidates
-  });
-
-  it("marks holdings and candidates within the hold rank", () => {
-    const payload = { ...fixture(), policy: { ...fixture().policy, hold_rank: 6 } };
-
-    const marks = i1Marks(payload);
-
-    expect(marks.get("A")).toBe("I1 보유");
-    expect(marks.get("Z")).toBe("I1 후보 6위");
-    expect(i1Marks({ ...payload, policy: { ...payload.policy, hold_rank: 5 } }).has("Z")).toBe(false);
-    expect(i1Marks(null).size).toBe(0);
   });
 
   it("finds the report before a date in the index", () => {
