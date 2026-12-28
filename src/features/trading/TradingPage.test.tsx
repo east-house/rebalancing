@@ -24,100 +24,66 @@ vi.mock("../../api/marketReports", async (original) => ({
   })),
 }));
 
-vi.mock("../../api/portfolioReport", async (original) => {
-  const { fixture: i1 } = await import("../portfolio-report/accountTestData");
-  const holdings = (day: string, market: string, swap: [string, string]) => {
-    const payload = i1(day, market);
-    return { ...payload, selection: payload.selection.map((item) => (item.ticker === swap[0] ? { ...item, ticker: swap[1], sector: `Unknown::${swap[1]}` } : item)) };
-  };
-  return {
-    ...(await original<typeof import("../../api/portfolioReport")>()),
-    loadPortfolioReportIndex: vi.fn(async () => ({ reports: [{ reportDate: "2026-12-04", marketDate: "2026-12-03" }, { reportDate: "2026-12-03", marketDate: "2026-12-02" }] })),
-    loadPortfolioReport: vi.fn(async (day: string) => (day === "latest" ? holdings("2026-12-04", "2026-12-03", ["D", "AVGO"]) : holdings("2026-12-03", "2026-12-02", ["D", "D"]))),
-  };
-});
+const swing = vi.hoisted(() => ({
+  account: {
+    startDate: "2026-12-01", initialCash: 10000, cash: 10000, feeRate: 0.001, positions: [], trades: [], days: [], sessions: ["2026-12-03"],
+  } as import("../../api/swingAccount").SwingAccount,
+  session: null as import("../../api/swingAccount").SwingSession | null,
+}));
+vi.mock("../../api/swingAccount", () => ({
+  loadSwingAccount: vi.fn(async () => swing.account),
+  loadSwingSession: vi.fn(async (day: string) => swing.session ?? {
+    date: day, planDate: null, candidates: [], trades: [], stages: { open: null, checks: [], close: null }, bars: {}, closed: false,
+  }),
+}));
 
-describe("매매 리포트 화면", () => {
-  it("shows the environment, event gate, changes, candidates and data caveats", async () => {
-    render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
+const NOW = new Date("2026-12-04T00:00:00Z");
 
-    expect(await screen.findByRole("heading", { name: "오늘의 매매 환경" })).toBeTruthy();
-    expect(screen.getByText("평소의 ×0.5 (중립)")).toBeTruthy();
-    expect(screen.getByText("눌림목 → 조정")).toBeTruthy();
-    expect(screen.getAllByText(/발표 전에는 신규 진입을 보류/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/정보기술 \(Information Technology\)/, { selector: "strong" })).toBeTruthy();
-    expect(screen.getByText("원인 미확인")).toBeTruthy();
-    const table = screen.getByRole("heading", { name: "스윙 후보 (종목 · ETF)" }).closest("section, article, div")!.parentElement!;
-    expect(within(table).getByRole("columnheader", { name: "현재가" })).toBeTruthy();
-    expect(within(table).queryByRole("columnheader", { name: "확인" })).toBeNull();
-    expect(screen.getByText("매매일 실적 발표(장 마감 후)")).toBeTruthy();
-    expect(screen.getByText("거래가 끝난 종목 제외: AES, TECH")).toBeTruthy();
-    // I1 is a long-term method: its signal lives on the portfolio report, not among the swing candidates.
-    expect(screen.queryByRole("heading", { name: "I1 신호" })).toBeNull();
-    expect(screen.queryByText("I1 보유")).toBeNull();
-    // The swing account sits next to the report as a tab of the same section.
-    const tabs = screen.getByRole("navigation", { name: "매매 리포트" });
-    expect(within(tabs).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["매매 리포트", "/trading"], ["스윙 모의계좌", "/trading/swing"]]);
-  });
-
-  it("marks the first candidates in the table, shows take-profit points and opens a candle chart", async () => {
-    render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
-    await screen.findByRole("columnheader", { name: "익절 예상" });
-    expect(screen.queryByRole("region", { name: "먼저 볼 후보" })).toBeNull();
-    const table = screen.getByRole("columnheader", { name: "현재가" }).closest("table")!;
-
-    // CRWD: a pullback with its 50-day stop is marked; AVGO is left out for its trade-date earnings.
-    const crwd = within(table).getByRole("button", { name: /^CRWD/ });
-    const crwdRow = crwd.closest("tr")!;
-    expect(within(crwdRow).getByText("우선 후보")).toBeTruthy();
-    expect(within(crwdRow).getByText("400.00")).toBeTruthy();
-    // ATR 10 above the 400 entry: 2× and 4×.
-    const line = (text: string) => (_: string, element: Element | null) => element?.tagName === "SPAN" && element.textContent === text;
-    expect(within(crwdRow).getByText(line("1차420.00 +5.0%"))).toBeTruthy();
-    expect(within(crwdRow).getByText(line("2차440.00 +10.0%"))).toBeTruthy();
-    expect(within(crwdRow).getByText(line("380.00 −5.0%"))).toBeTruthy();
-    const avgoRow = within(table).getByRole("button", { name: /^AVGO/ }).closest("tr")!;
-    expect(within(avgoRow).queryByText("우선 후보")).toBeNull();
-
-    fireEvent.click(crwd);
-    expect(crwd.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("img", { name: /CRWD 일봉 2개.*손절 380\.00, 1차 익절 420\.00, 2차 익절 440\.00/ })).toBeTruthy();
-    expect(screen.getByTestId("stop-line").querySelector("title")?.textContent).toBe("손절 기준 380.00 (50일선)");
-
-    fireEvent.click(within(table).getByRole("button", { name: /^AVGO/ }));
-    expect(screen.queryByRole("img", { name: /CRWD 일봉/ })).toBeNull();
-    expect(screen.getByText("이 리포트에는 AVGO의 캔들 자료가 없습니다.")).toBeTruthy();
-  });
-
-  it("shows the candidates as cards on a phone: priority first, the rest behind a button", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 767px)", media: query, addEventListener() {}, removeEventListener() {} }));
-    try {
-      render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
-      const first = await screen.findByRole("list", { name: "우선 후보" });
-      expect(screen.queryByRole("columnheader", { name: "현재가" })).toBeNull();
-      expect(within(first).getByRole("button", { name: /^CRWD/ })).toBeTruthy();
-      expect(within(first).getByText(/1차 420\.00 \(\+5\.0%\)/)).toBeTruthy();
-      expect(within(first).getByText(/380\.00 \(−5\.0%\)/)).toBeTruthy();
-      expect(screen.queryByRole("list", { name: "관찰 후보" })).toBeNull();
-
-      fireEvent.click(screen.getByRole("button", { name: /관찰 후보 \d+개 더 보기/ }));
-      const rest = screen.getByRole("list", { name: "관찰 후보" });
-      expect(within(rest).getByRole("button", { name: /^AVGO/ })).toBeTruthy();
-
-      fireEvent.click(within(first).getByRole("button", { name: /^CRWD/ }));
-      expect(screen.getByRole("img", { name: /CRWD 일봉 2개/ })).toBeTruthy();
-    } finally {
-      vi.unstubAllGlobals();
+describe("매매 리포트 화면 (환경 → 매매 대상 → 실제 계좌)", () => {
+  it("shows the three parts in order and none of the old mixed cards", async () => {
+    render(<TradingPage now={NOW} />);
+    expect(await screen.findByRole("heading", { name: "① 현재 환경" })).toBeTruthy();
+    const titles = screen.getAllByRole("heading").map((item) => item.textContent ?? "");
+    const order = ["① 현재 환경", "② 매매 대상", "③ 실제 계좌"].map((name) => titles.findIndex((text) => text.includes(name)));
+    expect(order.every((value, index) => value >= 0 && (index === 0 || value > order[index - 1]))).toBe(true);
+    for (const old of ["오늘의 매매 환경", "매매일 이벤트 위험", "전일 대비 달라진 것", "스윙 후보 (종목 · ETF)", "I1 신호"]) {
+      expect(screen.queryByRole("heading", { name: old })).toBeNull();
     }
+    expect(screen.getByText(/이 리포트에는 4국면 판정이 없습니다/)).toBeTruthy();
+    expect(screen.getByText(/데이터 확인 사항: 거래가 끝난 종목 제외: AES, TECH/)).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "계좌 요약" })).toBeTruthy();
   });
 
-  it("closes the chart when another ticker opens", async () => {
-    render(<TradingPage now={new Date("2026-12-04T00:00:00Z")} />);
-    await screen.findByRole("columnheader", { name: "익절 예상" });
-    const table = screen.getByRole("columnheader", { name: "현재가" }).closest("table")!;
-    fireEvent.click(within(table).getByRole("button", { name: /^CRWD/ }));
-    fireEvent.click(within(table).getByRole("button", { name: /^AVGO/ }));
+  it("lists exactly what the account buys, with its plan before the session, and opens a chart", async () => {
+    render(<TradingPage now={NOW} />);
+    const table = (await screen.findByRole("columnheader", { name: "계좌에서" })).closest("table")!;
+    const crwd = within(table).getByRole("button", { name: /^CRWD/ });
+    const row = crwd.closest("tr")!;
+    expect(within(row).getByText("380.00")).toBeTruthy(); // stop at the 50-day line
+    expect(within(row).getByText("420.00")).toBeTruthy(); // first point, +2 ATR
+    // ×0.5 for the report's 조정 state: $1,000 at 400 → 2 shares.
+    expect(await within(row).findByText("장 시작 매수 예정 (약 2주)")).toBeTruthy();
+    // AVGO reports earnings on the trade date, so it is not a target at all.
+    expect(within(table).queryByRole("button", { name: /^AVGO/ })).toBeNull();
+    fireEvent.click(crwd);
+    expect(screen.getByRole("img", { name: /CRWD 일봉 2개.*손절 380\.00, 1차 익절 420\.00, 2차 익절 440\.00/ })).toBeTruthy();
+    fireEvent.click(crwd);
     expect(screen.queryByRole("img", { name: /CRWD 일봉/ })).toBeNull();
-    expect(screen.getByText("이 리포트에는 AVGO의 캔들 자료가 없습니다.")).toBeTruthy();
+  });
+
+  it("shows what the account actually did once the trade date is traded", async () => {
+    swing.account = { ...swing.account, sessions: ["2026-12-03", "2026-12-04"] };
+    swing.session = {
+      date: "2026-12-04", planDate: "2026-12-04", closed: true, bars: {}, stages: { open: null, checks: [], close: null },
+      candidates: [{ ticker: "CRWD", name: "CrowdStrike", setup: "눌림 매수", stop: 380, stopBasis: "50일선", target1: 420, target2: 440, mddTarget: null, skipped: null }],
+      trades: [{ id: "t1", date: "2026-12-04", at: "2026-12-04T14:30:00Z", ticker: "CRWD", side: "BUY", shares: 2, price: 401.5, fee: 0.8, realizedPnl: 0, reason: "장 시작 매수" }],
+    };
+    try {
+      render(<TradingPage now={NOW} />);
+      expect(await screen.findAllByText("매수 2주 @ 401.50")).toBeTruthy();
+    } finally {
+      swing.account = { ...swing.account, sessions: ["2026-12-03"] };
+      swing.session = null;
+    }
   });
 });

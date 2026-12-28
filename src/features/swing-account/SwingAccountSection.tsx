@@ -1,16 +1,13 @@
 import { useEffect, useState } from "react";
 
+import type { MarketReportBundle } from "../../api/marketReports";
 import { loadSwingAccount, loadSwingSession, type SwingAccount, type SwingPosition, type SwingSession, type SwingTrade } from "../../api/swingAccount";
 import { Link } from "../../app/navigation";
-import AppShell, { PageHeader } from "../../components/AppShell";
-import PageNotes from "../../components/PageNotes";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
 import { Field, NativeSelect } from "../../components/ui/form";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
-import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
-import TradingTabs from "../trading/TradingTabs";
 import FollowCard from "./FollowCard";
 import HoldingsPie from "./HoldingsPie";
 import IntradayChart from "./IntradayChart";
@@ -173,21 +170,30 @@ function SessionView({ session, account }: { session: SwingSession; account: Swi
   );
 }
 
-export default function SwingAccountPage() {
-  const [account, setAccount] = useState<SwingAccount | null | undefined>(undefined);
-  const [day, setDay] = useState("");
-  const [session, setSession] = useState<SwingSession | null>(null);
-  const [error, setError] = useState("");
-  const { report } = useLatestMarketReport();
+export interface SwingAccountState { account: SwingAccount | null | undefined; error: string }
 
+/** The swing mock account (undefined while loading, null before its first session or on error). */
+export function useSwingAccount(): SwingAccountState {
+  const [state, setState] = useState<SwingAccountState>({ account: undefined, error: "" });
   useEffect(() => {
     let live = true;
     loadSwingAccount()
-      .then((value) => { if (live) { setAccount(value); setDay(value?.sessions.at(-1) ?? ""); } })
-      .catch((caught: unknown) => { if (live) { setAccount(null); setError(caught instanceof Error ? caught.message : "계좌를 불러오지 못했습니다."); } });
+      .then((account) => { if (live) setState({ account, error: "" }); })
+      .catch((caught: unknown) => { if (live) setState({ account: null, error: caught instanceof Error ? caught.message : "계좌를 불러오지 못했습니다." }); });
     return () => { live = false; };
   }, []);
+  return state;
+}
 
+/** The session shown first: the report's trade date when the account traded it, else the latest session. */
+function firstDay(account: SwingAccount, preferred?: string | null): string {
+  return preferred && account.sessions.includes(preferred) ? preferred : account.sessions.at(-1) ?? "";
+}
+
+function SessionCard({ account, initialDay }: { account: SwingAccount; initialDay?: string | null }) {
+  const [day, setDay] = useState(() => firstDay(account, initialDay));
+  const [session, setSession] = useState<SwingSession | null>(null);
+  const [error, setError] = useState("");
   useEffect(() => {
     if (!day) return;
     let live = true;
@@ -197,45 +203,50 @@ export default function SwingAccountPage() {
       .catch((caught: unknown) => { if (live) setError(caught instanceof Error ? caught.message : "거래일 기록을 불러오지 못했습니다."); });
     return () => { live = false; };
   }, [day]);
-
   return (
-    <AppShell current="trading" footerNote="4국면 규칙으로 운용하는 스윙 모의계좌">
-      <TradingTabs current="swing" />
-      <PageHeader eyebrow="매매 리포트 · 스윙 모의계좌" title="매매 리포트 후보로 스윙 매매하면?"
-        description={<>
-          <Link href="/trading">매매 리포트</Link>의 스윙 4국면에 따라 국면별 후보를 장 시작에 사고, 1시간마다 손절·익절을 확인한 기록입니다.
-          매수, 매도, 장 종료 때 갱신되며 실제 주문은 하지 않습니다.
-        </>} />
-      <ul className="m-0 grid list-none gap-1 p-0 text-sm" aria-label="매매 규칙">
-        {RULES.map(([label, text]) => <li key={label}><strong className="mr-1.5">{label}</strong><span className="text-muted-foreground">{text}</span></li>)}
-      </ul>
+    <Card className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <CardHeader className="mb-0"><CardTitle>거래일 기록</CardTitle><CardDescription>5분 봉 위에 매수(B)·매도(S) 지점을 표시합니다.</CardDescription></CardHeader>
+        <Field className="w-full sm:w-56">거래일<NativeSelect aria-label="거래일" value={day} onChange={(event) => setDay(event.target.value)}>
+          {[...account.sessions].reverse().map((item) => <option key={item} value={item}>미국장 {item}</option>)}
+        </NativeSelect></Field>
+      </div>
       {error && <Alert role="alert" variant="destructive">{error}</Alert>}
-      {account === undefined && <p role="status" className="m-0 text-sm text-muted-foreground">계좌를 불러오는 중…</p>}
-      {account === null && !error && (
-        <Card><CardHeader className="mb-0"><CardTitle>아직 기록이 없습니다</CardTitle>
-          <CardDescription>첫 거래일 장 시작(미 동부시간 09:35 무렵) 매수 후 기록이 표시됩니다.</CardDescription></CardHeader></Card>
-      )}
-      {account && <>
-        <Summary account={account} />
-        {account.rebuilt && <RebuiltNote account={account} />}
-        <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>보유 종목</CardTitle>
-          <CardDescription>시작 {account.startDate} · 손절·익절 가격은 매수한 날의 매매 리포트 기준</CardDescription></CardHeader>
-          <HoldingsPie account={account} />
-          <Positions positions={account.positions} /></Card>
-        <FollowCard account={account} report={report} />
-        <Card className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <CardHeader className="mb-0"><CardTitle>거래일 기록</CardTitle><CardDescription>5분 봉 위에 매수(B)·매도(S) 지점을 표시합니다.</CardDescription></CardHeader>
-            <Field className="w-full sm:w-56">거래일<NativeSelect aria-label="거래일" value={day} onChange={(event) => setDay(event.target.value)}>
-              {[...account.sessions].reverse().map((item) => <option key={item} value={item}>미국장 {item}</option>)}
-            </NativeSelect></Field>
-          </div>
-          {session ? <SessionView session={session} account={account} /> : <p role="status" className="m-0 text-sm text-muted-foreground">거래일 기록을 불러오는 중…</p>}
-        </Card>
-        <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>전체 체결 내역</CardTitle></CardHeader>
-          <Trades trades={account.trades} empty="아직 체결이 없습니다." /></Card>
-      </>}
-      <PageNotes kind="swing" />
-    </AppShell>
+      {session ? <SessionView session={session} account={account} /> : !error && <p role="status" className="m-0 text-sm text-muted-foreground">거래일 기록을 불러오는 중…</p>}
+    </Card>
+  );
+}
+
+type SectionProps = SwingAccountState & { report: MarketReportBundle | null; initialDay?: string | null };
+
+/** ③ 실제 계좌: what the swing mock account holds and did, and the follow calculator. */
+export default function SwingAccountSection({ account, error, report, initialDay }: SectionProps) {
+  if (error) return <Alert role="alert" variant="destructive">{error}</Alert>;
+  if (account === undefined) return <p role="status" className="m-0 text-sm text-muted-foreground">계좌를 불러오는 중…</p>;
+  if (account === null) {
+    return (
+      <Card><CardHeader className="mb-0"><CardTitle>아직 기록이 없습니다</CardTitle>
+        <CardDescription>첫 거래일 장 시작(미 동부시간 09:35 무렵) 매수 후 기록이 표시됩니다.</CardDescription></CardHeader></Card>
+    );
+  }
+  return (
+    <>
+      <Summary account={account} />
+      {account.rebuilt && <RebuiltNote account={account} />}
+      <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>보유 종목</CardTitle>
+        <CardDescription>시작 {account.startDate} · 손절·익절 가격은 매수한 날의 매매 리포트 기준</CardDescription></CardHeader>
+        <HoldingsPie account={account} />
+        <Positions positions={account.positions} /></Card>
+      <FollowCard account={account} report={report} />
+      <SessionCard key={initialDay ?? ""} account={account} initialDay={initialDay} />
+      <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>전체 체결 내역</CardTitle></CardHeader>
+        <Trades trades={account.trades} empty="아직 체결이 없습니다." /></Card>
+      <details className="rounded-lg border bg-card p-4 text-sm">
+        <summary className="cursor-pointer font-semibold">계좌의 매매 규칙 전체</summary>
+        <ul className="m-0 mt-2 grid list-none gap-1 p-0" aria-label="매매 규칙">
+          {RULES.map(([label, text]) => <li key={label}><strong className="mr-1.5">{label}</strong><span className="text-muted-foreground">{text}</span></li>)}
+        </ul>
+      </details>
+    </>
   );
 }

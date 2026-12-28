@@ -24,7 +24,6 @@ export type Route =
   | { page: "vr" }
   | { page: "portfolio" }
   | { page: "myPortfolio" }
-  | { page: "swing" }
   | { page: "calculator"; kind: CalculatorKind }
   | { page: "guides" }
   | { page: "glossary" }
@@ -71,8 +70,8 @@ export function parseRoute(pathname: string): Route {
     if (first === "tools" && second === "vr") return { page: "vr" };
     if (first === "tools" && second === "portfolio") return { page: "portfolio" };
     if (first === "portfolio-report" && second === "mine") return { page: "myPortfolio" };
-    if (first === "trading" && second === "swing") return { page: "swing" };
-    if (first === "portfolio-report" && second === "swing") return { page: "swing" }; // moved to /trading/swing on 2026-12-28
+    // The swing account was its own page until 2026-12-28; it is now part of the trading report.
+    if ((first === "trading" || first === "portfolio-report") && second === "swing") return { page: "trading" };
     if (first === "tools" && (CALCULATORS as readonly string[]).includes(second)) return { page: "calculator", kind: second as CalculatorKind };
     if (first === "guide" && second === "glossary") return { page: "glossary" };
     if (first === "guide" && /^[a-z0-9-]+$/.test(second)) return { page: "guide", slug: second };
@@ -105,7 +104,6 @@ export function pathOf(route: Route): string {
     case "vr": return "/vr";
     case "portfolio": return "/portfolio-report";
     case "myPortfolio": return "/portfolio-report/mine";
-    case "swing": return "/trading/swing";
     case "calculator": return `/tools/${route.kind}`;
     case "guides": return "/guide";
     case "glossary": return "/guide/glossary";
@@ -118,7 +116,7 @@ export function sectionOf(route: Route): Section | undefined {
   switch (route.page) {
     case "home": return "home";
     case "market": case "weekly": case "calendar": return "market";
-    case "trading": case "swing": return "trading";
+    case "trading": return "trading";
     case "portfolio": case "myPortfolio": return "portfolio";
     case "stocks": case "stock": case "sector": case "theme": return "themes";
     case "tools": case "vr": case "calculator": return "tools";
@@ -154,13 +152,12 @@ const STATIC_META: Partial<Record<Route["page"], PageMeta>> = {
   home: { title: `${BRAND} — 미국 주식 시장 정보와 투자 도구`, description: "매일 정리하는 미국 시장 리포트, 섹터·테마·종목 흐름, 적립식·배당·환율 계산기와 투자 가이드를 한곳에서 확인합니다." },
   market: { title: `미국 시장 데일리 리포트 — ${BRAND}`, description: "미국 시장의 흐름, 위험자산, 주도 섹터·테마와 경제 일정을 날짜별로 정리한 리포트입니다." },
   weekly: { title: `미국 시장 주간 정리 — ${BRAND}`, description: "한 주 동안의 데일리 리포트를 묶어 지수·시장 폭·위험 수준·섹터와 테마 순위가 어떻게 바뀌었는지 정리합니다." },
-  trading: { title: `매매 리포트 — ${BRAND}`, description: "시장 리포트의 국면·일정·대장주를 매매일의 신규 진입 규모, 일정 대응, 스윙 후보(종목·ETF)의 진입·손절 조건으로 정리합니다." },
+  trading: { title: `매매 리포트 — ${BRAND}`, description: "스윙 4국면으로 정한 시장 환경, 그 규칙이 고른 매매 대상, 같은 규칙으로 운용하는 스윙 모의계좌의 보유·체결과 따라 하기 계산기를 한 화면에서 봅니다." },
   calendar: { title: `미국 경제 발표 일정 — ${BRAND}`, description: "최신 시장 리포트에 수집된 미국 공식 경제 발표 일정과 해석 기준을 정리합니다." },
   stocks: { title: `테마 및 섹터 — ${BRAND}`, description: "섹터·테마 상대강도 순위와 대장주, 테마별 뉴스와 그날의 가격 반응, 리포트에 등장한 종목·ETF 기록을 한곳에서 봅니다." },
   tools: { title: `투자 도구 — ${BRAND}`, description: "VR 적립식 계산기와 적립식·배당·환율 수익률 계산기를 제공합니다." },
   vr: { title: `${BRAND} — 라오어 VR 적립식`, description: "VR 5.0 적립식의 2주 사이클 V·밴드와 예약 주문표를 계산하고 브라우저에 원장을 이어서 기록합니다.", noindex: true },
   portfolio: { title: `장기 매매 모의투자 — ${BRAND}`, description: "I1·I2·C1·H2b 장기 매매법을 같은 조건의 가상계좌로 운용하며 I1 신호와 매수·매도, 손익을 기록합니다." },
-  swing: { title: `스윙 매매 모의계좌 — ${BRAND}`, description: "매매 리포트의 스윙 4국면 규칙대로 장 시작에 사고 1시간마다 손절·익절을 확인한 모의 매매 기록을 5분 봉 차트, 따라 하기 계산기와 함께 보여 줍니다." },
   myPortfolio: { title: `내 포트폴리오 점검 — ${BRAND}`, description: "보유 종목의 평가손익·비중을 최신 종가로 계산하고 추세·실적 일정·시장 국면에 맞춰 점검합니다. 보유 내역은 브라우저에만 저장됩니다.", noindex: true },
   guides: { title: `투자 가이드 — ${BRAND}`, description: "시장 리포트 읽는 법, 이동평균선과 차트 단계, 섹터·테마 강도, 매크로 지표, 적립식 투자의 원리를 설명합니다." },
   glossary: { title: `투자 용어사전 — ${BRAND}`, description: "시장 리포트와 투자 도구에 나오는 용어를 쉬운 말로 풀이합니다." },

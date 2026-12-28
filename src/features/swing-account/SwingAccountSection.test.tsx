@@ -6,7 +6,7 @@ import type { MarketPhase } from "../../api/marketReports";
 import { tradingReport } from "../trading/tradingFixture";
 import { priorityCandidates, sizeGuide, swingCandidates } from "../trading/tradingRules";
 import IntradayChart from "./IntradayChart";
-import SwingAccountPage from "./SwingAccountPage";
+import SwingAccountSection, { useSwingAccount } from "./SwingAccountSection";
 import { swingPlan } from "./swingPlan";
 
 const OPEN = Date.parse("2026-12-07T14:30:00Z") / 1000;
@@ -28,9 +28,11 @@ const session: SwingSession = {
 };
 
 const latest = vi.hoisted(() => ({ report: null as import("../../api/marketReports").MarketReportBundle | null }));
-vi.mock("../market-report/useLatestMarketReport", () => ({
-  useLatestMarketReport: () => ({ report: latest.report, index: null, previous: null, error: "", loading: false, available: [] }),
-}));
+/** The trading page loads the account and passes it with the page's report. */
+function SwingAccountPage() {
+  const swing = useSwingAccount();
+  return <SwingAccountSection {...swing} report={latest.report} />;
+}
 
 vi.mock("../../api/swingAccount", () => ({
   loadSwingAccount: vi.fn(async () => account),
@@ -40,8 +42,6 @@ vi.mock("../../api/swingAccount", () => ({
 describe("스윙 매매 모의계좌", () => {
   it("shows the tabs in order, the account and the session's chart with buy and sell markers", async () => {
     render(<SwingAccountPage />);
-    const tabs = screen.getByRole("navigation", { name: "매매 리포트" });
-    expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual(["매매 리포트", "스윙 모의계좌"]);
 
     expect(await screen.findByRole("img", { name: /AAA 5분 봉 3개.*09:30 매수 100\.00, 10:35 매도 95\.00/ })).toBeTruthy();
     expect(screen.getByTestId("buy-marker")).toBeTruthy();

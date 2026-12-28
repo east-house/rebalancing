@@ -36,13 +36,12 @@ describe("site routes", () => {
     expect(sectionOf(parseRoute("/privacy"))).toBeUndefined();
   });
 
-  it("puts the swing account under the trading report and keeps its old address working", () => {
-    expect(parseRoute("/trading/swing")).toEqual({ page: "swing" });
-    expect(pathOf({ page: "swing" })).toBe("/trading/swing");
-    expect(sectionOf({ page: "swing" })).toBe("trading");
-    // Links made before the move open the same page; its canonical URL is the new one.
-    expect(parseRoute("/portfolio-report/swing")).toEqual({ page: "swing" });
-    expect(isSitePath("/portfolio-report/swing")).toBe(true);
+  it("opens the trading report for the swing account's old addresses", () => {
+    // The swing account is part of the trading report since 2026-12-28.
+    for (const path of ["/trading/swing", "/portfolio-report/swing"]) {
+      expect(parseRoute(path)).toEqual({ page: "trading" });
+      expect(isSitePath(path)).toBe(true);
+    }
     expect(parseRoute("/trading/2026-12-04")).toEqual({ page: "trading", date: "2026-12-04" });
   });
 
