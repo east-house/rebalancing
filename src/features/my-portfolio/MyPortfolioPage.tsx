@@ -9,7 +9,7 @@ import { Alert, Badge } from "../../components/ui/feedback";
 import { Field, Input } from "../../components/ui/form";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
-import { useI1Reports } from "../portfolio-report/I1SignalCard";
+import { useI1Reports } from "../portfolio-report/useI1Reports";
 import { holdingCheck, portfolioNotes } from "./checks";
 import PortfolioTabs from "./PortfolioTabs";
 import PortfolioHistory from "./PortfolioHistory";

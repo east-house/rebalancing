@@ -195,11 +195,28 @@ it("downloads each published report once while starting the four strategies toge
   const coreDays = vi.mocked(loadPortfolioCoreQuote).mock.calls.map(call => call[0]);
   expect(coreDays.length).toBe(new Set(coreDays).size);
 }, 30000);
-it("shows the I1 signal with the I1 account and not with the other long-term methods", async () => {
+it("shows the environment, the targets with the account's status, then the account itself", async () => {
   const reports = chain();
   vi.mocked(loadPortfolioReport).mockImplementation(async day => (day === "latest" ? reports.at(-1)! : reports.find(item => item.report_date_kst === day)!));
   render(<PortfolioReportPage {...navigation} />);
-  expect(await screen.findByRole("heading", { name: "I1 신호" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "① 현재 환경" })).toBeTruthy();
+  expect((await screen.findAllByText(/2026\.09\.02 I1 보고서/)).length).toBeGreaterThan(0);
+  const titles = screen.getAllByRole("heading").map(item => item.textContent ?? "");
+  const order = ["① 현재 환경", "② 매매 대상", "③ 실제 계좌"].map(name => titles.indexOf(name));
+  expect(order.every((value, index) => value >= 0 && (index === 0 || value > order[index - 1]))).toBe(true);
+  for (const old of ["I1 신호", "오늘의 운용 판단과 선정 근거", "변경사항과 다음 주문"]) expect(screen.queryByRole("heading", { name: old })).toBeNull();
+  // Before the account starts the I1 picks are listed with I1's equal weights.
+  const table = screen.getByRole("columnheader", { name: "계좌에서" }).closest("table")!;
+  expect(within(table).getAllByText("계좌 시작 전")).toHaveLength(5);
+  expect(within(table).getAllByText("20.0%")).toHaveLength(5);
+  // I2 sets the stock weights by half Kelly once the account runs; the core stays 20%.
   fireEvent.click(within(screen.getByLabelText("매매법 선택")).getByText(/^I2/));
-  await waitFor(() => expect(screen.queryByRole("heading", { name: "I1 신호" })).toBeNull());
+  expect(await within(screen.getByRole("columnheader", { name: "계좌에서" }).closest("table")!).findAllByText("계좌 시작 시 계산")).toHaveLength(4);
+  fireEvent.click(within(screen.getByLabelText("매매법 선택")).getByText(/^I1/));
+  await waitFor(() => expect((screen.getByRole("button", { name: "이 금액으로 계좌 시작" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText("초기 투자금(USD)"), { target: { value: "10000" } });
+  fireEvent.click(screen.getByRole("button", { name: "이 금액으로 계좌 시작" }));
+  expect(await screen.findByLabelText("계좌 손익 요약")).toBeTruthy();
+  const held = screen.getByRole("columnheader", { name: "계좌에서" }).closest("table")!;
+  expect(within(held).getAllByText(/^보유 \d+주 · 비중 /).length).toBeGreaterThan(0);
 });

@@ -10,13 +10,15 @@ import { Alert, Progress } from "../../components/ui/feedback";
 import { Field, Input, NativeSelect } from "../../components/ui/form";
 import { Segmented } from "../../components/ui/segmented";
 import PortfolioTabs from "../my-portfolio/PortfolioTabs";
-import I1SignalCard, { useI1Reports } from "./I1SignalCard";
+import { useI1Reports } from "./useI1Reports";
+import { i1Signal } from "./i1Signal";
+import PortfolioEnvironmentCard from "./PortfolioEnvironmentCard";
+import PortfolioTargetsCard from "./PortfolioTargetsCard";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
-import PortfolioDecisionReport from "./PortfolioDecisionReport";
 import PortfolioPublicationStatus from "./PortfolioPublicationStatus";
 import { CASH_ETF, CORE_ETF, LEGACY_KEY, accountKey, advanceAccount, cashReserveOf, createAccount, isCashEtf, isCore, strategyOf, withCashQuote, withCoreQuote, type PortfolioAccount, type AccountDay } from "./portfolioReportModel";
-import { DEFAULT_CASH, H2B_MAX_STOCKS, H2B_MID_DAY, MissingStrategyInputs, STRATEGIES, h2bMidReached, holdsBil, type StrategyId } from "./portfolioStrategies";
+import { DEFAULT_CASH, H2B_MAX_STOCKS, MissingStrategyInputs, STRATEGIES, h2bMidReached, holdsBil, type StrategyId } from "./portfolioStrategies";
 
 interface Props {
   onOpenReport?: () => void; onOpenPortfolioReport?: () => void; onOpenVr?: () => void;
@@ -292,80 +294,71 @@ export default function PortfolioReportPage(props: Props) {
   const day = account?.days.find(item => item.reportDate === viewDate) ?? account?.days.at(-1);
   const visibleDays = account?.days.filter(item => item.reportDate <= (day?.reportDate ?? "")) ?? [];
   const visibleTrades = account?.trades.filter(item => item.executionDate <= (day?.marketDate ?? "")) ?? [];
-  const pendingWeights = day?.pending?.names.some(item => item.weight !== undefined);
 
   const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
-  // First visit: the start steps come first and the publication schedule follows them.
-  const publicationStatus = <PortfolioPublicationStatus reportDate={day?.reportDate ?? index?.reports[0]?.reportDate} generatedAt={day?.sourceRevision ?? index?.reports.find(item => item.reportDate === (day?.reportDate ?? index.reports[0]?.reportDate))?.generatedAt} />;
+  const signal = i1.current ? i1Signal(i1.current, i1.previous) : null;
+  const cashReserve = account ? cashReserveOf(account) : reserve;
   return <AppShell current="portfolio" {...props} footerNote={`정수 주식으로 추적하는 ${info.label.split(" ")[0]} 가상계좌`}>
       <PortfolioTabs current="strategies" />
       <Segmented label="매매법 선택" value={strategy} onChange={select} items={STRATEGIES.map(item => ({ value: item.id, label: `${item.label}${accounts[item.id] ? "" : " · 미시작"}` }))} className="self-start" />
-      <PageHeader eyebrow={`${info.title} · 정수 주식 운용`} title="내 투자금은 얼마나 변했을까?"
-        description={`${info.summary} 시작일부터 매수·매도와 손익을 이어서 기록하는 가상계좌입니다. 실제 증권사 주문은 실행하지 않습니다.`}
+      <PageHeader eyebrow={`장기 매매 · ${info.title}`} title="포트폴리오 리포트"
+        description="① 이 매매법이 지금 읽는 환경, ② 그 규칙이 정한 매매 대상, ③ 같은 규칙으로 운용하는 가상계좌가 실제로 어떻게 됐는지를 차례로 봅니다. 실제 증권사 주문은 하지 않습니다."
         actions={account && <Button variant="outline" onClick={() => download(account, `${strategy}-account-backup.json`)}><Download /> 계좌 기록 다운로드</Button>} />
       {busy && <div className="flex flex-col gap-2"><p role="status" className="m-0 flex items-center gap-2 text-sm text-subtle-foreground"><RefreshCw className="size-4 animate-spin" /> {progress || "보고서를 확인하고 거래일 순서대로 계좌를 갱신하고 있습니다."}</p>
         {progressCount && <Progress value={progressCount[0]} max={progressCount[1]} label="동시 시작 진행" />}</div>}
       {notice && <Alert role="status" variant="success">{notice}</Alert>}
       {error && <Alert role="alert" variant="destructive">{error}</Alert>}
-      {!firstVisit && publicationStatus}
-      <Comparison accounts={accounts} current={strategy} onSelect={select} />
-      {strategy === "i1" && <I1SignalCard reports={i1} />}
-      {!account && <Card className="flex flex-col gap-4"><CardHeader className="mb-0"><CardTitle>{info.label.split(" ")[0]} 가상계좌 시작하기</CardTitle><CardDescription>정한 날짜부터 이 매매법을 그대로 따라 했다면 지금 얼마가 됐을지 계산합니다. 실제 주문은 하지 않고, 기록은 이 브라우저에만 저장됩니다.</CardDescription></CardHeader>
-        {firstVisit && <ol aria-label="시작 순서" className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-3">
-          {["위에서 매매법을 고릅니다", "시작 보고일과 투자금을 정합니다", "시작하면 새 보고서마다 자동으로 이어서 기록합니다"].map((text, step) => <li key={text} className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm">
-            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{step + 1}</span>{text}</li>)}
-        </ol>}
-        {startControls(true)}
-        <details className={DISCLOSURE}><summary>{info.label.split(" ")[0]} 시작 규칙 자세히</summary><p>시작 보고서의 {info.label.split(" ")[0]} 목표 종목·비중으로 다음 미국 거래일 종가에 가상 매수합니다. 1주 미만은 매수하지 않고 현금으로 남깁니다. {strategy === "i1" ? "현금 비중을 고르면(기본 0%) 매 리밸런싱마다 총자산의 그 비율을 현금으로 두고, 나머지에 매매법의 목표 비중을 같은 비율로 적용합니다." : `${info.label}의 현금 비중은 기존 설계의 계획 현금(기본 40%)을 대신합니다. S&P 500 ETF 20%는 그대로 두고 개별 종목 합계 한도가 (80% − 현금 비중)이 되며, 종목 간 비율은 하프 켈리 계산을 따릅니다.${holdsBil(strategy) ? ` ${info.label}은 이 현금 몫(하프 켈리 미사용분 포함)을 현금 대신 단기국채 ETF(BIL)로 보유합니다.` : ""}${strategy === "h2b" ? " 시작일에는 두 묶음을 같은 시작 보고서로 계산합니다." : ""}`}{strategy !== "i1" && " I2·C1·H2b는 해당 날짜의 계산 자료(수익률)가 게시된 보고일부터 시작할 수 있습니다."}</p></details>
-        {bulkStart}
-        {legacy && strategy === "i1" && <p className="m-0 text-sm text-muted-foreground">이전 방식의 기록은 별도로 보존돼 있습니다. 새 계좌의 체결 내역으로 변환하지 않습니다. <Button variant="link" onClick={() => download(JSON.parse(legacy), "previous-portfolio-backup.json")}>이전 기록 다운로드</Button></p>}</Card>}
-      {firstVisit && publicationStatus}
-      {account && missing.length > 0 && <Card className="flex flex-col gap-4"><CardHeader className="mb-0"><CardTitle>나머지 매매법 동시 시작</CardTitle><CardDescription>아직 시작하지 않은 매매법을 같은 시작 보고일·초기 투자금으로 한 번에 시작합니다. 같은 조건으로 시작하면 매매법 비교표에서 같은 조건의 비교가 됩니다.</CardDescription></CardHeader>
-        {startControls(false)}
-        {bulkStart}</Card>}
-      {account && day && <>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-0.5"><strong className="text-base">시작 {account.startDate} · 초기 투자금 {money(account.initialCapital)} · {reserveLabel(strategy, cashReserveOf(account))}</strong>
-            <span className="text-sm text-muted-foreground">{day.reportDate} 보고서 · 미국 {day.marketDate} 종가 기준{viewDate ? " · 해당 날짜에 저장된 보유 내역과 손익" : ""}</span></div>
-          <Field className="w-full sm:w-72">계좌 조회일<NativeSelect aria-label="계좌 조회일" value={viewDate} onChange={event => setViewDate(event.target.value)}><option value="">최신 계좌</option>{[...account.days].reverse().map(item => <option key={item.reportDate} value={item.reportDate}>{item.reportDate} · 미국장 {item.marketDate}</option>)}</NativeSelect></Field></div>
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6" aria-label="계좌 손익 요약">
-          <div className={cn(metric, "border-primary bg-primary text-primary-foreground")}><span className="text-xs opacity-80">현재 총자산</span><strong className="text-lg tabular-nums">{money(day.equity)}</strong><small className="text-xs opacity-80">주식·ETF 평가액 + 현금</small></div>
-          <div className={metric}><span className="text-xs text-muted-foreground">총손익 / 수익률</span><strong className={cn("text-lg tabular-nums", tone(day.totalPnl))}>{signed(day.totalPnl)}</strong><small className="text-xs text-muted-foreground">{pct(day.returnRate)} · 초기 투자금 대비</small></div>
-          <div className={metric}><span className="text-xs text-muted-foreground">보유 현금 / 비중</span><strong className="text-lg tabular-nums">{money(day.cash)}</strong><small className="text-xs text-muted-foreground">총자산의 {share(allocation(day).cash)} · 정수 매수 후 남은 금액 포함</small></div>
-          <div className={metric}><span className="text-xs text-muted-foreground">S&amp;P 500 ETF 보유 / 비중</span><strong className="text-lg tabular-nums">{money(allocation(day).ivvValue)}</strong><small className="text-xs text-muted-foreground">총자산의 {share(allocation(day).ivv)}</small></div>
-          <div className={metric}><span className="text-xs text-muted-foreground">실현손익</span><strong className="text-lg tabular-nums">{signed(day.realizedPnl)}</strong><small className="text-xs text-muted-foreground">매도로 확정된 손익</small></div>
-          <div className={metric}><span className="text-xs text-muted-foreground">평가손익</span><strong className="text-lg tabular-nums">{signed(day.unrealizedPnl)}</strong><small className="text-xs text-muted-foreground">보유 종목의 미확정 손익</small></div>
-        </section>
-        <AllocationCard day={day} strategy={strategy} reserve={cashReserveOf(account)} />
-        <details className={DISCLOSURE} aria-label="손익 계산 안내">
-          <summary>총손익 = 실현손익 + 평가손익</summary>
-          <p>총손익은 현재 총자산에서 초기 투자금을 뺀 금액입니다. 실현손익은 이미 매도한 주식에서 확정된 손익이고, 평가손익은 아직 보유 중인 주식의 평가액에서 매수원가를 뺀 금액입니다.</p>
-          <p>예: 매도해서 번 돈이 $100이고 보유 주식의 평가손실이 $30이면 총손익은 +$70입니다. 아직 매도가 없으면 총손익과 평가손익이 같습니다.</p>
-        </details>
-        <PortfolioDecisionReport days={visibleDays} releaseId={index?.releaseId} strategy={strategy} cashReserve={cashReserveOf(account)} />
-        <Card className="flex flex-col gap-2"><CardTitle>변경사항과 다음 주문</CardTitle>
-          <p className="m-0 text-sm">{day.trades.length ? `미국 ${day.marketDate} 종가로 ${day.trades.length}건의 매매를 반영했습니다.` : "이 보고일에 새로 반영된 체결은 없습니다."}</p>
-          {day.pending ? <div className="flex flex-col gap-1 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn"><strong>{day.pending.reason}</strong><p className="m-0">판단에 사용한 미국장 {day.pending.signalDate} → 체결 예정 미국장 {day.pending.executionDate}</p><p className="m-0">목표 종목: {pendingWeights ? day.pending.names.map(item => `${item.ticker} ${share(item.weight ?? 0)}`).join(" · ") + ` · 계획 현금 ${share(Math.max(0, 1 - day.pending.names.reduce((sum, item) => sum + (item.weight ?? 0), 0)))}` : `${day.pending.names.map(item => item.ticker).join(" · ")} · 동일비중`}</p><p className="m-0">해당 거래일 종가가 확인되는 보고서에서 정수 수량을 계산해 자동 반영합니다.</p></div> : <p className="m-0 text-sm text-muted-foreground">현재 보유를 유지합니다. 매월 첫 보고일에 종목과 목표비중을 다시 확인합니다.{strategy === "h2b" ? ` 월중 묶음은 매월 미국장 ${H2B_MID_DAY}일 이전 마지막 거래일 종가를 기준으로 하는 보고서에서 다시 확인합니다.` : ""}</p>}
-          <details className={DISCLOSURE}><summary>누적 변경 알림 ({visibleDays.filter(item => item.trades.length || item.pending?.reportDate === item.reportDate).length})</summary>{visibleDays.filter(item => item.trades.length || item.pending?.reportDate === item.reportDate).map(item => <p key={item.reportDate}>{item.reportDate} · {item.trades.length ? `${item.trades.length}건 체결` : item.pending?.reason}</p>)}</details>
-        </Card>
-        <Card><EquityChart days={visibleDays} capital={account.initialCapital} /></Card>
-        <Card><CardHeader><CardTitle>보유 종목과 수익</CardTitle><CardDescription>평균매수단가는 매수 비용을 포함합니다. 비중은 총자산(현금 포함) 대비입니다. S&amp;P 500 ETF(SPYM, IVV 대체)는 시장 코어로 따로 표시합니다.</CardDescription>
-          {(day.targetNames ?? []).some(ticker => !day.holdings.some(item => item.ticker === ticker)) && <CardDescription>목표 종목 중 미보유: {(day.targetNames ?? []).filter(ticker => !day.holdings.some(item => item.ticker === ticker)).join(" · ")}. 배정금액으로 1주를 살 수 없으면 해당 금액은 현금으로 남깁니다.</CardDescription>}</CardHeader>
-          {!day.holdings.length ? <p className="m-0 text-sm text-muted-foreground">아직 체결된 보유 종목이 없습니다. 주문 대기 또는 1주 매수에 필요한 금액 부족으로 현금을 보유하고 있습니다.</p> : <Table minWidth={980} stack><THead><Tr><Th>종목</Th><Th>구분</Th><Th className="text-right">비중</Th><Th>최초 매수일 / 최근 매수일</Th><Th className="text-right">수량</Th><Th className="text-right">평균매수단가</Th><Th className="text-right">기준 종가</Th><Th className="text-right">매수원가</Th><Th className="text-right">평가액</Th><Th className="text-right">평가손익</Th><Th className="text-right">수익률</Th></Tr></THead><TBody>
-            {[...day.holdings].sort((a, b) => { const order = (t: string) => isCore(t) ? 0 : isCashEtf(t) ? 2 : 1; return order(a.ticker) - order(b.ticker) || b.value - a.value; }).map(item => <Tr key={item.ticker}><Td><strong className={cn(isCore(item.ticker) && "text-[#4f6d8f]", isCashEtf(item.ticker) && "text-[#9a6a12]")}>{item.ticker}</strong><small>{item.name}</small></Td><Td>{isCore(item.ticker) ? "시장 ETF(코어)" : isCashEtf(item.ticker) ? "현금 대체(단기국채 ETF)" : "개별 주식"}</Td><Td className="text-right">{share(item.value / day.equity)}</Td><Td>{item.firstBuyDate}<small>{item.lastBuyDate}</small></Td><Td className="text-right">{item.shares}주</Td><Td className="text-right">{money(item.cost / item.shares)}</Td><Td className="text-right">{money(item.close)}</Td><Td className="text-right">{money(item.cost)}</Td><Td className="text-right">{money(item.value)}</Td><Td className={cn("text-right font-semibold", tone(item.pnl))}>{signed(item.pnl)}</Td><Td className={cn("text-right", tone(item.returnRate))}>{pct(item.returnRate)}</Td></Tr>)}
-            <Tr className="bg-muted/60"><Td><strong>현금</strong></Td><Td>현금</Td><Td className="text-right">{share(day.cash / day.equity)}</Td><Td colSpan={5}>—</Td><Td className="text-right">{money(day.cash)}</Td><Td colSpan={2}>—</Td></Tr>
-          </TBody></Table>}
-        </Card>
-        <Card><CardHeader><CardTitle>매수·매도 내역</CardTitle><CardDescription>매매는 가상 체결이며, 편도 거래비용 0.10%를 반영합니다. 날짜는 미국 체결 거래일입니다.</CardDescription></CardHeader>
-          {!visibleTrades.length ? <p className="m-0 text-sm text-muted-foreground">체결 내역이 없습니다.</p> : <Table minWidth={920} stack><THead><Tr><Th>체결일</Th><Th>종목</Th><Th>매매</Th><Th className="text-right">수량</Th><Th className="text-right">체결가</Th><Th className="text-right">거래금액</Th><Th className="text-right">거래비용</Th><Th className="text-right">실현손익</Th><Th>변경 사유 / 판단 기준일</Th></Tr></THead><TBody>{[...visibleTrades].reverse().map(item => <Tr key={item.id}><Td>{item.executionDate}</Td><Td className="font-semibold">{item.ticker}</Td><Td className={item.side === "BUY" ? "text-buy" : "text-sell"}>{item.side === "BUY" ? "매수" : "매도"}</Td><Td className="text-right">{item.shares}주</Td><Td className="text-right">{money(item.price)}</Td><Td className="text-right">{money(item.shares * item.price)}</Td><Td className="text-right">{money(item.fee)}</Td><Td className={cn("text-right", item.side === "SELL" && tone(item.realizedPnl))}>{item.side === "SELL" ? signed(item.realizedPnl) : "—"}</Td><Td className="min-w-56 whitespace-normal">{item.reason}<small>미국 {item.signalDate} 종가</small></Td></Tr>)}</TBody></Table>}
-        </Card>
-        <Card><CardHeader><CardTitle>일별 자산 기록</CardTitle></CardHeader><Table minWidth={900} stack><THead><Tr><Th>한국 보고일</Th><Th>미국장 기준일</Th><Th className="text-right">총자산</Th><Th className="text-right">현금</Th><Th className="text-right">현금 비중</Th><Th className="text-right">단기국채 BIL 비중</Th><Th className="text-right">S&amp;P 500 ETF 비중</Th><Th className="text-right">총손익</Th><Th className="text-right">수익률</Th><Th className="text-right">체결</Th></Tr></THead><TBody>{[...visibleDays].reverse().map(item => { const mix = allocation(item); return <Tr key={item.reportDate}><Td><Button variant="link" onClick={() => setViewDate(item.reportDate)}>{item.reportDate}</Button></Td><Td>{item.marketDate}</Td><Td className="text-right">{money(item.equity)}</Td><Td className="text-right">{money(item.cash)}</Td><Td className="text-right">{share(mix.cash)}</Td><Td className="text-right">{share(mix.bil)}</Td><Td className="text-right">{share(mix.ivv)}</Td><Td className={cn("text-right", tone(item.totalPnl))}>{signed(item.totalPnl)}</Td><Td className={cn("text-right", tone(item.returnRate))}>{pct(item.returnRate)}</Td><Td className="text-right">{item.trades.length}건</Td></Tr>; })}</TBody></Table></Card>
-        <Button variant="destructive" className="self-start" disabled={busy} onClick={() => {
-          if (!window.confirm(`현재 ${info.label.split(" ")[0]} 계좌를 백업 보관하고 새 시작일·투자금·현금 비중으로 시작할까요?`)) return;
-          try { localStorage.setItem(`${accountKey(strategy)}.previous`, JSON.stringify(account)); localStorage.removeItem(accountKey(strategy)); setAccounts(previous => ({ ...previous, [strategy]: null })); setViewDate(""); }
-          catch { setError("기존 계좌를 보존하지 못해 새 계좌 전환을 중단했습니다."); }
-        }}>기존 계좌를 보관하고 새로 시작</Button>
-      </>}
+      <PortfolioEnvironmentCard info={info} signal={signal} signalError={i1.error} day={day ?? null} reserveText={reserveLabel(strategy, cashReserve)} />
+      <PortfolioTargetsCard strategy={strategy} signal={signal} day={day ?? null} cashReserve={cashReserve} />
+      <section aria-labelledby="portfolio-account-heading" className="flex flex-col gap-4">
+        <h2 id="portfolio-account-heading" className="m-0 text-lg font-bold">③ 실제 계좌</h2>
+        {!account && <Card className="flex flex-col gap-4"><CardHeader className="mb-0"><CardTitle>{info.label.split(" ")[0]} 가상계좌 시작하기</CardTitle><CardDescription>정한 날짜부터 이 매매법을 그대로 따라 했다면 지금 얼마가 됐을지 계산합니다. 실제 주문은 하지 않고, 기록은 이 브라우저에만 저장됩니다.</CardDescription></CardHeader>
+          {firstVisit && <ol aria-label="시작 순서" className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-3">
+            {["위에서 매매법을 고릅니다", "시작 보고일과 투자금을 정합니다", "시작하면 새 보고서마다 자동으로 이어서 기록합니다"].map((text, step) => <li key={text} className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{step + 1}</span>{text}</li>)}
+          </ol>}
+          {startControls(true)}
+          <details className={DISCLOSURE}><summary>{info.label.split(" ")[0]} 시작 규칙 자세히</summary><p>시작 보고서의 {info.label.split(" ")[0]} 목표 종목·비중으로 다음 미국 거래일 종가에 가상 매수합니다. 1주 미만은 매수하지 않고 현금으로 남깁니다. {strategy === "i1" ? "현금 비중을 고르면(기본 0%) 매 리밸런싱마다 총자산의 그 비율을 현금으로 두고, 나머지에 매매법의 목표 비중을 같은 비율로 적용합니다." : `${info.label}의 현금 비중은 기존 설계의 계획 현금(기본 40%)을 대신합니다. S&P 500 ETF 20%는 그대로 두고 개별 종목 합계 한도가 (80% − 현금 비중)이 되며, 종목 간 비율은 하프 켈리 계산을 따릅니다.${holdsBil(strategy) ? ` ${info.label}은 이 현금 몫(하프 켈리 미사용분 포함)을 현금 대신 단기국채 ETF(BIL)로 보유합니다.` : ""}${strategy === "h2b" ? " 시작일에는 두 묶음을 같은 시작 보고서로 계산합니다." : ""}`}{strategy !== "i1" && " I2·C1·H2b는 해당 날짜의 계산 자료(수익률)가 게시된 보고일부터 시작할 수 있습니다."}</p></details>
+          {bulkStart}
+          {legacy && strategy === "i1" && <p className="m-0 text-sm text-muted-foreground">이전 방식의 기록은 별도로 보존돼 있습니다. 새 계좌의 체결 내역으로 변환하지 않습니다. <Button variant="link" onClick={() => download(JSON.parse(legacy), "previous-portfolio-backup.json")}>이전 기록 다운로드</Button></p>}</Card>}
+          {account && missing.length > 0 && <Card className="flex flex-col gap-4"><CardHeader className="mb-0"><CardTitle>나머지 매매법 동시 시작</CardTitle><CardDescription>아직 시작하지 않은 매매법을 같은 시작 보고일·초기 투자금으로 한 번에 시작합니다. 같은 조건으로 시작하면 매매법 비교표에서 같은 조건의 비교가 됩니다.</CardDescription></CardHeader>
+          {startControls(false)}
+          {bulkStart}</Card>}
+          {account && day && <>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-0.5"><strong className="text-base">시작 {account.startDate} · 초기 투자금 {money(account.initialCapital)} · {reserveLabel(strategy, cashReserveOf(account))}</strong>
+              <span className="text-sm text-muted-foreground">{day.reportDate} 보고서 · 미국 {day.marketDate} 종가 기준{viewDate ? " · 해당 날짜에 저장된 보유 내역과 손익" : ""}</span></div>
+            <Field className="w-full sm:w-72">계좌 조회일<NativeSelect aria-label="계좌 조회일" value={viewDate} onChange={event => setViewDate(event.target.value)}><option value="">최신 계좌</option>{[...account.days].reverse().map(item => <option key={item.reportDate} value={item.reportDate}>{item.reportDate} · 미국장 {item.marketDate}</option>)}</NativeSelect></Field></div>
+          <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6" aria-label="계좌 손익 요약">
+            <div className={cn(metric, "border-primary bg-primary text-primary-foreground")}><span className="text-xs opacity-80">현재 총자산</span><strong className="text-lg tabular-nums">{money(day.equity)}</strong><small className="text-xs opacity-80">주식·ETF 평가액 + 현금</small></div>
+            <div className={metric}><span className="text-xs text-muted-foreground">총손익 / 수익률</span><strong className={cn("text-lg tabular-nums", tone(day.totalPnl))}>{signed(day.totalPnl)}</strong><small className="text-xs text-muted-foreground">{pct(day.returnRate)} · 초기 투자금 대비</small></div>
+            <div className={metric}><span className="text-xs text-muted-foreground">보유 현금 / 비중</span><strong className="text-lg tabular-nums">{money(day.cash)}</strong><small className="text-xs text-muted-foreground">총자산의 {share(allocation(day).cash)} · 정수 매수 후 남은 금액 포함</small></div>
+            <div className={metric}><span className="text-xs text-muted-foreground">S&amp;P 500 ETF 보유 / 비중</span><strong className="text-lg tabular-nums">{money(allocation(day).ivvValue)}</strong><small className="text-xs text-muted-foreground">총자산의 {share(allocation(day).ivv)}</small></div>
+            <div className={metric}><span className="text-xs text-muted-foreground">실현손익</span><strong className="text-lg tabular-nums">{signed(day.realizedPnl)}</strong><small className="text-xs text-muted-foreground">매도로 확정된 손익</small></div>
+            <div className={metric}><span className="text-xs text-muted-foreground">평가손익</span><strong className="text-lg tabular-nums">{signed(day.unrealizedPnl)}</strong><small className="text-xs text-muted-foreground">보유 종목의 미확정 손익</small></div>
+          </section>
+          <AllocationCard day={day} strategy={strategy} reserve={cashReserveOf(account)} />
+            <Card><EquityChart days={visibleDays} capital={account.initialCapital} /></Card>
+          <Card><CardHeader><CardTitle>보유 종목과 수익</CardTitle><CardDescription>평균매수단가는 매수 비용을 포함합니다. 비중은 총자산(현금 포함) 대비입니다. S&amp;P 500 ETF(SPYM, IVV 대체)는 시장 코어로 따로 표시합니다.</CardDescription>
+            {(day.targetNames ?? []).some(ticker => !day.holdings.some(item => item.ticker === ticker)) && <CardDescription>목표 종목 중 미보유: {(day.targetNames ?? []).filter(ticker => !day.holdings.some(item => item.ticker === ticker)).join(" · ")}. 배정금액으로 1주를 살 수 없으면 해당 금액은 현금으로 남깁니다.</CardDescription>}</CardHeader>
+            {!day.holdings.length ? <p className="m-0 text-sm text-muted-foreground">아직 체결된 보유 종목이 없습니다. 주문 대기 또는 1주 매수에 필요한 금액 부족으로 현금을 보유하고 있습니다.</p> : <Table minWidth={980} stack><THead><Tr><Th>종목</Th><Th>구분</Th><Th className="text-right">비중</Th><Th>최초 매수일 / 최근 매수일</Th><Th className="text-right">수량</Th><Th className="text-right">평균매수단가</Th><Th className="text-right">기준 종가</Th><Th className="text-right">매수원가</Th><Th className="text-right">평가액</Th><Th className="text-right">평가손익</Th><Th className="text-right">수익률</Th></Tr></THead><TBody>
+              {[...day.holdings].sort((a, b) => { const order = (t: string) => isCore(t) ? 0 : isCashEtf(t) ? 2 : 1; return order(a.ticker) - order(b.ticker) || b.value - a.value; }).map(item => <Tr key={item.ticker}><Td><strong className={cn(isCore(item.ticker) && "text-[#4f6d8f]", isCashEtf(item.ticker) && "text-[#9a6a12]")}>{item.ticker}</strong><small>{item.name}</small></Td><Td>{isCore(item.ticker) ? "시장 ETF(코어)" : isCashEtf(item.ticker) ? "현금 대체(단기국채 ETF)" : "개별 주식"}</Td><Td className="text-right">{share(item.value / day.equity)}</Td><Td>{item.firstBuyDate}<small>{item.lastBuyDate}</small></Td><Td className="text-right">{item.shares}주</Td><Td className="text-right">{money(item.cost / item.shares)}</Td><Td className="text-right">{money(item.close)}</Td><Td className="text-right">{money(item.cost)}</Td><Td className="text-right">{money(item.value)}</Td><Td className={cn("text-right font-semibold", tone(item.pnl))}>{signed(item.pnl)}</Td><Td className={cn("text-right", tone(item.returnRate))}>{pct(item.returnRate)}</Td></Tr>)}
+              <Tr className="bg-muted/60"><Td><strong>현금</strong></Td><Td>현금</Td><Td className="text-right">{share(day.cash / day.equity)}</Td><Td colSpan={5}>—</Td><Td className="text-right">{money(day.cash)}</Td><Td colSpan={2}>—</Td></Tr>
+            </TBody></Table>}
+          </Card>
+          <Card><CardHeader><CardTitle>매수·매도 내역</CardTitle><CardDescription>매매는 가상 체결이며, 편도 거래비용 0.10%를 반영합니다. 날짜는 미국 체결 거래일입니다.</CardDescription></CardHeader>
+            {!visibleTrades.length ? <p className="m-0 text-sm text-muted-foreground">체결 내역이 없습니다.</p> : <Table minWidth={920} stack><THead><Tr><Th>체결일</Th><Th>종목</Th><Th>매매</Th><Th className="text-right">수량</Th><Th className="text-right">체결가</Th><Th className="text-right">거래금액</Th><Th className="text-right">거래비용</Th><Th className="text-right">실현손익</Th><Th>변경 사유 / 판단 기준일</Th></Tr></THead><TBody>{[...visibleTrades].reverse().map(item => <Tr key={item.id}><Td>{item.executionDate}</Td><Td className="font-semibold">{item.ticker}</Td><Td className={item.side === "BUY" ? "text-buy" : "text-sell"}>{item.side === "BUY" ? "매수" : "매도"}</Td><Td className="text-right">{item.shares}주</Td><Td className="text-right">{money(item.price)}</Td><Td className="text-right">{money(item.shares * item.price)}</Td><Td className="text-right">{money(item.fee)}</Td><Td className={cn("text-right", item.side === "SELL" && tone(item.realizedPnl))}>{item.side === "SELL" ? signed(item.realizedPnl) : "—"}</Td><Td className="min-w-56 whitespace-normal">{item.reason}<small>미국 {item.signalDate} 종가</small></Td></Tr>)}</TBody></Table>}
+          </Card>
+          <Card><CardHeader><CardTitle>일별 자산 기록</CardTitle></CardHeader><Table minWidth={900} stack><THead><Tr><Th>한국 보고일</Th><Th>미국장 기준일</Th><Th className="text-right">총자산</Th><Th className="text-right">현금</Th><Th className="text-right">현금 비중</Th><Th className="text-right">단기국채 BIL 비중</Th><Th className="text-right">S&amp;P 500 ETF 비중</Th><Th className="text-right">총손익</Th><Th className="text-right">수익률</Th><Th className="text-right">체결</Th></Tr></THead><TBody>{[...visibleDays].reverse().map(item => { const mix = allocation(item); return <Tr key={item.reportDate}><Td><Button variant="link" onClick={() => setViewDate(item.reportDate)}>{item.reportDate}</Button></Td><Td>{item.marketDate}</Td><Td className="text-right">{money(item.equity)}</Td><Td className="text-right">{money(item.cash)}</Td><Td className="text-right">{share(mix.cash)}</Td><Td className="text-right">{share(mix.bil)}</Td><Td className="text-right">{share(mix.ivv)}</Td><Td className={cn("text-right", tone(item.totalPnl))}>{signed(item.totalPnl)}</Td><Td className={cn("text-right", tone(item.returnRate))}>{pct(item.returnRate)}</Td><Td className="text-right">{item.trades.length}건</Td></Tr>; })}</TBody></Table></Card>
+          <Button variant="destructive" className="self-start" disabled={busy} onClick={() => {
+            if (!window.confirm(`현재 ${info.label.split(" ")[0]} 계좌를 백업 보관하고 새 시작일·투자금·현금 비중으로 시작할까요?`)) return;
+            try { localStorage.setItem(`${accountKey(strategy)}.previous`, JSON.stringify(account)); localStorage.removeItem(accountKey(strategy)); setAccounts(previous => ({ ...previous, [strategy]: null })); setViewDate(""); }
+            catch { setError("기존 계좌를 보존하지 못해 새 계좌 전환을 중단했습니다."); }
+          }}>기존 계좌를 보관하고 새로 시작</Button>
+          </>}
+        <Comparison accounts={accounts} current={strategy} onSelect={select} />
+      </section>
+      <PortfolioPublicationStatus reportDate={day?.reportDate ?? index?.reports[0]?.reportDate} generatedAt={day?.sourceRevision ?? index?.reports.find(item => item.reportDate === (day?.reportDate ?? index.reports[0]?.reportDate))?.generatedAt} />
       <p className="m-0 text-xs text-muted-foreground">계좌는 이 브라우저에 매매법별로 따로 저장됩니다. 새 보고서는 날짜순으로 이어서 처리하며, 이미 기록한 체결은 새로고침으로 중복 실행하거나 과거 가격 개정으로 다시 쓰지 않습니다. 과거 보고서에 기반한 재구성 결과입니다.</p>
       <PageNotes kind="portfolio" />
   </AppShell>;
