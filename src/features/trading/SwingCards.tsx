@@ -8,7 +8,7 @@ import CandleChart from "./CandleChart";
 import { price, SETUP_BADGE, targetLines } from "./swingDisplay";
 import type { SwingCandidate } from "./tradingRules";
 
-type CardProps = { item: SwingCandidate; i1?: string; isPriority: boolean; open: boolean; onToggle: () => void; bars: CandleBar[] | undefined };
+type CardProps = { item: SwingCandidate; isPriority: boolean; open: boolean; onToggle: () => void; bars: CandleBar[] | undefined };
 
 /** The numbers that decide the trade: price, stop and take-profit points. */
 function Levels({ item }: { item: SwingCandidate }) {
@@ -35,7 +35,7 @@ function Levels({ item }: { item: SwingCandidate }) {
   );
 }
 
-function SwingCard({ item, i1, isPriority, open, onToggle, bars }: CardProps) {
+function SwingCard({ item, isPriority, open, onToggle, bars }: CardProps) {
   return (
     <li className={`grid gap-2 rounded-lg border p-3 ${isPriority ? "border-primary/40 bg-primary-soft/40" : "border-border"}`}>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -57,9 +57,8 @@ function SwingCard({ item, i1, isPriority, open, onToggle, bars }: CardProps) {
         진입: {item.entry}
         {item.plan && <span className="text-muted-foreground"> (참고 {price(item.plan.entry)} · {item.plan.entryBasis})</span>}
       </p>
-      {(i1 || item.warnings.length > 0) && (
+      {item.warnings.length > 0 && (
         <div className="flex flex-wrap gap-1">
-          {i1 && <Badge variant="primary">{i1}</Badge>}
           {item.warnings.map((warning) => <Badge key={warning} variant="warning">{warning}</Badge>)}
         </div>
       )}
@@ -78,19 +77,18 @@ function SwingCard({ item, i1, isPriority, open, onToggle, bars }: CardProps) {
 type Props = {
   rows: SwingCandidate[];
   priority: Set<string>;
-  i1: Map<string, string>;
   candles: Record<string, CandleBar[]> | undefined;
   openKey: string | null;
   onToggle: (key: string) => void;
 };
 
 /** Phone layout: the priority candidates as cards, the other candidates folded behind a button. */
-export default function SwingCards({ rows, priority, i1, candles, openKey, onToggle }: Props) {
+export default function SwingCards({ rows, priority, candles, openKey, onToggle }: Props) {
   const [showAll, setShowAll] = useState(false);
   const first = rows.filter((item) => priority.has(item.key));
   const rest = rows.filter((item) => !priority.has(item.key));
   const card = (item: SwingCandidate) => (
-    <SwingCard key={item.key} item={item} i1={i1.get(item.ticker)} isPriority={priority.has(item.key)}
+    <SwingCard key={item.key} item={item} isPriority={priority.has(item.key)}
       open={openKey === item.key} onToggle={() => onToggle(item.key)} bars={candles?.[item.ticker]} />
   );
   if (!rows.length) return <p className="m-0 text-sm text-muted-foreground">조건을 충족한 후보가 없습니다.</p>;

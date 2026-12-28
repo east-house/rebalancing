@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, cleanup, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadPortfolioCashQuote, loadPortfolioCoreQuote, loadPortfolioReport, loadPortfolioReportIndex, loadPortfolioStrategyInputs } from "../../api/portfolioReport";
 import { ACCOUNT_KEY, LEGACY_KEY } from "./portfolioReportModel";
@@ -195,3 +195,11 @@ it("downloads each published report once while starting the four strategies toge
   const coreDays = vi.mocked(loadPortfolioCoreQuote).mock.calls.map(call => call[0]);
   expect(coreDays.length).toBe(new Set(coreDays).size);
 }, 30000);
+it("shows the I1 signal with the I1 account and not with the other long-term methods", async () => {
+  const reports = chain();
+  vi.mocked(loadPortfolioReport).mockImplementation(async day => (day === "latest" ? reports.at(-1)! : reports.find(item => item.report_date_kst === day)!));
+  render(<PortfolioReportPage {...navigation} />);
+  expect(await screen.findByRole("heading", { name: "I1 신호" })).toBeTruthy();
+  fireEvent.click(within(screen.getByLabelText("매매법 선택")).getByText(/^I2/));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "I1 신호" })).toBeNull());
+});

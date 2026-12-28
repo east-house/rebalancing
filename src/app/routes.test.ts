@@ -36,6 +36,16 @@ describe("site routes", () => {
     expect(sectionOf(parseRoute("/privacy"))).toBeUndefined();
   });
 
+  it("puts the swing account under the trading report and keeps its old address working", () => {
+    expect(parseRoute("/trading/swing")).toEqual({ page: "swing" });
+    expect(pathOf({ page: "swing" })).toBe("/trading/swing");
+    expect(sectionOf({ page: "swing" })).toBe("trading");
+    // Links made before the move open the same page; its canonical URL is the new one.
+    expect(parseRoute("/portfolio-report/swing")).toEqual({ page: "swing" });
+    expect(isSitePath("/portfolio-report/swing")).toBe(true);
+    expect(parseRoute("/trading/2026-12-04")).toEqual({ page: "trading", date: "2026-12-04" });
+  });
+
   it("routes the weekly recaps under the market section", () => {
     expect(parseRoute("/market/weekly")).toEqual({ page: "weekly" });
     expect(parseRoute("/market/weekly/2026-12-14")).toEqual({ page: "weekly", week: "2026-12-14" });

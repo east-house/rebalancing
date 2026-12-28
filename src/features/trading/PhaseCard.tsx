@@ -153,7 +153,7 @@ export default function PhaseCard({ report }: { report: MarketReportBundle }) {
         <CardTitle className="flex items-center gap-2"><Layers className="size-4 text-primary" />스윙 4국면</CardTitle>
         <CardDescription>
           미국장 {koreanDate(phase.marketDate)} 종가까지로 정한 국면을 매매일 {koreanDate(report.tradeDate ?? "")}에 적용합니다.
-          국면은 같은 판정이 {phase.confirmSessions}거래일 이어질 때 바뀝니다. <Link href="/swing">스윙 모의 계좌</Link>가 이 규칙으로 매매합니다.
+          국면은 같은 판정이 {phase.confirmSessions}거래일 이어질 때 바뀝니다. <Link href="/trading/swing">스윙 모의 계좌</Link>가 이 규칙으로 매매합니다.
         </CardDescription>
       </CardHeader>
       <dl className="grid gap-3 sm:grid-cols-3">

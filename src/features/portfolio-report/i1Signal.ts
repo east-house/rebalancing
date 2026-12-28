@@ -1,5 +1,5 @@
 /**
- * The I1 signal as the trading report shows it: the target holdings of the latest published I1
+ * The I1 signal as the portfolio report shows it: the target holdings of the latest published I1
  * report, what entered or left since the report before it, and the next-ranked candidates. The
  * I1 rules themselves are not touched; dates are shown exactly as the I1 report states them.
  */

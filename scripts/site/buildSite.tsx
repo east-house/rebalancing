@@ -235,7 +235,7 @@ async function main() {
       jsonLd: { "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.description, dateModified: guide.updated, inLanguage: "ko", mainEntityOfPage: `${SITE_ORIGIN}/guide/${guide.slug}`, author: { "@type": "Person", name: "TM (Trade technical Manager)", url: `${SITE_ORIGIN}/about` }, publisher: { "@type": "Organization", name: "TM Reports" } },
     })),
     ...(["about", "privacy", "terms", "contact"] as const).map((kind) => ({ route: { page: "info", kind } as Route, body: renderAt({ page: "info", kind } as Route, <SiteInfoPage kind={kind} />) })),
-    { route: { page: "swing" }, body: shell(`<h1>스윙 매매 모의계좌</h1><p>${esc(routeMeta({ page: "swing" }).description)}</p><p>${link("/trading", "매매 리포트의 스윙 후보 보기")}</p>${renderToString(<PageNotes kind="swing" />)}`) },
+    { route: { page: "swing" }, body: shell(`<h1>스윙 매매 모의계좌</h1><p>${esc(routeMeta({ page: "swing" }).description)}</p><p>${link("/trading", "매매 리포트의 스윙 4국면 보기")}</p>${renderToString(<PageNotes kind="swing" />)}`) },
     { route: { page: "myPortfolio" }, body: shell(`<h1>내 포트폴리오 점검</h1><p>${esc(routeMeta({ page: "myPortfolio" }).description)}</p><p>${link("/portfolio-report", "장기 매매 모의계좌 보기")}</p>`) },
   ];
   if (data && snapshot) {

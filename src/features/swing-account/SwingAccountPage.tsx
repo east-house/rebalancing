@@ -10,7 +10,7 @@ import { Field, NativeSelect } from "../../components/ui/form";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
 import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
-import PortfolioTabs from "../my-portfolio/PortfolioTabs";
+import TradingTabs from "../trading/TradingTabs";
 import FollowCard from "./FollowCard";
 import HoldingsPie from "./HoldingsPie";
 import IntradayChart from "./IntradayChart";
@@ -199,9 +199,9 @@ export default function SwingAccountPage() {
   }, [day]);
 
   return (
-    <AppShell current="portfolio" footerNote="4국면 규칙으로 운용하는 스윙 모의계좌">
-      <PortfolioTabs current="swing" />
-      <PageHeader eyebrow="스윙 매매 · 모의계좌" title="매매 리포트 후보로 스윙 매매하면?"
+    <AppShell current="trading" footerNote="4국면 규칙으로 운용하는 스윙 모의계좌">
+      <TradingTabs current="swing" />
+      <PageHeader eyebrow="매매 리포트 · 스윙 모의계좌" title="매매 리포트 후보로 스윙 매매하면?"
         description={<>
           <Link href="/trading">매매 리포트</Link>의 스윙 4국면에 따라 국면별 후보를 장 시작에 사고, 1시간마다 손절·익절을 확인한 기록입니다.
           매수, 매도, 장 종료 때 갱신되며 실제 주문은 하지 않습니다.

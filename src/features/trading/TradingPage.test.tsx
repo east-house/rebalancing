@@ -52,14 +52,12 @@ describe("매매 리포트 화면", () => {
     expect(within(table).queryByRole("columnheader", { name: "확인" })).toBeNull();
     expect(screen.getByText("매매일 실적 발표(장 마감 후)")).toBeTruthy();
     expect(screen.getByText("거래가 끝난 종목 제외: AES, TECH")).toBeTruthy();
-    // I1: the card and the mark on a swing candidate that I1 also holds.
-    expect(await screen.findByRole("heading", { name: "I1 신호" })).toBeTruthy();
-    expect(screen.getByText("편입 AVGO · 편출 D")).toBeTruthy();
-    // The strategy's internal "Unknown::AVGO" code reads as unclassified, with the reason.
-    expect(screen.getByText("섹터 미분류")).toBeTruthy();
-    expect(screen.queryByText(/Unknown::/)).toBeNull();
-    const avgoRow = within(table).getByRole("button", { name: /^AVGO/ }).closest("tr")!;
-    expect(within(avgoRow).getByText("I1 보유")).toBeTruthy();
+    // I1 is a long-term method: its signal lives on the portfolio report, not among the swing candidates.
+    expect(screen.queryByRole("heading", { name: "I1 신호" })).toBeNull();
+    expect(screen.queryByText("I1 보유")).toBeNull();
+    // The swing account sits next to the report as a tab of the same section.
+    const tabs = screen.getByRole("navigation", { name: "매매 리포트" });
+    expect(within(tabs).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["매매 리포트", "/trading"], ["스윙 모의계좌", "/trading/swing"]]);
   });
 
   it("marks the first candidates in the table, shows take-profit points and opens a candle chart", async () => {

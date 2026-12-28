@@ -40,8 +40,8 @@ vi.mock("../../api/swingAccount", () => ({
 describe("스윙 매매 모의계좌", () => {
   it("shows the tabs in order, the account and the session's chart with buy and sell markers", async () => {
     render(<SwingAccountPage />);
-    const tabs = screen.getByRole("navigation", { name: "포트폴리오 리포트" });
-    expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual(["장기 매매", "스윙 매매", "내 포트폴리오"]);
+    const tabs = screen.getByRole("navigation", { name: "매매 리포트" });
+    expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual(["매매 리포트", "스윙 모의계좌"]);
 
     expect(await screen.findByRole("img", { name: /AAA 5분 봉 3개.*09:30 매수 100\.00, 10:35 매도 95\.00/ })).toBeTruthy();
     expect(screen.getByTestId("buy-marker")).toBeTruthy();

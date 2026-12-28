@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fixture } from "../portfolio-report/accountTestData";
+import { fixture } from "./accountTestData";
 import { i1Marks, i1Signal, i1Term, previousReportDate } from "./i1Signal";
 
 describe("I1 신호 요약", () => {

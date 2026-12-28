@@ -8,7 +8,7 @@ import type { ClosePoint } from "../../api/marketData";
 import type { MarketReportBundle } from "../../api/marketReports";
 import type { PortfolioReportPayload } from "../../api/portfolioReport";
 import { scheduledEarnings } from "../market-report/summaryRules";
-import { i1Marks } from "../trading/i1Signal";
+import { i1Marks } from "../portfolio-report/i1Signal";
 import { sizeGuide } from "../trading/tradingRules";
 import type { Valuation, ValuedHolding } from "./valuation";
 

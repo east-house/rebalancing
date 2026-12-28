@@ -17,8 +17,7 @@ import CandleChart from "./CandleChart";
 import PhaseCard from "./PhaseCard";
 import SwingCards from "./SwingCards";
 import { price, SETUP_BADGE, targetLines, useIsPhone } from "./swingDisplay";
-import I1SignalCard, { useI1Reports } from "./I1SignalCard";
-import { i1Marks } from "./i1Signal";
+import TradingTabs from "./TradingTabs";
 import {
   eventGate, eventRisks, FIRST_TARGET_SESSIONS, MAX_HOLD_SESSIONS, principles, priorityCandidates, qualityText, sizeGuide, stateChange, swingCandidates, type SwingCandidate,
 } from "./tradingRules";
@@ -177,9 +176,9 @@ function ChartRow({ item, bars }: { item: SwingCandidate; bars: CandleBar[] | un
   );
 }
 
-type RowProps = { item: SwingCandidate; i1?: string; isPriority: boolean; open: boolean; onToggle: () => void };
+type RowProps = { item: SwingCandidate; isPriority: boolean; open: boolean; onToggle: () => void };
 
-function CandidateRow({ item, i1, isPriority, open, onToggle }: RowProps) {
+function CandidateRow({ item, isPriority, open, onToggle }: RowProps) {
   return (
     <Tr className={isPriority ? "bg-primary-soft/50" : undefined}>
       <Td className="whitespace-normal">
@@ -189,7 +188,6 @@ function CandidateRow({ item, i1, isPriority, open, onToggle }: RowProps) {
         </button>
         <small className="block text-xs text-muted-foreground">{item.kind} · {item.name}</small>
         {isPriority && <Badge variant="buy" className="mr-1 mt-1">우선 후보</Badge>}
-        {i1 && <Badge variant="primary" className="mr-1 mt-1">{i1}</Badge>}
         {item.warnings.map((warning) => <Badge key={warning} variant="warning" className="mr-1 mt-1">{warning}</Badge>)}
       </Td>
       <Td className="whitespace-normal" title={item.group}>{item.group.split(" (")[0]} <small className="text-muted-foreground">({item.groupRank}위)</small></Td>
@@ -206,7 +204,7 @@ function CandidateRow({ item, i1, isPriority, open, onToggle }: RowProps) {
   );
 }
 
-function Candidates({ report, i1 }: { report: MarketReportBundle; i1: Map<string, string> }) {
+function Candidates({ report }: { report: MarketReportBundle }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const rows = swingCandidates(report);
   const priority = new Set(priorityCandidates(rows).map((item) => item.key));
@@ -224,14 +222,14 @@ function Candidates({ report, i1 }: { report: MarketReportBundle; i1: Map<string
         <li><strong className="text-foreground">우선 후보</strong> 손절이 가깝고 실적 발표가 없는 돌파·눌림·추세 종목</li>
       </ul>
       {phone
-        ? <SwingCards rows={rows} priority={priority} i1={i1} candles={report.tradeCandles} openKey={openKey} onToggle={toggle} />
+        ? <SwingCards rows={rows} priority={priority} candles={report.tradeCandles} openKey={openKey} onToggle={toggle} />
         : (
       <Table minWidth={900}>
         <THead><Tr><Th>티커</Th><Th>그룹</Th><Th>셋업</Th><Th>진입 조건</Th><Th>손절</Th><Th>익절 예상</Th><Th>20일</Th><Th>현재가</Th></Tr></THead>
         <TBody>
           {rows.map((item) => (
             <Fragment key={item.key}>
-              <CandidateRow item={item} i1={i1.get(item.ticker)} isPriority={priority.has(item.key)} open={openKey === item.key} onToggle={() => toggle(item.key)} />
+              <CandidateRow item={item} isPriority={priority.has(item.key)} open={openKey === item.key} onToggle={() => toggle(item.key)} />
               {openKey === item.key && <ChartRow item={item} bars={report.tradeCandles?.[item.ticker]} />}
             </Fragment>
           ))}
@@ -257,7 +255,6 @@ function Quality({ report }: { report: MarketReportBundle }) {
 /** ② 매매 리포트: the market report's state turned into trading conditions for the trade date. */
 export default function TradingPage({ now, date }: { now?: Date; date?: string }) {
   const { report, error, loading, available } = useMarketReportFor(now, date);
-  const i1 = useI1Reports(date);
   // Same report list as the market report's archive; each day opens /trading/<date>.
   const archive = available.map((item) => ({
     href: `/trading/${item.displayDate}`, label: koreanDate(item.displayDate), detail: `미국장 ${koreanDate(item.marketDate)}`,
@@ -265,8 +262,9 @@ export default function TradingPage({ now, date }: { now?: Date; date?: string }
   }));
   return (
     <AppShell current="trading" footerNote="규칙 기반 매매 조건 · 매수·매도 추천이 아닙니다" sidebar={<MarketSidebar archive={archive} />}>
+      <TradingTabs current="report" />
       <PageHeader eyebrow={report ? `${koreanDate(report.displayDate)} · 미국장 ${koreanDate(report.marketDate)} 종가 기준` : "매매 리포트"} title="매매 리포트"
-        description={<>시장 리포트의 국면·일정·대장주를 매매일의 진입 규모, 일정 대응, 스윙 후보 조건으로 정리합니다. 시장 상태 자체는 <Link href="/market">시장 리포트</Link>에서 봅니다.</>} />
+        description={<>시장 리포트의 국면·일정·대장주를 매매일의 진입 규모, 일정 대응, 스윙 후보 조건으로 정리합니다. 이 조건대로 매매한 기록은 <Link href="/trading/swing">스윙 모의계좌</Link>, 시장 상태 자체는 <Link href="/market">시장 리포트</Link>에서 봅니다.</>} />
       {loading && !report && <p role="status" className="m-0 text-sm text-muted-foreground">매매 리포트를 불러오는 중입니다.</p>}
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       {report && <>
@@ -275,8 +273,7 @@ export default function TradingPage({ now, date }: { now?: Date; date?: string }
         <PhaseCard report={report} />
         <Events report={report} />
         <Changes report={report} />
-        <Candidates report={report} i1={i1Marks(i1.current)} />
-        <I1SignalCard reports={i1} />
+        <Candidates report={report} />
         <Quality report={report} />
         <p className="m-0 text-xs text-muted-foreground">{report.displayDate} 시장 리포트 기준 · 정해진 규칙에서 나온 조건이며 매수·매도 추천이 아닙니다. 실제 주문 전 가격·일정을 직접 확인하세요.</p>
       </>}

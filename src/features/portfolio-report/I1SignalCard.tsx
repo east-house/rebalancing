@@ -2,13 +2,12 @@ import { useEffect, useState } from "react";
 import { Layers } from "lucide-react";
 
 import { loadPortfolioReport, loadPortfolioReportIndex, type PortfolioReportPayload } from "../../api/portfolioReport";
-import { Link } from "../../app/navigation";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { koreanDate, pct } from "../market-report/reportFormat";
 import { i1Signal, previousReportDate } from "./i1Signal";
-import { isUnclassified, sectorText, UNCLASSIFIED_HELP, UNCLASSIFIED_SECTOR } from "../portfolio-report/strategyLabels";
+import { isUnclassified, sectorText, UNCLASSIFIED_HELP, UNCLASSIFIED_SECTOR } from "./strategyLabels";
 
 export interface I1Reports { current: PortfolioReportPayload | null; previous: PortfolioReportPayload | null; error: string }
 
@@ -39,7 +38,7 @@ export function useI1Reports(date?: string): I1Reports {
 
 const share = (value: number) => `${(value * 100).toFixed(1)}%`;
 
-/** ② 매매 리포트 · I1 신호: target holdings, changes since the previous I1 report, next candidates. */
+/** 포트폴리오 리포트 · I1 신호: target holdings, changes since the previous I1 report, next candidates. */
 export default function I1SignalCard({ reports }: { reports: I1Reports }) {
   if (reports.error) return <Alert role="status">I1 신호를 불러오지 못했습니다: {reports.error}</Alert>;
   if (!reports.current) return null;
@@ -52,7 +51,7 @@ export default function I1SignalCard({ reports }: { reports: I1Reports }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><Layers className="size-4 text-primary" />I1 신호</CardTitle>
         <CardDescription>
-          {koreanDate(signal.reportDate)} I1 리포트(미국장 {koreanDate(signal.signalDate)} 기준, 실행 예정 {koreanDate(signal.executionDate)}). 규칙은 I1 그대로이며 운용 기록은 <Link href="/portfolio-report">매매법 모의투자</Link>에서 봅니다.
+          {koreanDate(signal.reportDate)} I1 리포트(미국장 {koreanDate(signal.signalDate)} 기준, 실행 예정 {koreanDate(signal.executionDate)}). 규칙은 I1 그대로이며 아래 가상계좌는 이 신호대로 매매합니다.
         </CardDescription>
       </CardHeader>
       {signal.stalePreview && <Alert variant="warning" className="mb-3">최신 시장 자료가 반영되기 전의 미리보기입니다.</Alert>}

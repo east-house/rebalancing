@@ -10,6 +10,7 @@ import { Alert, Progress } from "../../components/ui/feedback";
 import { Field, Input, NativeSelect } from "../../components/ui/form";
 import { Segmented } from "../../components/ui/segmented";
 import PortfolioTabs from "../my-portfolio/PortfolioTabs";
+import I1SignalCard, { useI1Reports } from "./I1SignalCard";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
 import PortfolioDecisionReport from "./PortfolioDecisionReport";
@@ -199,6 +200,7 @@ export default function PortfolioReportPage(props: Props) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [uniformReserve, setUniformReserve] = useState(false), [progress, setProgress] = useState(""), [progressCount, setProgressCount] = useState<[number, number] | null>(null);
   const [legacy] = useState(() => localStorage.getItem(LEGACY_KEY));
+  const i1 = useI1Reports();
   const account = accounts[strategy];
   const info = STRATEGIES.find(item => item.id === strategy)!;
 
@@ -307,6 +309,7 @@ export default function PortfolioReportPage(props: Props) {
       {error && <Alert role="alert" variant="destructive">{error}</Alert>}
       {!firstVisit && publicationStatus}
       <Comparison accounts={accounts} current={strategy} onSelect={select} />
+      {strategy === "i1" && <I1SignalCard reports={i1} />}
       {!account && <Card className="flex flex-col gap-4"><CardHeader className="mb-0"><CardTitle>{info.label.split(" ")[0]} 가상계좌 시작하기</CardTitle><CardDescription>정한 날짜부터 이 매매법을 그대로 따라 했다면 지금 얼마가 됐을지 계산합니다. 실제 주문은 하지 않고, 기록은 이 브라우저에만 저장됩니다.</CardDescription></CardHeader>
         {firstVisit && <ol aria-label="시작 순서" className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-3">
           {["위에서 매매법을 고릅니다", "시작 보고일과 투자금을 정합니다", "시작하면 새 보고서마다 자동으로 이어서 기록합니다"].map((text, step) => <li key={text} className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm">
