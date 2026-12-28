@@ -39,12 +39,12 @@ vi.mock("../../api/swingAccount", () => ({
 
 const NOW = new Date("2026-12-04T00:00:00Z");
 
-describe("매매 리포트 화면 (환경 → 매매 대상 → 실제 계좌)", () => {
+describe("매매 리포트 화면 (환경 → 매매 대상 → 모의계좌 결과)", () => {
   it("shows the three parts in order and none of the old mixed cards", async () => {
     render(<TradingPage now={NOW} />);
     expect(await screen.findByRole("heading", { name: "① 현재 환경" })).toBeTruthy();
     const titles = screen.getAllByRole("heading").map((item) => item.textContent ?? "");
-    const order = ["① 현재 환경", "② 매매 대상", "③ 실제 계좌"].map((name) => titles.findIndex((text) => text.includes(name)));
+    const order = ["① 현재 환경", "② 매매 대상", "③ 모의계좌 결과"].map((name) => titles.findIndex((text) => text.includes(name)));
     expect(order.every((value, index) => value >= 0 && (index === 0 || value > order[index - 1]))).toBe(true);
     for (const old of ["오늘의 매매 환경", "매매일 이벤트 위험", "전일 대비 달라진 것", "스윙 후보 (종목 · ETF)", "I1 신호"]) {
       expect(screen.queryByRole("heading", { name: old })).toBeNull();

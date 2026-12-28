@@ -19,8 +19,9 @@ export function useI1Reports(date?: string): I1Reports {
         if (date && !index.reports.some((item) => item.reportDate === date)) throw new Error(`${date} 보고일의 I1 리포트가 없습니다.`);
         const current = await loadPortfolioReport(date ?? "latest", index.releaseId);
         const before = previousReportDate(index.reports, current.report_date_kst);
+        if (active) setState({ current, previous: null, error: "" });
         const previous = before ? await loadPortfolioReport(before, index.releaseId).catch(() => null) : null;
-        if (active) setState({ current, previous, error: "" });
+        if (active && previous) setState({ current, previous, error: "" });
       } catch (reason) {
         if (active) setState({ current: null, previous: null, error: reason instanceof Error ? reason.message : "I1 리포트를 불러오지 못했습니다." });
       }

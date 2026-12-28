@@ -254,3 +254,9 @@
 @media (max-width: 767px) {
   .has-bottom-tabs { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom)); }
 }
+
+/* Phones: body text is 15px (labels and notes stay at 12px). Unlayered, so it wins over the utilities. */
+@media (max-width: 767px) {
+  body { font-size: 15px; }
+  .text-sm, .text-base { font-size: 15px; line-height: 1.6; }
+}

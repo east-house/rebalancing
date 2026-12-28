@@ -131,6 +131,7 @@ def test_earnings_calendar_keeps_covered_symbols_largest_first(monkeypatch: pyte
         return Response(payload={"data": {"rows": rows.get(day, [])}})
 
     monkeypatch.setattr(same_day_inputs.requests, "get", fake_get)
+    monkeypatch.setattr(same_day_inputs.time, "sleep", lambda _seconds: None)
 
     frame, audit = same_day_inputs.collect_earnings_calendar(pd.Timestamp("2026-11-27"), ["MRVL", "OKTA", "CRWD", "COST"])
 
@@ -138,3 +139,28 @@ def test_earnings_calendar_keeps_covered_symbols_largest_first(monkeypatch: pyte
     assert frame["symbol"].tolist() == ["MRVL", "OKTA", "CRWD"]
     assert frame["timing"].tolist() == ["장 마감 후", "장 마감 후", "장 시작 전"]
     assert audit["failures"] and audit["ok"] is True
+
+
+def test_earnings_calendar_retries_a_timeout_within_a_shared_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def flaky(url: str, params: dict, **kwargs: object) -> Response:
+        calls.append(params["date"])
+        if len(calls) == 1:
+            raise same_day_inputs.requests.Timeout("read timed out")
+        return Response(payload={"data": {"rows": []}})
+
+    monkeypatch.setattr(same_day_inputs.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(same_day_inputs.requests, "get", flaky)
+    _, audit = same_day_inputs.collect_earnings_calendar(pd.Timestamp("2026-11-27"), ["MRVL"])
+    assert audit["failures"] == [] and len(calls) == 6
+
+    def down(url: str, params: dict, **kwargs: object) -> Response:
+        calls.append(params["date"])
+        raise same_day_inputs.requests.Timeout("read timed out")
+
+    calls.clear()
+    monkeypatch.setattr(same_day_inputs.requests, "get", down)
+    _, audit = same_day_inputs.collect_earnings_calendar(pd.Timestamp("2026-11-27"), ["MRVL"])
+    assert audit["ok"] is False and len(audit["failures"]) == 5
+    assert len(calls) == 5 + same_day_inputs.EARNINGS_RETRIES

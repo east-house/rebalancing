@@ -5,6 +5,7 @@ import { slugify } from "../../app/routes";
 import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
+import { PageSkeleton } from "../../components/ui/skeleton";
 import { Alert } from "../../components/ui/feedback";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { fixed, signedPct, toneClass } from "../../lib/format";
@@ -112,7 +113,7 @@ export default function StocksPage() {
       <PageHeader eyebrow="테마 및 섹터" title="테마 및 섹터 흐름"
         description={<>매일 시장 리포트에서 매긴 섹터·테마 순위와 순위 변화, 대장주, 섹터·테마별 뉴스와 그날의 가격 반응을 한곳에 모았습니다. 금리·물가·고용처럼 시장 전체에 걸친 뉴스는 <Link href="/market#issue-news">시장 리포트</Link>에서 봅니다. 특정 종목의 매수·매도를 권유하지 않습니다.</>} />
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
-      {!snapshot && !error && <p role="status" className="m-0 text-sm text-muted-foreground">순위 자료를 불러오는 중입니다.</p>}
+      {!snapshot && !error && <PageSkeleton label="순위 자료를 불러오는 중입니다." blocks={["h-14", "h-[60rem] md:h-[36rem]", "h-[60rem] md:h-[36rem]"]} />}
       {snapshot && <>
         <SnapshotNote date={snapshot.latestReportDate} count={snapshot.reports.length} />
         <Card id="sectors" className="scroll-mt-20"><CardHeader><CardTitle>섹터 상대강도 순위</CardTitle><CardDescription>{basis} · S&amp;P 500 11개 섹터 · ▲▼는 순위 변화(전일 대비, 5거래일 전 대비) · 1일은 그날 등락</CardDescription></CardHeader><GroupTable groups={groups.sectors} kind="sector" news={news.sectors} /></Card>

@@ -80,7 +80,7 @@ it("shows the environment, the targets, then the account", async () => {
   render(<PortfolioReportPage {...navigation} />);
   expect((await screen.findAllByText(/2026\.09\.02 I1 보고서/)).length).toBeGreaterThan(0);
   const titles = screen.getAllByRole("heading").map(item => item.textContent ?? "");
-  const order = ["① 현재 환경", "② 매매 대상", "③ 실제 계좌"].map(name => titles.indexOf(name));
+  const order = ["① 현재 환경", "② 매매 대상", "③ 모의계좌 결과"].map(name => titles.indexOf(name));
   expect(order.every((value, index) => value >= 0 && (index === 0 || value > order[index - 1]))).toBe(true);
   // Without the account: the I1 picks, the core at 20% and the stock weights set by half Kelly at the start.
   expect(within(targetsTable()).getAllByText("계좌 시작 전")).toHaveLength(5);

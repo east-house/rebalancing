@@ -15,6 +15,7 @@ and the report states that the input is missing instead of guessing.
 from __future__ import annotations
 
 import logging
+import time
 from io import StringIO
 from typing import Any, Iterable
 
@@ -38,6 +39,9 @@ NASDAQ_EARNINGS_URL = "https://api.nasdaq.com/api/calendar/earnings"
 HTTP_HEADERS = {"User-Agent": "Mozilla/5.0 (market-report pipeline)", "Accept": "application/json, text/csv"}
 EARNINGS_BUSINESS_DAYS = 5
 EARNINGS_LIMIT = 15
+#: Extra requests for the whole calendar, shared by its days, so an outage cannot stall the report.
+EARNINGS_RETRIES = 2
+EARNINGS_RETRY_WAIT = 3.0
 EARNINGS_TIMING = {
     "time-pre-market": "장 시작 전",
     "time-after-hours": "장 마감 후",
@@ -121,6 +125,12 @@ def _market_cap(value: Any) -> float:
         return np.nan
 
 
+def _earnings_rows(day: pd.Timestamp, timeout: float) -> list[dict[str, Any]]:
+    response = requests.get(NASDAQ_EARNINGS_URL, params={"date": f"{day:%Y-%m-%d}"}, headers=HTTP_HEADERS, timeout=timeout)
+    response.raise_for_status()
+    return ((response.json() or {}).get("data") or {}).get("rows") or []
+
+
 def collect_earnings_calendar(
     market_date: pd.Timestamp,
     symbols: Iterable[str],
@@ -134,13 +144,19 @@ def collect_earnings_calendar(
     days = pd.bdate_range(pd.Timestamp(market_date).normalize() + pd.Timedelta(days=1), periods=business_days)
     rows: list[dict[str, Any]] = []
     failures: list[str] = []
+    retries = EARNINGS_RETRIES
     for day in days:
-        try:
-            response = requests.get(NASDAQ_EARNINGS_URL, params={"date": f"{day:%Y-%m-%d}"}, headers=HTTP_HEADERS, timeout=timeout)
-            response.raise_for_status()
-            listed = ((response.json() or {}).get("data") or {}).get("rows") or []
-        except (requests.RequestException, ValueError) as error:
-            failures.append(f"{day:%Y-%m-%d}: {error}")
+        listed: list[dict[str, Any]] | None = None
+        while listed is None:
+            try:
+                listed = _earnings_rows(day, timeout)
+            except (requests.RequestException, ValueError) as error:
+                if retries == 0:
+                    failures.append(f"{day:%Y-%m-%d}: {error}")
+                    break
+                retries -= 1
+                time.sleep(EARNINGS_RETRY_WAIT)
+        if listed is None:
             continue
         for item in listed:
             symbol = str(item.get("symbol") or "").upper()

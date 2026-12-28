@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useReportRefresh } from "../../api/useReportRefresh";
 import ReportPublicationStatus from "../../components/ReportPublicationStatus";
 import { CalendarDays, Database, X } from "lucide-react";
@@ -23,6 +23,9 @@ import MarketTabs from "./MarketTabs";
 import NoNewSession from "./NoNewSession";
 import MarketStructureSection, { DASHBOARD_HEIGHT, DASHBOARD_WIDTH, dashboardSrc, showStaticDashboard } from "./MarketStructureSection";
 import { leadersByRank } from "./outlookRules";
+import { EmptyEarnings, EmptyEvents } from "./EmptySchedule";
+import PhoneFold from "./PhoneFold";
+import { PageSkeleton } from "../../components/ui/skeleton";
 import ReportOutlook from "./ReportOutlook";
 import { PhaseLine } from "../trading/PhaseCard";
 import ChangesSection from "./ChangesSection";
@@ -66,7 +69,7 @@ function MacroChange({ row }: { row: MarketReportRow }) {
   return <span className={`directional-change is-${direction}`}>{signedChange(value, unit === "%" ? "%p" : unit, unit === "천 명" ? 0 : 2)}</span>;
 }
 
-function EmptyRow({ columns, children }: { columns: number; children: string }) {
+function EmptyRow({ columns, children }: { columns: number; children: ReactNode }) {
   return (
     <tr>
       <td className="report-empty" colSpan={columns}>{children}</td>
@@ -179,9 +182,9 @@ export default function MarketReportPage({
   );
 
   const changes = report && index ? sessionChanges(report, previousReport?.displayDate === previousDate ? previousReport ?? undefined : undefined, index.reports) : [];
-  const contents = report ? [
+  const contents = [
     { href: "#outlook", label: "핵심 요약" },
-    ...(changes.length ? [{ href: "#changes", label: "전일 대비 변화" }] : []),
+    ...(!report || changes.length ? [{ href: "#changes", label: "전일 대비 변화" }] : []),
     { href: "#day", label: "전일 시장" },
     { href: "#drivers", label: "움직임 배경" },
     { href: "#leadership", label: "주도 업종과 대장주" },
@@ -189,7 +192,7 @@ export default function MarketReportPage({
     { href: "#macro-axes", label: "경제 배경" },
     { href: "#watch", label: "다음 일정" },
     { href: "#raw-data", label: "원자료" },
-  ].map((item, i) => ({ ...item, label: `${i + 1} · ${item.label}` })) : [];
+  ].map((item, i) => ({ ...item, label: `${i + 1} · ${item.label}` }));
   const archive = availableReports.map((item) => ({
     href: `/market/${item.displayDate}`,
     label: koreanDate(item.displayDate),
@@ -198,6 +201,8 @@ export default function MarketReportPage({
     onClick: () => setSelectedDate(item.displayDate),
   }));
   const sidebar = <MarketSidebar contents={contents} archive={archive} />;
+  // A chosen date without its report yet is still loading (the list arrives before the report).
+  const pending = !report && !error && (loading || Boolean(selectedDate));
   const shared = report ? sharedLeaderTickers(report) : new Set<string>();
 
   return (
@@ -207,9 +212,9 @@ export default function MarketReportPage({
         : "미국 시장의 흐름과 위험 요인을 정리하는 정보 자료"}>
         <div className="market-report-main">
           <div className="mb-4 flex"><MarketTabs current="daily" /></div>
-          {loading && !report ? <div className="report-state-card">시장 리포트를 불러오는 중입니다.</div> : null}
+          {pending ? <PageSkeleton label="시장 리포트를 불러오는 중입니다." blocks={["h-28", "h-[32rem] md:h-96", "h-96", "h-72"]} /> : null}
           {error ? <div className="report-state-card is-error">{error}</div> : null}
-          {!loading && !error && !report ? <div className="report-state-card">오늘 표시할 시장 리포트가 아직 없습니다.</div> : null}
+          {!pending && !error && !report ? <div className="report-state-card">오늘 표시할 시장 리포트가 아직 없습니다.</div> : null}
           {report ? (
             <>
               <section className="report-hero">
@@ -228,10 +233,10 @@ export default function MarketReportPage({
               <ReportOutlook report={report} />
               <PhaseLine report={report} />
               <ChangesSection changes={changes} />
-              <DaySection report={report} />
-              <DriversSection report={report} />
-              <LeadershipSection report={report} />
-              <MarketStructureSection report={report} onExpandChart={() => setDashboardExpanded(true)} />
+              <PhoneFold title="전일 시장"><DaySection report={report} /></PhoneFold>
+              <PhoneFold title="움직임 배경"><DriversSection report={report} /></PhoneFold>
+              <PhoneFold title="주도 업종과 대장주"><LeadershipSection report={report} /></PhoneFold>
+              <PhoneFold title="지수 추세와 위험"><MarketStructureSection report={report} onExpandChart={() => setDashboardExpanded(true)} /></PhoneFold>
 
               {dashboardExpanded ? (
                 <div
@@ -258,15 +263,17 @@ export default function MarketReportPage({
                 </div>
               ) : null}
 
-              <MacroSection report={report} />
+              <PhoneFold title="경제 배경"><MacroSection report={report} /></PhoneFold>
 
+              <PhoneFold title="다음 일정">
               <section className="report-section" id="watch">
                 <div className="report-section__head"><div><TitleWithInfo title="다음 일정" label="다음 일정" info="발표·실적 전후에는 변동성이 커질 수 있습니다. 매매일 일정에 따른 대응은 매매 리포트(/trading)에서 봅니다. 경제지표 시각은 미국 동부시간, 실적일은 미국 날짜이며 발표 시각은 회사 사정으로 바뀔 수 있습니다." /></div><CalendarDays size={19} /></div>
                 <h3 className="report-section__subtitle" id="calendar">경제지표 발표</h3>
-                <div className="report-table-wrap"><table><thead><tr><th>미 동부시간</th><th>발표</th><th>해석 기준</th></tr></thead><tbody>{scheduledEvents(report).map((row) => <tr key={`${text(row, "event_time")}-${text(row, "event")}`}><td>{eventClock(text(row, "event_time"))}{isTradeDay(report, text(row, "event_time")) ? <small> · 이번 거래일</small> : null}</td><td>{eventLabel(text(row, "event"))}<small> · {text(row, "event")}</small></td><td>{text(row, "interpretation")}</td></tr>)}{scheduledEvents(report).length === 0 ? <EmptyRow columns={3}>수집된 공식 일정이 없습니다.</EmptyRow> : null}</tbody></table></div>
+                <div className="report-table-wrap"><table><thead><tr><th>미 동부시간</th><th>발표</th><th>해석 기준</th></tr></thead><tbody>{scheduledEvents(report).map((row) => <tr key={`${text(row, "event_time")}-${text(row, "event")}`}><td>{eventClock(text(row, "event_time"))}{isTradeDay(report, text(row, "event_time")) ? <small> · 이번 거래일</small> : null}</td><td>{eventLabel(text(row, "event"))}<small> · {text(row, "event")}</small></td><td>{text(row, "interpretation")}</td></tr>)}{scheduledEvents(report).length === 0 ? <EmptyRow columns={3}><EmptyEvents report={report} /></EmptyRow> : null}</tbody></table></div>
                 <h3 className="report-section__subtitle" id="earnings">주요 실적 발표</h3>
-                <div className="report-table-wrap"><table><thead><tr><th>미국 날짜</th><th>회사(티커)</th><th>발표 시점</th><th>EPS 예상</th></tr></thead><tbody>{scheduledEarnings(report).map((row) => <tr key={`${text(row, "report_date")}-${text(row, "symbol")}`}><td>{koreanDate(text(row, "report_date"))}{isTradeDay(report, text(row, "report_date")) ? <small> · 이번 거래일</small> : null}</td><td>{text(row, "name")} ({text(row, "symbol")})</td><td>{text(row, "timing")}</td><td>{text(row, "eps_forecast")}</td></tr>)}{scheduledEarnings(report).length === 0 ? <EmptyRow columns={4}>{report.earnings ? "다음 5거래일 안에 예정된 대상 종목 실적 발표가 없습니다." : "이 리포트에는 실적 일정이 수집되지 않았습니다."}</EmptyRow> : null}</tbody></table></div>
+                <div className="report-table-wrap"><table><thead><tr><th>미국 날짜</th><th>회사(티커)</th><th>발표 시점</th><th>EPS 예상</th></tr></thead><tbody>{scheduledEarnings(report).map((row) => <tr key={`${text(row, "report_date")}-${text(row, "symbol")}`}><td>{koreanDate(text(row, "report_date"))}{isTradeDay(report, text(row, "report_date")) ? <small> · 이번 거래일</small> : null}</td><td>{text(row, "name")} ({text(row, "symbol")})</td><td>{text(row, "timing")}</td><td>{text(row, "eps_forecast")}</td></tr>)}{scheduledEarnings(report).length === 0 ? <EmptyRow columns={4}><EmptyEarnings report={report} /></EmptyRow> : null}</tbody></table></div>
               </section>
+              </PhoneFold>
 
               <details className="report-section report-raw" id="raw-data">
                 <summary className="report-section__head"><div><h2>경제지표·대장주 원자료</h2></div><Database size={19} /></summary>

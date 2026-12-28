@@ -1296,20 +1296,21 @@ def collect_bls_calendar(settings: MarketRunSettings, config: dict[str, Any]) ->
         frame = pd.DataFrame(events)
         return frame, {"provider": "BLS iCalendar", "url": url, "rows": len(frame), "error": None}
     except Exception as error:  # noqa: BLE001
-        fallback = config["macro"].get(f"bls_fallback_{settings.as_of.year}", [])
+        # Reports look ten days ahead, so late December also needs the next year's list.
+        years = (settings.as_of.year, settings.as_of.year + 1)
         frame = pd.DataFrame(
             [
                 {
                     "event_time": pd.Timestamp(item[0]),
                     "event": str(item[1]),
                     "source": "U.S. Bureau of Labor Statistics (official-calendar fallback)",
-                    "url": f"https://www.bls.gov/schedule/{settings.as_of.year}/home.htm",
+                    "url": f"https://www.bls.gov/schedule/{year}/home.htm",
                 }
-                for item in fallback
-            ]
+                for year in years
+                for item in config["macro"].get(f"bls_fallback_{year}", [])
+            ],
+            columns=["event_time", "event", "source", "url"],
         )
-        if frame.empty:
-            frame = pd.DataFrame(columns=["event_time", "event", "source", "url"])
         return frame, {
             "provider": "BLS iCalendar",
             "url": url,
@@ -1320,47 +1321,62 @@ def collect_bls_calendar(settings: MarketRunSettings, config: dict[str, Any]) ->
         }
 
 
+BEA_COLUMNS = ["event_time", "event", "source", "url"]
+_BEA_ROW = re.compile(
+    r"(January|February|March|April|May|June|July|August|September|October|November|December)"
+    r"\s+(\d{1,2}).*?(\d{1,2}:\d{2}\s*[AP]M).*?\|\s*(.+)$",
+    flags=re.IGNORECASE,
+)
+
+
+def parse_bea_schedule(html: str, default_year: int, url: str) -> list[dict[str, Any]]:
+    """Releases in a BEA schedule page. The table header names its year ("Year 2027")."""
+    # Once the year's last release is out BEA removes the table; pandas would raise on that page.
+    if "<table" not in html:
+        return []
+    rows: list[dict[str, Any]] = []
+    for table in pd.read_html(StringIO(html)):
+        header = re.search(r"Year\s+(20\d{2})", " ".join(map(str, table.columns)))
+        year = int(header.group(1)) if header else default_year
+        for _, record in table.astype(str).iterrows():
+            # Columns without content (link, type) read as "nan" and are not part of the title.
+            match = _BEA_ROW.search(" | ".join(value for value in record.tolist() if value != "nan"))
+            if not match:
+                continue
+            event_time = pd.to_datetime(f"{match.group(1)} {match.group(2)} {year} {match.group(3)}", errors="coerce")
+            event = re.sub(r"\s+", " ", match.group(4).split("|")[-1]).strip()
+            if pd.notna(event_time) and event:
+                rows.append({"event_time": event_time, "event": event, "source": "U.S. Bureau of Economic Analysis", "url": url})
+    return rows
+
+
 def collect_bea_calendar(settings: MarketRunSettings, config: dict[str, Any]) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """This year's remaining releases plus the published next-year schedule."""
     url = str(config["macro"]["bea_schedule_url"])
-    try:
-        response = requests.get(url, headers={"User-Agent": "stock-strategy-market-report/0.1"}, timeout=30)
-        response.raise_for_status()
-        tables = pd.read_html(StringIO(response.text))
-        rows: list[dict[str, Any]] = []
-        month_names = "January|February|March|April|May|June|July|August|September|October|November|December"
-        for table in tables:
-            for _, record in table.astype(str).iterrows():
-                text = " | ".join(record.tolist())
-                match = re.search(
-                    rf"({month_names})\s+(\d{{1,2}}).*?(\d{{1,2}}:\d{{2}}\s*[AP]M).*?\|\s*(.+)$",
-                    text,
-                    flags=re.IGNORECASE,
-                )
-                if not match:
-                    continue
-                date_text = f"{match.group(1)} {match.group(2)} {settings.as_of.year} {match.group(3)}"
-                event_time = pd.to_datetime(date_text, errors="coerce")
-                event = re.sub(r"\s+", " ", match.group(4)).strip(" |")
-                if pd.notna(event_time) and event:
-                    rows.append(
-                        {
-                            "event_time": event_time,
-                            "event": event,
-                            "source": "U.S. Bureau of Economic Analysis",
-                            "url": url,
-                        }
-                    )
-        frame = pd.DataFrame(rows).drop_duplicates(["event_time", "event"]) if rows else pd.DataFrame(
-            columns=["event_time", "event", "source", "url"]
-        )
-        return frame, {"provider": "BEA release schedule", "url": url, "rows": len(frame), "error": None}
-    except Exception as error:  # noqa: BLE001
-        return pd.DataFrame(columns=["event_time", "event", "source", "url"]), {
-            "provider": "BEA release schedule",
-            "url": url,
-            "rows": 0,
-            "error": str(error),
-        }
+    pages = [(url, settings.as_of.year)]
+    if config["macro"].get("bea_next_year_url"):
+        pages.append((str(config["macro"]["bea_next_year_url"]), settings.as_of.year + 1))
+    # BEA publishes the next year's page late in the year; before the ten-day view reaches January
+    # its absence is not a collection failure.
+    needs_next_year = (settings.as_of + pd.Timedelta(days=10)).year > settings.as_of.year
+    rows: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for page_url, year in pages:
+        try:
+            response = requests.get(page_url, headers={"User-Agent": "stock-strategy-market-report/0.1"}, timeout=30)
+            response.raise_for_status()
+            rows.extend(parse_bea_schedule(response.text, year, page_url))
+        except Exception as error:  # noqa: BLE001
+            LOGGER.warning("BEA schedule page unavailable (%s): %s", page_url, error)
+            if page_url == url or needs_next_year:
+                errors.append(f"{page_url}: {error}")
+    frame = pd.DataFrame(rows, columns=BEA_COLUMNS).drop_duplicates(["event_time", "event"])
+    return frame, {
+        "provider": "BEA release schedule",
+        "url": url,
+        "rows": len(frame),
+        "error": "; ".join(errors) or None,
+    }
 
 
 def _event_latest_value(event: str, macro: pd.DataFrame) -> str:

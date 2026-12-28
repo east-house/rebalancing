@@ -578,3 +578,21 @@
 .report-changes__body h3 { margin: 0 0 4px; font-size: 14px; color: var(--accent); }
 .report-changes__body p { margin: 0; font-size: 15px; line-height: 1.7; word-break: keep-all; }
 .report-changes__body .report-changes__note { font-size: 12px; color: var(--muted, #6b7280); }
+
+/* Sections that start folded on phones (PhoneFold.tsx); wider screens always show them. */
+.phone-fold__toggle { display: none; }
+@media (max-width: 767px) {
+  .phone-fold__toggle {
+    display: flex; width: 100%; min-height: 52px; align-items: center; gap: 8px; margin-bottom: 12px; padding: 12px 16px;
+    color: var(--tm-text); font-size: 16px; font-weight: 700; text-align: left;
+    background: var(--tm-surface); border: 1px solid var(--tm-border); border-radius: 10px;
+  }
+  .phone-fold__toggle span { flex: 1; min-width: 0; }
+  .phone-fold__toggle small { color: var(--tm-text-muted); font-size: 13px; font-weight: 600; }
+  .phone-fold__toggle svg { transition: transform 150ms; }
+  .phone-fold[data-open] .phone-fold__toggle svg { transform: rotate(180deg); }
+  .phone-fold:not([data-open]) .phone-fold__body { display: none; }
+  /* Body text on phones: 15px. */
+  .report-outlook p, .report-outlook__evidence div, .report-leadership-verdict p, .report-leadership-verdict ul,
+  .report-signals li, .report-axis-grid article p, .report-summary dd, .report-changes__body p { font-size: 15px; }
+}

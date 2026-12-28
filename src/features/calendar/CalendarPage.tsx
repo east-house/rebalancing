@@ -5,8 +5,10 @@ import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import PageNotes from "../../components/PageNotes";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
+import { PageSkeleton } from "../../components/ui/skeleton";
 import { Alert } from "../../components/ui/feedback";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
+import { EmptyEvents } from "../market-report/EmptySchedule";
 import { eventTimeText, rowText } from "../market-report/rowValues";
 import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
 
@@ -21,7 +23,7 @@ export default function CalendarPage({ now }: { now?: Date }) {
     <AppShell current="market" footerNote="미국 공식 경제 발표 일정">
       <PageHeader eyebrow="시장 · 경제 일정" title="미국 경제 발표 일정"
         description={<>최신 시장 리포트가 수집한 미국 공식 경제 발표 일정입니다. 발표 전후에는 변동성이 커질 수 있으며, 매매일 일정에 따른 대응은 <Link href="/trading">매매 리포트</Link>에서 봅니다.</>} />
-      {loading && !report && <p role="status" className="m-0 text-sm text-muted-foreground">일정을 불러오는 중입니다.</p>}
+      {loading && !report && <PageSkeleton label="일정을 불러오는 중입니다." blocks={["h-60"]} />}
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       {report && <Card>
         <CardHeader>
@@ -36,7 +38,7 @@ export default function CalendarPage({ now }: { now?: Date }) {
               <Td className="min-w-64 whitespace-normal">{rowText(row, "interpretation")}</Td>
               <Td>{rowText(row, "url", "") ? <a href={rowText(row, "url")} target="_blank" rel="noreferrer">{rowText(row, "source")}</a> : rowText(row, "source")}</Td>
             </Tr>)}
-            {rows.length === 0 && <Tr><Td colSpan={5} className="text-muted-foreground">수집된 공식 일정이 없습니다.</Td></Tr>}
+            {rows.length === 0 && <Tr><Td colSpan={5} className="text-muted-foreground"><EmptyEvents report={report} /></Td></Tr>}
           </TBody>
         </Table>
       </Card>}

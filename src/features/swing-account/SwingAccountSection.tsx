@@ -8,6 +8,7 @@ import { Alert, Badge } from "../../components/ui/feedback";
 import { Field, NativeSelect } from "../../components/ui/form";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
+import SpyComparison from "./SpyComparison";
 import FollowCard from "./FollowCard";
 import HoldingsPie from "./HoldingsPie";
 import IntradayChart from "./IntradayChart";
@@ -219,7 +220,7 @@ function SessionCard({ account, initialDay }: { account: SwingAccount; initialDa
 
 type SectionProps = SwingAccountState & { report: MarketReportBundle | null; initialDay?: string | null };
 
-/** ③ 실제 계좌: what the swing mock account holds and did, and the follow calculator. */
+/** ③ 모의계좌 결과: what the swing mock account holds and did, and the follow calculator. */
 export default function SwingAccountSection({ account, error, report, initialDay }: SectionProps) {
   if (error) return <Alert role="alert" variant="destructive">{error}</Alert>;
   if (account === undefined) return <p role="status" className="m-0 text-sm text-muted-foreground">계좌를 불러오는 중…</p>;
@@ -232,6 +233,7 @@ export default function SwingAccountSection({ account, error, report, initialDay
   return (
     <>
       <Summary account={account} />
+      <SpyComparison account={account} />
       {account.rebuilt && <RebuiltNote account={account} />}
       <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>보유 종목</CardTitle>
         <CardDescription>시작 {account.startDate} · 손절·익절 가격은 매수한 날의 매매 리포트 기준</CardDescription></CardHeader>

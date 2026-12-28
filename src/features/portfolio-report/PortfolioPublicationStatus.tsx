@@ -42,6 +42,6 @@ export default function PortfolioPublicationStatus({ reportDate, generatedAt }: 
     {reportDate && <p>조회 보고서 {reportDate} · 실제 생성 {localTime(job?.generatedAt ?? generatedAt)} · 게시 확인 {localTime(job?.status === "published" ? job.checkedAt : undefined)} (한국시간)</p>}
     {job?.context && <p>사용 자료: 미국 {job.context.marketSessionDate} 종가 · 자료 마감 {localTime(job.context.dataCutoffAt)}. 주문 발생 시 미국 {job.context.executionSessionDate ?? "다음 지정 거래일"} 종가 체결 예정{job.context.executionCloseAt ? ` (${localTime(job.context.executionCloseAt)} 한국시간)` : ""}.</p>}
     <p>오늘: 완료된 미국 종가로 평가하고 선정·유지 이유와 대기 주문을 기록합니다. 다음 보고서: 지정 체결일 종가가 확인되면 실제 가상 체결 수량·비용·손익을 기록하고, 미확인 또는 휴장이면 대기 상태를 유지합니다. 미국장 개장 직후 매수하는 방식은 아닙니다.</p>
-    <p>생성·게시 이력은 서버에, 개인 계좌의 예정 행동과 체결 이력은 이 브라우저에 저장됩니다. 새 보고서를 열거나 새로고침하면 계좌 기록을 순서대로 갱신합니다.</p>
+    <p>생성·게시 이력과 모의계좌의 예정 행동·체결 이력은 서버에 저장되며, 보고서가 게시될 때 계좌를 갱신합니다.</p>
   </Card>;
 }

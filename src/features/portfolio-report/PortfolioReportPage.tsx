@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
+import { Download } from "lucide-react";
 import { loadC1Account, type SharedC1Account } from "../../api/portfolioReport";
 import { useReportRefresh } from "../../api/useReportRefresh";
 import AppShell, { PageHeader } from "../../components/AppShell";
@@ -7,6 +7,10 @@ import PageNotes from "../../components/PageNotes";
 import { Button } from "../../components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert } from "../../components/ui/feedback";
+import { PageSkeleton } from "../../components/ui/skeleton";
+import { useMarketReportFor } from "../market-report/useLatestMarketReport";
+import MarketVerdicts from "../verdicts/MarketVerdicts";
+import type { LongTermState } from "../verdicts/useLongTermState";
 import { useI1Reports } from "./useI1Reports";
 import { i1Signal } from "./i1Signal";
 import PortfolioEnvironmentCard from "./PortfolioEnvironmentCard";
@@ -116,6 +120,13 @@ function archivedRecords(): { name: string; value: string }[] {
   });
 }
 
+/** The market report is read only once this page's own parts are shown. */
+function PortfolioVerdicts({ longTerm, date }: { longTerm: LongTermState | null; date?: string }) {
+  const { report, loading } = useMarketReportFor(undefined, date);
+  // The hook falls back to the latest report; a dated page shows that day's reading or none.
+  return <MarketVerdicts report={date && report?.displayDate !== date ? null : report} longTerm={longTerm} loading={loading} />;
+}
+
 export default function PortfolioReportPage({ date, ...props }: Props) {
   const refresh = useReportRefresh();
   const strategy = STRATEGY;
@@ -144,6 +155,8 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
 
   const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
   const signal = i1.current ? i1Signal(i1.current, i1.previous) : null;
+  const ready = !loading && Boolean(i1.current || i1.error);
+  const longTerm = signal ? { state: signal.marketState, ivvVs200: signal.ivvVs200, marketDate: signal.signalDate } : null;
   const cashReserve = account ? cashReserveOf(account) : DEFAULT_CASH[STRATEGY];
   // Like the trading report: every account day is a dated page in the sidebar.
   const records: SidebarItem[] = [...(account?.days ?? [])].reverse().map(item => ({
@@ -155,14 +168,16 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
       <PageHeader eyebrow={`장기 매매 · ${info.title}`} title="포트폴리오 리포트"
         description="장기 매매법 C1 하나로 운용합니다. ① 지금 읽는 환경, ② 규칙이 정한 매매 대상, ③ 같은 규칙으로 운용하는 가상계좌가 실제로 어떻게 됐는지를 차례로 봅니다. 실제 증권사 주문은 하지 않습니다."
         actions={account && <Button variant="outline" onClick={() => download(account, "c1-account-backup.json")}><Download /> 계좌 기록 다운로드</Button>} />
-      {loading && <p role="status" className="m-0 flex items-center gap-2 text-sm text-subtle-foreground"><RefreshCw className="size-4 animate-spin" /> C1 계좌를 불러오고 있습니다.</p>}
+      {!ready && <PageSkeleton label="C1 계좌를 불러오고 있습니다." blocks={["h-[28rem] md:h-52", "h-96 md:h-72", "h-96", "h-72"]} />}
+      {ready && <>
       {account?.shared.halted && <Alert role="status">계좌는 {account.days.at(-1)?.reportDate} 보고서까지 반영돼 있습니다. {account.shared.halted.reportDate} 보고서는 아직 계산에 필요한 자료가 없어 자료가 게시되면 이어서 반영합니다. ({account.shared.halted.reason})</Alert>}
       {error && <Alert role="alert" variant="destructive">{error}</Alert>}
       {date && account && !viewDate && <Alert role="status">이 계좌에는 {date} 보고일 기록이 없어 최신 계좌를 보여줍니다.</Alert>}
+      <PortfolioVerdicts longTerm={longTerm} date={viewDate || undefined} />
       <PortfolioEnvironmentCard info={info} signal={signal} signalError={i1.error} day={day ?? null} reserveText={reserveLabel(STRATEGY, cashReserve)} />
       <PortfolioTargetsCard strategy={STRATEGY} signal={signal} day={day ?? null} cashReserve={cashReserve} />
       <section aria-labelledby="portfolio-account-heading" className="flex flex-col gap-4">
-        <h2 id="portfolio-account-heading" className="m-0 text-lg font-bold">③ 실제 계좌</h2>
+        <h2 id="portfolio-account-heading" className="m-0 text-lg font-bold">③ 모의계좌 결과</h2>
         {!account && !loading && <Alert role="status">C1 계좌를 준비하고 있습니다. 다음 포트폴리오 보고서 게시 때 계산되어 이곳에 표시됩니다.</Alert>}
           {account && day && <>
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -192,8 +207,9 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
           </>}
         {archived.length > 0 && <p className="m-0 text-xs text-muted-foreground">이 브라우저에 예전 매매법(I1·I2·H2b) 계좌 기록이 남아 있습니다. 이 화면은 더 이상 갱신하지 않으며, 필요하면 내려받아 보관하세요. {archived.map(item => <Button key={item.name} variant="link" onClick={() => download(JSON.parse(item.value), item.name)}>{item.name}</Button>)}</p>}
       </section>
+      </>}
       <PortfolioPublicationStatus reportDate={day?.reportDate} generatedAt={day?.sourceRevision} />
-      <p className="m-0 text-xs text-muted-foreground">계좌는 이 브라우저에 저장됩니다. 새 보고서는 날짜순으로 이어서 처리하며, 이미 기록한 체결은 새로고침으로 중복 실행하거나 과거 가격 개정으로 다시 쓰지 않습니다. 과거 보고서에 기반한 재구성 결과입니다.</p>
+      <p className="m-0 text-xs text-muted-foreground">모든 방문자가 같은 계좌를 봅니다. 새 보고서는 날짜순으로 이어서 처리하며, 이미 기록한 체결은 새로고침으로 중복 실행하거나 과거 가격 개정으로 다시 쓰지 않습니다. 과거 보고서에 기반한 재구성 결과입니다.</p>
       <PageNotes kind="portfolio" />
   </AppShell>;
 }

@@ -26,6 +26,7 @@ import { previousSessionReport, sessionChanges } from "../../src/features/market
 import { eventTimeText, rowNumber, rowText } from "../../src/features/market-report/rowValues";
 import { reportSummary } from "../../src/features/market-report/summaryRules";
 import { buildNewsDigest, primeNewsDigest, type NewsDigest } from "../../src/features/news/newsDigest";
+import { EmptyEvents } from "../../src/features/market-report/EmptySchedule";
 import SiteInfoPage from "../../src/features/site-info/SiteInfoPage";
 import PageNotes from "../../src/components/PageNotes";
 import GroupPage, { groupSummary } from "../../src/features/stocks/GroupPage";
@@ -125,7 +126,7 @@ function reportHtml(report: MarketReportBundle, previous: MarketReportBundle | u
     <h2>대장주와 차트 위치</h2>${table(["구분", "대장주", "20일", "60일", "차트 단계", "확인할 위험"], report.leaders.map((row) => [esc(rowText(row, "group_display")), link(`/stocks/${encodeURIComponent(standardTicker(rowText(row, "ticker")))}`, rowText(row, "company_ticker")), esc(signedPct(rowNumber(row, "return_20d"))), esc(signedPct(rowNumber(row, "return_60d"))), esc(rowText(row, "chart_phase")), esc(rowText(row, "risk_note"))]))}
     <h2>금리·물가·경기 지표</h2>${table(["지표", "최신값", "관측일", "의미"], report.macro.map((row) => [esc(rowText(row, "indicator")), esc(`${fixed(rowNumber(row, "value"))}${rowText(row, "unit", "")}`), esc(rowText(row, "observation_date")), esc(rowText(row, "interpretation"))]))}
     <h2>주요 뉴스와 가격 확인</h2><ul>${(report.newsClusters?.length ? report.newsClusters : report.news).map(newsItemHtml).join("")}</ul>
-    <h2>공식 경제 발표 일정 (미 동부시간)</h2><ul>${[...report.todayEvents, ...report.upcomingEvents].map((row) => `<li>${esc(eventTimeText(row))} ${esc(rowText(row, "event"))} — ${esc(rowText(row, "interpretation"))}</li>`).join("") || "<li>수집된 공식 일정이 없습니다.</li>"}</ul>
+    <h2>공식 경제 발표 일정 (미 동부시간)</h2><ul>${[...report.todayEvents, ...report.upcomingEvents].map((row) => `<li>${esc(eventTimeText(row))} ${esc(rowText(row, "event"))} — ${esc(rowText(row, "interpretation"))}</li>`).join("") || `<li>${renderToString(<EmptyEvents report={report} />)}</li>`}</ul>
     <p>모든 자료는 일반적인 정보 제공 목적이며 특정 금융상품의 매수·매도를 권유하지 않습니다.</p>`);
 }
 
@@ -142,7 +143,7 @@ function homeHtml(latest: MarketReportBundle | undefined): string {
 function calendarHtml(latest: MarketReportBundle | undefined): string {
   const rows = latest ? [...latest.todayEvents.map((r) => ["해당 거래일", r] as const), ...latest.upcomingEvents.map((r) => ["예정", r] as const)] : [];
   return shell(`<h1>미국 경제 발표 일정</h1><p>${latest ? `${esc(latest.displayDate)} 리포트 기준 · ` : ""}시간은 미 동부시간이며 발표 기관 사정으로 바뀔 수 있습니다.</p>
-    ${table(["구분", "미 동부시간", "발표", "해석 기준"], rows.map(([kind, r]) => [esc(kind), esc(eventTimeText(r)), esc(rowText(r, "event")), esc(rowText(r, "interpretation"))]))}${renderToString(<PageNotes kind="calendar" />)}`);
+    ${table(["구분", "미 동부시간", "발표", "해석 기준"], rows.map(([kind, r]) => [esc(kind), esc(eventTimeText(r)), esc(rowText(r, "event")), esc(rowText(r, "interpretation"))]))}${latest && !rows.length ? `<p>${renderToString(<EmptyEvents report={latest} />)}</p>` : ""}${renderToString(<PageNotes kind="calendar" />)}`);
 }
 
 /** /market: the latest report in full (the page readers land on), then links to the dated archive. */

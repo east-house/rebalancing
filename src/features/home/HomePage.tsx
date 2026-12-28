@@ -1,5 +1,6 @@
 import { ArrowRight, BookOpen, CalendarDays, Calculator, Newspaper, Scale, WalletCards } from "lucide-react";
 
+import type { MarketReportRow } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
 import { slugify } from "../../app/routes";
 import AdSlot from "../../components/AdSlot";
@@ -11,13 +12,17 @@ import { fixed, plainPct, signedPct, toneClass } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import { eventTimeText, rowNumber, rowText } from "../market-report/rowValues";
 import { scheduledEvents } from "../market-report/summaryRules";
+import { EmptyEvents } from "../market-report/EmptySchedule";
+import MarketVerdicts from "../verdicts/MarketVerdicts";
+import { useLongTermState } from "../verdicts/useLongTermState";
+import { PageSkeleton } from "../../components/ui/skeleton";
 import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
 import { reportChanges, type RankMove, type ReportChanges } from "./reportChanges";
 import { standardTicker } from "../../lib/ticker";
 
 const TOOLS = [
   { href: "/vr", label: "VR 적립식 계산기", text: "2주 사이클 V·밴드와 예약 주문표", icon: Scale },
-  { href: "/portfolio-report", label: "매매법 모의투자", text: "I1·I2·C1·H2b 가상계좌 비교", icon: WalletCards },
+  { href: "/portfolio-report", label: "매매법 모의투자", text: "C1 장기 모의계좌", icon: WalletCards },
   { href: "/tools/dca", label: "적립식 수익 계산기", text: "매월 투자 시 연도별 평가금", icon: Calculator },
   { href: "/tools/fx-return", label: "환율 반영 수익률", text: "주가 수익과 환차익 나눠 보기", icon: Calculator },
 ];
@@ -57,24 +62,37 @@ function ChangesCard({ changes }: { changes: ReportChanges | null }) {
   </Card>;
 }
 
+/** The five highest-scoring leaders, one row per stock (a stock can lead a sector and a theme). */
+export function topLeaders(rows: MarketReportRow[], count = 5): MarketReportRow[] {
+  const seen = new Set<string>();
+  return [...rows].sort((a, b) => (rowNumber(b, "leader_score") ?? 0) - (rowNumber(a, "leader_score") ?? 0))
+    .filter((row) => {
+      const ticker = rowText(row, "ticker", "");
+      if (seen.has(ticker)) return false;
+      seen.add(ticker);
+      return true;
+    }).slice(0, count);
+}
+
 export default function HomePage({ now }: { now?: Date }) {
   const { report, previous, error, loading } = useLatestMarketReport(now);
+  const longTerm = useLongTermState(Boolean(report));
   const state = report?.summary.state;
   const news = (report?.newsClusters?.length ? report.newsClusters : report?.news ?? []).slice(0, 3);
   const events = report ? scheduledEvents(report).slice(0, 4) : [];
   const risk = state ? rowText(state, "risk_level") : "";
   const changes = report ? reportChanges(report, previous) : null;
-  const leaders = report ? [...report.leaders].sort((a, b) => (rowNumber(b, "leader_score") ?? 0) - (rowNumber(a, "leader_score") ?? 0)).slice(0, 5) : [];
+  const leaders = report ? topLeaders(report.leaders) : [];
 
   return (
     <AppShell current="home" footerNote="미국 주식 시장 정보와 투자 계산 도구">
       <PageHeader
         eyebrow={report ? `${report.displayDate} 리포트 · 미국장 ${report.marketDate} 종가 기준` : "오늘의 미국 시장"}
         title="오늘의 미국 시장"
-        description={state ? "최근 미국장에서 무엇이 달라졌는지, 어느 섹터·테마가 강한지 먼저 보고 세부 리포트로 들어가세요." : "매일 정리하는 미국 시장 리포트와 섹터·종목 흐름, 투자 계산 도구를 한곳에서 확인하세요."}
+        description="최근 미국장에서 무엇이 달라졌는지, 어느 섹터·테마가 강한지 먼저 보고 세부 리포트로 들어가세요."
         actions={<Link href="/market" className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground no-underline hover:bg-primary-hover">전체 리포트 <ArrowRight className="size-4" /></Link>}
       />
-      {loading && !report && <p role="status" className="m-0 text-sm text-muted-foreground">최신 시장 리포트를 불러오는 중입니다.</p>}
+      {loading && !report && <PageSkeleton label="최신 시장 리포트를 불러오는 중입니다." blocks={["h-80 lg:h-64", "h-96 lg:h-52", "h-80 lg:h-52", "h-72"]} />}
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
 
       {report && state && <>
@@ -95,6 +113,8 @@ export default function HomePage({ now }: { now?: Date }) {
           </div>
           <ChangesCard changes={changes} />
         </section>
+
+        <MarketVerdicts report={report} longTerm={longTerm.value} loading={longTerm.loading} />
 
         <Card>
           <CardHeader><CardTitle>주요 지수</CardTitle><CardDescription>미국장 {report.marketDate} 종가 · 1일·20일 수익률과 추세 국면</CardDescription></CardHeader>
@@ -157,7 +177,7 @@ export default function HomePage({ now }: { now?: Date }) {
             <CardHeader><CardTitle className="flex items-center gap-2"><CalendarDays className="size-4 text-primary" />경제지표 발표 일정</CardTitle><CardDescription>미 동부시간 기준 · 리포트에 수집된 공식 일정</CardDescription></CardHeader>
             {events.length ? <ul className="m-0 flex list-none flex-col gap-2 p-0">
               {events.map((row) => <li key={`${eventTimeText(row)}-${rowText(row, "event")}`} className="flex flex-col gap-0.5 text-sm"><span className="text-xs font-semibold text-primary tabular-nums">{eventTimeText(row)}</span><span>{rowText(row, "event")}</span></li>)}
-            </ul> : <p className="m-0 text-sm text-muted-foreground">수집된 공식 일정이 없습니다.</p>}
+            </ul> : <p className="m-0 text-sm text-muted-foreground"><EmptyEvents report={report} /></p>}
             <Link href="/calendar" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary no-underline">일정 전체 보기 <ArrowRight className="size-4" /></Link>
           </Card>
         </div>

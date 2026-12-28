@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import report from "./__fixture_report.json";
-import HomePage from "./HomePage";
+import HomePage, { topLeaders } from "./HomePage";
 
 vi.mock("../../api/marketReports", async (original) => ({
   ...(await original<typeof import("../../api/marketReports")>()),
@@ -27,5 +27,10 @@ describe("home page", () => {
     expect(screen.getByText("상승 중 조정")).toBeTruthy();
     expect(screen.getByText("보통")).toBeTruthy();
     expect(screen.getByText("순위 상승")).toBeTruthy();
+  });
+
+  it("lists each leading stock once and fills the row with the next one", () => {
+    const rows = [["A", 0.9], ["B", 0.8], ["A", 0.95], ["C", 0.7]].map(([ticker, leader_score]) => ({ ticker, leader_score }));
+    expect(topLeaders(rows, 3).map((row) => row.ticker)).toEqual(["A", "B", "C"]);
   });
 });
