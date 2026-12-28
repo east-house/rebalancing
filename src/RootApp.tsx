@@ -102,7 +102,7 @@ function page(route: Route): ReactNode {
     case "sector": case "theme": return <GroupPage key={`${route.page}-${route.slug}`} kind={route.page} slug={route.slug} />;
     case "tools": return <ToolsPage />;
     case "vr": return <VrPage />;
-    case "portfolio": return <PortfolioReportPage month={route.month} />;
+    case "portfolio": return <PortfolioReportPage key={route.date ?? "latest"} date={route.date} />;
     case "calculator": return <CalculatorPage key={route.kind} kind={route.kind} />;
     case "guides": return <GuideIndexPage />;
     case "glossary": return <GlossaryPage />;

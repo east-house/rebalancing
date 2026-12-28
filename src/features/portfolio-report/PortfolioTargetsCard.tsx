@@ -15,7 +15,6 @@ type Props = {
   signal: I1Signal | null;
   day: AccountDay | null;
   cashReserve: number;
-  title?: string;
 };
 
 const share = (value: number) => `${(value * 100).toFixed(1)}%`;
@@ -56,13 +55,13 @@ function Row({ row }: { row: TargetRow }) {
 }
 
 /** ② 매매 대상: the method's target names and weights, with what the account does with each. */
-export default function PortfolioTargetsCard({ strategy, signal, day, cashReserve, title = "② 매매 대상" }: Props) {
+export default function PortfolioTargetsCard({ strategy, signal, day, cashReserve }: Props) {
   const rows = day ? accountTargets(day, strategy === "h2b" ? null : signal) : signal ? signalTargets(signal, strategy) : [];
   const changes = strategy === "h2b" ? null : changeText(signal);
   return (
     <Card className="flex flex-col gap-3">
       <CardHeader className="mb-0">
-        <CardTitle>{title}</CardTitle>
+        <CardTitle>② 매매 대상</CardTitle>
         <CardDescription>{sourceText(strategy, signal, day)}</CardDescription>
       </CardHeader>
       {changes && <p className="m-0 text-sm"><Badge variant="primary" className="mr-2">{changes}</Badge>최신 I1 보고서 기준</p>}
