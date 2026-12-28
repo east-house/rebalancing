@@ -32,6 +32,10 @@ describe("site routes", () => {
     expect(sectionOf(parseRoute("/stocks"))).toBe("themes");
     expect(sectionOf(parseRoute("/sectors/utilities"))).toBe("themes");
     expect(sectionOf(parseRoute("/trading"))).toBe("trading");
+    // C1 monthly reports by Korean report month.
+    expect(parseRoute("/portfolio-report/2026-11")).toEqual({ page: "portfolio", month: "2026-11" });
+    expect(pathOf({ page: "portfolio", month: "2026-11" })).toBe("/portfolio-report/2026-11");
+    expect(parseRoute("/portfolio-report/2026-13")).toEqual({ page: "home" });
     // The removed reader-holdings page address opens the portfolio report.
     expect(parseRoute("/portfolio-report/mine")).toEqual({ page: "portfolio" });
     expect(sectionOf(parseRoute("/privacy"))).toBeUndefined();

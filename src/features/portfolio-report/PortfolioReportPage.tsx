@@ -12,6 +12,9 @@ import { useI1Reports } from "./useI1Reports";
 import { i1Signal } from "./i1Signal";
 import PortfolioEnvironmentCard from "./PortfolioEnvironmentCard";
 import PortfolioTargetsCard from "./PortfolioTargetsCard";
+import PortfolioMonthlyReport, { MonthlyTable } from "./PortfolioMonthlyReport";
+import { monthLabel, monthlySummaries } from "./monthly";
+import { Link } from "../../app/navigation";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
 import PortfolioPublicationStatus from "./PortfolioPublicationStatus";
@@ -20,6 +23,8 @@ import { DEFAULT_CASH, H2B_MAX_STOCKS, MissingStrategyInputs, STRATEGIES, h2bMid
 
 interface Props {
   onOpenReport?: () => void; onOpenPortfolioReport?: () => void; onOpenVr?: () => void;
+  /** "YYYY-MM" (Korean report month) to show that month's report instead of the latest. */
+  month?: string;
 }
 /** The one long-term method this report runs. */
 const STRATEGY: StrategyId = "c1";
@@ -183,7 +188,7 @@ function archivedRecords(): { name: string; value: string }[] {
   });
 }
 
-export default function PortfolioReportPage(props: Props) {
+export default function PortfolioReportPage({ month, ...props }: Props) {
   const refresh = useReportRefresh();
   const strategy = STRATEGY;
   const [account, setAccount] = useState<PortfolioAccount | null>(() => savedAccount(STRATEGY));
@@ -237,12 +242,18 @@ export default function PortfolioReportPage(props: Props) {
   const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
   const signal = i1.current ? i1Signal(i1.current, i1.previous) : null;
   const cashReserve = account ? cashReserveOf(account) : reserve;
+  const summaries = account ? monthlySummaries(account) : [];
   return <AppShell current="portfolio" {...props} footerNote="정수 주식으로 추적하는 C1 가상계좌">
-      <PageHeader eyebrow={`장기 매매 · ${info.title}`} title="포트폴리오 리포트"
-        description="장기 매매법 C1 하나로 운용합니다. ① 지금 읽는 환경, ② 규칙이 정한 매매 대상, ③ 같은 규칙으로 운용하는 가상계좌가 실제로 어떻게 됐는지를 차례로 봅니다. 실제 증권사 주문은 하지 않습니다."
+      <PageHeader eyebrow={`장기 매매 · ${info.title}`} title={month ? `${monthLabel(month)} C1 월간 보고서` : "포트폴리오 리포트"}
+        description={month ? "그달 월간 점검 보고서의 환경과 매매 대상, 그리고 계좌의 한 달 결과입니다. 실제 증권사 주문은 하지 않습니다." : "장기 매매법 C1 하나로 운용합니다. ① 지금 읽는 환경, ② 규칙이 정한 매매 대상, ③ 같은 규칙으로 운용하는 가상계좌가 실제로 어떻게 됐는지를 차례로 봅니다. 실제 증권사 주문은 하지 않습니다."}
         actions={account && <Button variant="outline" onClick={() => download(account, "c1-account-backup.json")}><Download /> 계좌 기록 다운로드</Button>} />
       {busy && <p role="status" className="m-0 flex items-center gap-2 text-sm text-subtle-foreground"><RefreshCw className="size-4 animate-spin" /> 보고서를 확인하고 거래일 순서대로 계좌를 갱신하고 있습니다.</p>}
       {error && <Alert role="alert" variant="destructive">{error}</Alert>}
+      {month ? <>
+        {account ? <PortfolioMonthlyReport info={info} account={account} summaries={summaries} month={month} reserveText={reserveLabel(STRATEGY, cashReserve)} />
+          : <Alert role="status">월간 보고서는 이 브라우저의 C1 가상계좌로 만듭니다. <Link href="/portfolio-report">포트폴리오 리포트</Link>에서 계좌를 먼저 시작하세요.</Alert>}
+        <MonthlyTable summaries={summaries} current={month} />
+      </> : <>
       <PortfolioEnvironmentCard info={info} signal={signal} signalError={i1.error} day={day ?? null} reserveText={reserveLabel(STRATEGY, cashReserve)} />
       <PortfolioTargetsCard strategy={STRATEGY} signal={signal} day={day ?? null} cashReserve={cashReserve} />
       <section aria-labelledby="portfolio-account-heading" className="flex flex-col gap-4">
@@ -288,8 +299,10 @@ export default function PortfolioReportPage(props: Props) {
             catch { setError("기존 계좌를 보존하지 못해 새 계좌 전환을 중단했습니다."); }
           }}>기존 계좌를 보관하고 새로 시작</Button>
           </>}
+        <MonthlyTable summaries={summaries} />
         {archived.length > 0 && <p className="m-0 text-xs text-muted-foreground">이 브라우저에 예전 매매법(I1·I2·H2b) 계좌 기록이 남아 있습니다. 이 화면은 더 이상 갱신하지 않으며, 필요하면 내려받아 보관하세요. {archived.map(item => <Button key={item.name} variant="link" onClick={() => download(JSON.parse(item.value), item.name)}>{item.name}</Button>)}</p>}
       </section>
+      </>}
       <PortfolioPublicationStatus reportDate={day?.reportDate ?? index?.reports[0]?.reportDate} generatedAt={day?.sourceRevision ?? index?.reports.find(item => item.reportDate === (day?.reportDate ?? index.reports[0]?.reportDate))?.generatedAt} />
       <p className="m-0 text-xs text-muted-foreground">계좌는 이 브라우저에 저장됩니다. 새 보고서는 날짜순으로 이어서 처리하며, 이미 기록한 체결은 새로고침으로 중복 실행하거나 과거 가격 개정으로 다시 쓰지 않습니다. 과거 보고서에 기반한 재구성 결과입니다.</p>
       <PageNotes kind="portfolio" />

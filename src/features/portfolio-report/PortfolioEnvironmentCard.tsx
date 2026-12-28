@@ -13,6 +13,8 @@ type Props = {
   day: AccountDay | null;
   /** "현금 비중 40.0% (기본 설계)" for the account, or the design default before it starts. */
   reserveText: string;
+  /** Heading; the monthly report names the month's environment. */
+  title?: string;
 };
 
 function nextTrade(info: StrategyInfo, day: AccountDay | null): string {
@@ -23,12 +25,12 @@ function nextTrade(info: StrategyInfo, day: AccountDay | null): string {
 }
 
 /** ① 현재 환경: the latest I1 report the methods read, the method's own rule and the next trade. */
-export default function PortfolioEnvironmentCard({ info, signal, signalError, day, reserveText }: Props) {
+export default function PortfolioEnvironmentCard({ info, signal, signalError, day, reserveText, title = "① 현재 환경" }: Props) {
   const behind = signal && day && day.reportDate < signal.reportDate;
   return (
     <Card className="flex flex-col gap-3">
       <CardHeader className="mb-0">
-        <CardTitle>① 현재 환경</CardTitle>
+        <CardTitle>{title}</CardTitle>
         <CardDescription>
           {signal
             ? `${koreanDate(signal.reportDate)} I1 보고서 · 미국장 ${koreanDate(signal.signalDate)} 종가 기준`

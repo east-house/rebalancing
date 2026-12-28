@@ -115,3 +115,29 @@ it("shows the environment, the targets with the account's status, then the accou
   expect(within(targetsTable()).getAllByText("계좌 시작 시 계산")).toHaveLength(4);
   expect(within(targetsTable()).getByText("20.0%")).toBeTruthy();
 });
+
+it("lists the months under the account and opens a month's report: its review, targets and result", async () => {
+  await ready();
+  fireEvent.change(screen.getByLabelText("초기 투자금(USD)"), { target: { value: "10000" } });
+  fireEvent.click(startButton());
+  expect(await screen.findByRole("heading", { name: "월별 성과" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "2026년 9월 보고서" }).getAttribute("href")).toBe("/portfolio-report/2026-09");
+  cleanup();
+  render(<PortfolioReportPage {...navigation} month="2026-09" />);
+  expect(await screen.findByRole("heading", { name: "2026년 9월 C1 월간 보고서" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "① 이달의 환경" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "② 이달의 매매 대상" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "③ 이달의 계좌" })).toBeTruthy();
+  // The month starts from August's last total and ends at the last September report.
+  const summary = screen.getByLabelText("이달의 계좌 요약");
+  const saved = JSON.parse(localStorage.getItem(C1_KEY)!);
+  const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+  expect(within(summary).getByText(money(saved.days[0].equity))).toBeTruthy();
+  expect(within(summary).getByText(money(saved.days.at(-1).equity))).toBeTruthy();
+  expect(screen.getByRole("link", { name: "← 2026년 8월" }).getAttribute("href")).toBe("/portfolio-report/2026-08");
+});
+
+it("asks to start the account first when a month is opened without one", async () => {
+  render(<PortfolioReportPage {...navigation} month="2026-09" />);
+  expect(await screen.findByText(/월간 보고서는 이 브라우저의 C1 가상계좌로 만듭니다/)).toBeTruthy();
+});

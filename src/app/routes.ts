@@ -22,7 +22,7 @@ export type Route =
   | { page: "theme"; slug: string }
   | { page: "tools" }
   | { page: "vr" }
-  | { page: "portfolio" }
+  | { page: "portfolio"; month?: string }
   | { page: "calculator"; kind: CalculatorKind }
   | { page: "guides" }
   | { page: "glossary" }
@@ -33,6 +33,8 @@ export type Route =
 export type Section = "home" | "market" | "trading" | "portfolio" | "themes" | "tools" | "guide";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A Korean report month of the C1 monthly report. */
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const CALCULATORS: readonly CalculatorKind[] = ["dca", "dividend", "fx-return"];
 const INFO: readonly SiteInfoKind[] = ["about", "privacy", "terms", "contact"];
 
@@ -69,6 +71,7 @@ export function parseRoute(pathname: string): Route {
     if (first === "tools" && second === "vr") return { page: "vr" };
     if (first === "tools" && second === "portfolio") return { page: "portfolio" };
     // The reader-holdings page was removed on 2026-12-28; its address opens the portfolio report.
+    if (first === "portfolio-report" && MONTH.test(second)) return { page: "portfolio", month: second };
     if (first === "portfolio-report" && second === "mine") return { page: "portfolio" };
     // The swing account was its own page until 2026-12-28; it is now part of the trading report.
     if ((first === "trading" || first === "portfolio-report") && second === "swing") return { page: "trading" };
@@ -102,7 +105,7 @@ export function pathOf(route: Route): string {
     case "theme": return `/themes/${encodeURIComponent(route.slug)}`;
     case "tools": return "/tools";
     case "vr": return "/vr";
-    case "portfolio": return "/portfolio-report";
+    case "portfolio": return route.month ? `/portfolio-report/${route.month}` : "/portfolio-report";
     case "calculator": return `/tools/${route.kind}`;
     case "guides": return "/guide";
     case "glossary": return "/guide/glossary";
@@ -197,6 +200,10 @@ export function routeMeta(route: Route, detail: { name?: string; date?: string; 
       return route.week
         ? { title: `${detail.title ?? `${route.week} 주간 정리`} — ${BRAND}`, description: detail.description ?? STATIC_META.weekly!.description }
         : STATIC_META.weekly!;
+    case "portfolio":
+      return route.month
+        ? { title: `${route.month} C1 월간 보고서 — ${BRAND}`, description: `${route.month} 한국 보고월의 C1 월간 점검 환경과 매매 대상, 가상계좌의 한 달 결과입니다.`, noindex: GENERATED_PAGE_NOINDEX }
+        : STATIC_META.portfolio!;
     case "info": return INFO_META[route.kind];
     default: return STATIC_META[route.page]!;
   }
