@@ -9,7 +9,9 @@ import { Alert, Badge } from "../../components/ui/feedback";
 import { Field, NativeSelect } from "../../components/ui/form";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
+import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
 import PortfolioTabs from "../my-portfolio/PortfolioTabs";
+import FollowCard from "./FollowCard";
 import HoldingsPie from "./HoldingsPie";
 import IntradayChart from "./IntradayChart";
 import { markPrice, openLotBefore, unrealized, valuation } from "./valuation";
@@ -176,6 +178,7 @@ export default function SwingAccountPage() {
   const [day, setDay] = useState("");
   const [session, setSession] = useState<SwingSession | null>(null);
   const [error, setError] = useState("");
+  const { report } = useLatestMarketReport();
 
   useEffect(() => {
     let live = true;
@@ -219,6 +222,7 @@ export default function SwingAccountPage() {
           <CardDescription>시작 {account.startDate} · 손절·익절 가격은 매수한 날의 매매 리포트 기준</CardDescription></CardHeader>
           <HoldingsPie account={account} />
           <Positions positions={account.positions} /></Card>
+        <FollowCard account={account} report={report} />
         <Card className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <CardHeader className="mb-0"><CardTitle>거래일 기록</CardTitle><CardDescription>5분 봉 위에 매수(B)·매도(S) 지점을 표시합니다.</CardDescription></CardHeader>

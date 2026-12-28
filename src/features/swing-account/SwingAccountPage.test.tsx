@@ -27,6 +27,11 @@ const session: SwingSession = {
   bars: { AAA: [bar(0, 100), bar(5, 99), bar(65, 95)] },
 };
 
+const latest = vi.hoisted(() => ({ report: null as import("../../api/marketReports").MarketReportBundle | null }));
+vi.mock("../market-report/useLatestMarketReport", () => ({
+  useLatestMarketReport: () => ({ report: latest.report, index: null, previous: null, error: "", loading: false, available: [] }),
+}));
+
 vi.mock("../../api/swingAccount", () => ({
   loadSwingAccount: vi.fn(async () => account),
   loadSwingSession: vi.fn(async () => session),
@@ -100,6 +105,22 @@ describe("스윙 매매 모의계좌", () => {
     vi.mocked(api.loadSwingAccount).mockResolvedValueOnce({ ...account, rebuilt });
     render(<SwingAccountPage />);
     expect(await screen.findByText(/지금 매매 규칙으로 시작일\(2026-12-07\)부터 다시 계산한 기록입니다\..*수익률 −3\.01%였습니다\./)).toBeTruthy();
+  });
+
+  it("scales the next buys and the holdings to the amount typed in the follow calculator", async () => {
+    window.localStorage.clear();
+    latest.report = tradingReport({ displayDate: "2026-12-08", marketDate: "2026-12-07", tradeDate: "2026-12-08" });
+    render(<SwingAccountPage />);
+    expect(await screen.findByText("투자금을 넣으면 계산합니다.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "통화" }), { target: { value: "KRW" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "투자금" }), { target: { value: "14,000,000" } });
+    expect(screen.getByText("투자금과 환율을 넣으면 계산합니다.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "환율" }), { target: { value: "1400" } });
+    expect(screen.getByText(/계산 기준 \$10,000\.00 · 계좌의 1\.00배/)).toBeTruthy();
+    expect(screen.getByText("2026-12-08", { selector: "strong" }).parentElement?.textContent).toMatch(/장 시작에 삽니다 · .*종목당 \$/);
+    expect(screen.getByText("계좌에 보유 종목이 없습니다. 다음 매수부터 따라가면 됩니다.")).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem("swing-follow-input") ?? "{}")).toEqual({ currency: "KRW", amount: "14,000,000", rate: "1400" });
+    latest.report = null;
   });
 
   it("explains an account that has not started yet", async () => {
