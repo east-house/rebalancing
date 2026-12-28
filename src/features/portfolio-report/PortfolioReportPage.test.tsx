@@ -1,11 +1,12 @@
-import { fireEvent, render, screen, waitFor, cleanup, within } from "@testing-library/react";
+import { render, screen, cleanup, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadPortfolioCashQuote, loadPortfolioCoreQuote, loadPortfolioReport, loadPortfolioReportIndex, loadPortfolioStrategyInputs } from "../../api/portfolioReport";
-import { ACCOUNT_KEY, LEGACY_KEY } from "./portfolioReportModel";
+import { loadC1Account, loadPortfolioCashQuote, loadPortfolioCoreQuote, loadPortfolioReport, loadPortfolioReportIndex, loadPortfolioStrategyInputs, type SharedC1Account } from "../../api/portfolioReport";
+import { ACCOUNT_KEY, LEGACY_KEY, createAccount } from "./portfolioReportModel";
+import { updateAccount } from "./accountUpdate";
 import { chain } from "./accountTestData";
 import PortfolioReportPage from "./PortfolioReportPage";
 vi.mock("../../api/portfolioReport", () => ({ loadPortfolioReport: vi.fn(), loadPortfolioReportIndex: vi.fn(), loadPortfolioCoreQuote: vi.fn(),
-  loadPortfolioCashQuote: vi.fn(), loadPortfolioStrategyInputs: vi.fn() }));
+  loadPortfolioCashQuote: vi.fn(), loadPortfolioStrategyInputs: vi.fn(), loadC1Account: vi.fn() }));
 const navigation = { onOpenReport: vi.fn(), onOpenPortfolioReport: vi.fn() };
 const C1_KEY = `${ACCOUNT_KEY}.c1`;
 const series = (seed: number, drift: number) => Array.from({ length: 252 }, (_, t) => drift + 0.01 * Math.sin(seed * 7 + t * 1.3));
@@ -25,93 +26,63 @@ beforeEach(() => {
     s1: { ivv_weight: 0.2, stock_budget: 0.8, positions: 3, pool_size: 20, hold_order_rank: 5, max_names_per_gics_sector: 1, pool_price_weight: 0.2, price_margin: 0.9, ordering: "mom_12_1", ordering_source: "test" } }));
 });
 afterEach(cleanup);
-const startButton = () => screen.getByRole("button", { name: "이 금액으로 계좌 시작" }) as HTMLButtonElement;
-async function ready() {
-  render(<PortfolioReportPage {...navigation} />);
-  await waitFor(() => expect(startButton().disabled).toBe(false));
-}
 const targetsTable = () => screen.getByRole("columnheader", { name: "계좌에서" }).closest("table")!;
+/** The account the pipeline would publish: the page's own update code on the same reports. */
+async function shared(halted: SharedC1Account["shared"]["halted"] = null): Promise<SharedC1Account> {
+  const account = await updateAccount(createAccount("2026-08-31", 10000, "c1", 0.4), await loadPortfolioReportIndex());
+  return { ...account, shared: { updatedAt: "2026-12-28T10:40:00Z", halted } };
+}
 
-it("runs C1 only: no method picker, comparison or bulk start", async () => {
-  await ready();
-  expect(screen.queryByLabelText("매매법 선택")).toBeNull();
-  expect(screen.queryByRole("button", { name: "4가지 매매법 동시 시작" })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "매매법 비교" })).toBeNull();
-  expect(screen.getByRole("heading", { name: "C1 가상계좌 시작하기" })).toBeTruthy();
-  // C1's design keeps 40% in BIL.
-  expect((screen.getByLabelText("현금 비중") as HTMLSelectElement).value).toBe("0.4");
-});
-
-it("starts a C1 account that holds whole shares, SPYM for the core and the cash share in BIL", async () => {
-  await ready();
-  fireEvent.change(screen.getByLabelText("초기 투자금(USD)"), { target: { value: "10000" } });
-  fireEvent.click(startButton());
+it("reads the shared C1 account instead of calculating one: no start form, whole shares, SPYM core and BIL", async () => {
+  const account = await shared();
+  vi.mocked(loadC1Account).mockResolvedValue(account);
+  vi.mocked(loadPortfolioCoreQuote).mockClear();
+  render(<PortfolioReportPage {...navigation} />);
   expect(await screen.findByLabelText("계좌 손익 요약")).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "보유 종목과 수익" })).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "매수·매도 내역" })).toBeTruthy();
-  const saved = JSON.parse(localStorage.getItem(C1_KEY)!);
-  expect(saved.strategy).toBe("c1"); expect(saved.cashReserve).toBe(0.4); expect(saved.days).toHaveLength(3);
-  expect(saved.holdings.every((item: { shares: number }) => Number.isInteger(item.shares))).toBe(true);
-  const tickers = saved.holdings.map((item: { ticker: string }) => item.ticker);
-  expect(tickers).toContain("SPYM"); expect(tickers).toContain("BIL"); expect(tickers).not.toContain("IVV");
+  expect(screen.queryByRole("button", { name: "이 금액으로 계좌 시작" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "기존 계좌를 보관하고 새로 시작" })).toBeNull();
+  expect(screen.getByText(/공용 C1 계좌 · 시작 2026-08-31 · 초기 투자금 \$10,000\.00/)).toBeTruthy();
+  expect(loadPortfolioCoreQuote).not.toHaveBeenCalled();
   expect(screen.getByText("단기국채 ETF (BIL)")).toBeTruthy();
   expect(within(targetsTable()).getAllByText(/^보유 \d+주 · 비중 /).length).toBeGreaterThan(0);
+  const list = screen.getByRole("list", { name: "일별 자산 기록" });
+  expect(within(list).getAllByRole("link")).toHaveLength(account.days.length);
 });
 
-it("starts with the chosen start date and cash share", async () => {
-  await ready();
-  fireEvent.change(screen.getByLabelText("시작 보고일"), { target: { value: "2026-09-01" } });
-  fireEvent.change(screen.getByLabelText("현금 비중"), { target: { value: "0.2" } });
-  fireEvent.click(startButton());
-  expect(await screen.findByLabelText("계좌 손익 요약")).toBeTruthy();
-  const saved = JSON.parse(localStorage.getItem(C1_KEY)!);
-  expect(saved.startDate).toBe("2026-09-01"); expect(saved.cashReserve).toBe(0.2);
-  expect(screen.getAllByText(/현금 몫\(BIL 보유\) 20.0% 설정 \(기본 40.0%\)/).length).toBeGreaterThan(0);
+it("says where the account stopped when a later report could not be applied yet", async () => {
+  vi.mocked(loadC1Account).mockResolvedValue(await shared({ reportDate: "2026-09-03", reason: "2026-09-03: SPYM 종가 없음" }));
+  render(<PortfolioReportPage {...navigation} />);
+  expect(await screen.findByText(/2026-09-03 보고서는 아직 계산에 필요한 자료가 없어/)).toBeTruthy();
 });
 
-it("stops with a clear message instead of trading when the SPYM close is not published", async () => {
-  vi.mocked(loadPortfolioCoreQuote).mockRejectedValue(new Error("404"));
-  await ready();
-  fireEvent.click(startButton());
-  expect((await screen.findByRole("alert")).textContent).toContain("SPYM");
-  expect(localStorage.getItem(C1_KEY)).toBeNull();
+it("shows the loading failure and that the account is being prepared", async () => {
+  vi.mocked(loadC1Account).mockRejectedValue(new Error("보고서 조회 실패 (404)"));
+  render(<PortfolioReportPage {...navigation} />);
+  expect((await screen.findByRole("alert")).textContent).toContain("404");
+  expect(screen.getByText(/C1 계좌를 준비하고 있습니다/)).toBeTruthy();
 });
 
-it("stops when the BIL close is not published", async () => {
-  vi.mocked(loadPortfolioCashQuote).mockRejectedValue(new Error("404"));
-  await ready();
-  fireEvent.click(startButton());
-  expect((await screen.findByRole("alert")).textContent).toContain("BIL");
-  expect(localStorage.getItem(C1_KEY)).toBeNull();
-});
-
-it("does not save a partially updated account when a required report fails", async () => {
-  await ready();
-  vi.mocked(loadPortfolioReport).mockRejectedValue(new Error("missing report"));
-  fireEvent.click(startButton());
-  expect(await screen.findByRole("alert")).toHaveProperty("textContent", "missing report");
-  expect(localStorage.getItem(C1_KEY)).toBeNull();
-});
-
-it("keeps the records of the methods it no longer runs for download and leaves them untouched", async () => {
+it("keeps browser-made accounts, the old C1 one included, for download and leaves them untouched", async () => {
+  vi.mocked(loadC1Account).mockResolvedValue(await shared());
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ version: 3, marker: "i1" }));
+  localStorage.setItem(C1_KEY, JSON.stringify({ version: 3, marker: "c1" }));
   localStorage.setItem(LEGACY_KEY, JSON.stringify({ positions: [{ shares: 1.234 }] }));
-  await ready();
+  render(<PortfolioReportPage {...navigation} />);
+  expect(await screen.findByRole("button", { name: "c1-browser-account-backup.json" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "i1-account-backup.json" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "previous-portfolio-backup.json" })).toBeTruthy();
-  expect(localStorage.getItem(ACCOUNT_KEY)).toContain("marker");
+  expect(localStorage.getItem(C1_KEY)).toContain("marker");
   expect(localStorage.getItem(LEGACY_KEY)).toContain("1.234");
 });
 
-it("shows the environment, the targets with the account's status, then the account itself", async () => {
-  await ready();
-  expect(screen.getByRole("heading", { name: "① 현재 환경" })).toBeTruthy();
+it("shows the environment, the targets, then the account", async () => {
+  vi.mocked(loadC1Account).mockRejectedValue(new Error("404"));
+  render(<PortfolioReportPage {...navigation} />);
   expect((await screen.findAllByText(/2026\.09\.02 I1 보고서/)).length).toBeGreaterThan(0);
   const titles = screen.getAllByRole("heading").map(item => item.textContent ?? "");
   const order = ["① 현재 환경", "② 매매 대상", "③ 실제 계좌"].map(name => titles.indexOf(name));
   expect(order.every((value, index) => value >= 0 && (index === 0 || value > order[index - 1]))).toBe(true);
-  // Before the account starts: the I1 picks, the core at 20% and the stock weights set by half Kelly at the start.
+  // Without the account: the I1 picks, the core at 20% and the stock weights set by half Kelly at the start.
   expect(within(targetsTable()).getAllByText("계좌 시작 전")).toHaveLength(5);
-  expect(within(targetsTable()).getAllByText("계좌 시작 시 계산")).toHaveLength(4);
   expect(within(targetsTable()).getByText("20.0%")).toBeTruthy();
 });

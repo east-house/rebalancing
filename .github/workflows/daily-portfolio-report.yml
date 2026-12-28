@@ -47,8 +47,17 @@ jobs:
             data/raw/us_market
           key: market-report-${{ runner.os }}-portfolio-evening-${{ github.run_id }}
           restore-keys: market-report-${{ runner.os }}-
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
       - name: Install dependencies and fonts
         run: bash scripts/install-report-dependencies.sh
+      # The shared C1 account runs the portfolio page's own TypeScript (scripts/portfolio/c1Account.ts).
+      - name: Install Node dependencies
+        # Reports still publish without it; the account step then reports its own failure.
+        continue-on-error: true
+        run: npm ci --no-audit --no-fund
       - name: Validate report pipeline
         run: python -m pytest tests/market_report_pipeline -q
       - name: Publish due I1 reports

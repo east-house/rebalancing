@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
-import { loadPortfolioCashQuote, loadPortfolioCoreQuote, loadPortfolioReport, loadPortfolioReportIndex, loadPortfolioStrategyInputs, type PortfolioReportIndex, type PortfolioReportPayload, type PortfolioStrategyInputs } from "../../api/portfolioReport";
+import { loadC1Account, type SharedC1Account } from "../../api/portfolioReport";
 import { useReportRefresh } from "../../api/useReportRefresh";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import PageNotes from "../../components/PageNotes";
 import { Button } from "../../components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle, disclosureClass as DISCLOSURE } from "../../components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert } from "../../components/ui/feedback";
-import { Field, Input, NativeSelect } from "../../components/ui/form";
 import { useI1Reports } from "./useI1Reports";
 import { i1Signal } from "./i1Signal";
 import PortfolioEnvironmentCard from "./PortfolioEnvironmentCard";
@@ -17,8 +16,8 @@ import { koreanDate } from "../market-report/reportFormat";
 import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
 import PortfolioPublicationStatus from "./PortfolioPublicationStatus";
-import { CASH_ETF, CORE_ETF, LEGACY_KEY, accountKey, advanceAccount, cashReserveOf, createAccount, isCashEtf, isCore, strategyOf, withCashQuote, withCoreQuote, type PortfolioAccount, type AccountDay } from "./portfolioReportModel";
-import { DEFAULT_CASH, H2B_MAX_STOCKS, MissingStrategyInputs, STRATEGIES, h2bMidReached, holdsBil, type StrategyId } from "./portfolioStrategies";
+import { LEGACY_KEY, accountKey, cashReserveOf, isCashEtf, isCore, type AccountDay } from "./portfolioReportModel";
+import { DEFAULT_CASH, H2B_MAX_STOCKS, STRATEGIES, holdsBil, type StrategyId } from "./portfolioStrategies";
 
 interface Props {
   onOpenReport?: () => void; onOpenPortfolioReport?: () => void; onOpenVr?: () => void;
@@ -31,18 +30,12 @@ const money = (value: number) => new Intl.NumberFormat("en-US", { style: "curren
 const pct = (value: number) => `${value >= 0 ? "+" : ""}${(value * 100).toFixed(2)}%`;
 const share = (value: number) => `${(value * 100).toFixed(1)}%`;
 const signed = (value: number) => `${value > 0 ? "+" : ""}${money(value)}`;
-const RESERVE_OPTIONS = [0, 0.1, 0.2, 0.3, 0.4, 0.5];
+/** When the server last advanced the account: an observed UTC instant shown in Korean time, the same way as the publication status. */
+const updatedText = (value: string) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 /** "현금 비중 30.0% 설정 (기본 40.0%)" or "현금 비중 40.0% (기본 설계)"; C1 holds that share in BIL. */
 export function reserveLabel(strategy: StrategyId, value: number) {
   const base = DEFAULT_CASH[strategy], what = holdsBil(strategy) ? "현금 몫(BIL 보유)" : "현금 비중";
   return Math.abs(value - base) < 1e-9 ? `${what} ${share(value)} (기본 설계)` : `${what} ${share(value)} 설정 (기본 ${share(base)})`;
-}
-function savedAccount(strategy: StrategyId): PortfolioAccount | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(accountKey(strategy)) ?? "null") as PortfolioAccount | null;
-    return value?.version === 3 && Array.isArray(value.days) && Array.isArray(value.trades) && strategyOf(value) === strategy
-      && value.holdings.every(item => Number.isInteger(item.shares) && item.shares > 0) ? value : null;
-  } catch { return null; }
 }
 function download(value: unknown, name: string) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
@@ -70,71 +63,6 @@ function targetMix(day: AccountDay) {
   return { ivv, bil, stocks, cash: Math.max(0, 1 - ivv - bil - stocks), names: names.map(item => ({ ticker: item.ticker, weight: weight(item) })) };
 }
 
-/** Shares published report files between accounts updated together, so each file is downloaded once. */
-export interface ReportLoadCache {
-  reports: Map<string, Promise<PortfolioReportPayload>>;
-  core: Map<string, Promise<Awaited<ReturnType<typeof loadPortfolioCoreQuote>>>>;
-  cash: Map<string, Promise<Awaited<ReturnType<typeof loadPortfolioCashQuote>>>>;
-  inputs: Map<string, Promise<PortfolioStrategyInputs>>;
-}
-export const createLoadCache = (): ReportLoadCache => ({ reports: new Map(), core: new Map(), cash: new Map(), inputs: new Map() });
-/** Each caller receives its own copy so one account's calculation can never change another's input. */
-function cached<T>(map: Map<string, Promise<T>> | undefined, key: string, load: () => Promise<T>): Promise<T> {
-  if (!map) return load();
-  let pending = map.get(key);
-  if (!pending) { pending = load(); map.set(key, pending); }
-  return pending.then(value => structuredClone(value));
-}
-
-async function loadInputs(days: string[], releaseId: string | undefined, into: Record<string, PortfolioStrategyInputs>, cache?: ReportLoadCache) {
-  for (let i = 0; i < days.length; i += 4) {
-    await Promise.all(days.slice(i, i + 4).filter(day => !into[day]).map(async day => {
-      try { into[day] = await cached(cache?.inputs, day, () => loadPortfolioStrategyInputs(day, releaseId)); } catch { /* resolved lazily below */ }
-    }));
-  }
-}
-
-export async function updateAccount(account: PortfolioAccount, index: PortfolioReportIndex, cache?: ReportLoadCache): Promise<PortfolioAccount> {
-  const dates = index.reports.map(item => item.reportDate).filter(day => day >= account.startDate && day > (account.days.at(-1)?.reportDate ?? "")).sort();
-  if (new Set(dates).size !== dates.length) throw new Error("보고서 목록에 중복 날짜가 있습니다.");
-  const reports: PortfolioReportPayload[] = [];
-  for (let i = 0; i < dates.length; i += 4) {
-    reports.push(...await Promise.all(dates.slice(i, i + 4).map(async day => {
-      const report = await cached(cache?.reports, day, () => loadPortfolioReport(day, index.releaseId));
-      if (report.report_date_kst !== day || (index.releaseId && report.releaseId !== index.releaseId)) throw new Error("보고서 날짜 또는 게시 버전이 일치하지 않습니다.");
-      let withCore;
-      try { withCore = withCoreQuote(report, await cached(cache?.core, day, () => loadPortfolioCoreQuote(day, index.releaseId))); }
-      catch (reason) {
-        if (reason instanceof Error && reason.message.includes("미국장 기준일")) throw reason;
-        throw new Error(`${day}: S&P 500 ETF(${CORE_ETF}) 종가 자료가 아직 게시되지 않았습니다. 'Backfill portfolio strategy inputs' 워크플로를 실행하면 생성됩니다.`);
-      }
-      if (!holdsBil(strategyOf(account))) return withCore;
-      try { return withCashQuote(withCore, await cached(cache?.cash, day, () => loadPortfolioCashQuote(day, index.releaseId))); }
-      catch (reason) {
-        if (reason instanceof Error && reason.message.includes("미국장 기준일")) throw reason;
-        throw new Error(`${day}: 단기국채 ETF(${CASH_ETF}) 종가 자료가 아직 게시되지 않았습니다. 'Backfill portfolio strategy inputs' 워크플로를 실행하면 생성됩니다.`);
-      }
-    })));
-  }
-  if (strategyOf(account) === "i1") return advanceAccount(account, reports);
-  // I2/C1 decide only on the start day and monthly review days; preload the first reports of each month.
-  // H2b also reviews its mid-month tranche on the report whose US session is the last one on or before the 15th.
-  const inputs: Record<string, PortfolioStrategyInputs> = {};
-  const mid = (i: number) => h2bMidReached(reports[i].signal_market_date, reports[i].proposed_execution_date);
-  const usMonth = (i: number) => reports[i].signal_market_date.slice(0, 7);
-  const firstMid = (i: number) => strategyOf(account) === "h2b" && mid(i) && (i === 0 || !mid(i - 1) || usMonth(i) !== usMonth(i - 1));
-  await loadInputs(dates.filter((day, i) => i === 0 || day.slice(0, 7) !== dates[i - 1].slice(0, 7) || (i > 1 && day.slice(0, 7) !== dates[i - 2].slice(0, 7))
-    || firstMid(i) || (i > 0 && firstMid(i - 1))), index.releaseId, inputs, cache);
-  for (let attempt = 0; attempt < 24; attempt++) {
-    try { return advanceAccount(account, reports, inputs); }
-    catch (error) {
-      if (!(error instanceof MissingStrategyInputs) || inputs[error.day]) throw error;
-      try { inputs[error.day] = await cached(cache?.inputs, error.day, () => loadPortfolioStrategyInputs(error.day, index.releaseId)); }
-      catch { throw new Error(`${error.day}: I2·C1 계산 자료가 아직 게시되지 않았습니다. 이전 날짜는 'Backfill portfolio strategy inputs' 워크플로를 실행하면 생성됩니다.`); }
-    }
-  }
-  throw new Error("I2·C1 계산 자료를 불러오지 못했습니다.");
-}
 
 const MIX_COLORS = { stocks: "bg-primary", ivv: "bg-[#4f6d8f]", bil: "bg-[#c08a1e]", cash: "bg-[#d5dbe1]" } as const;
 const tone = (value: number) => value > 0 ? "text-up" : value < 0 ? "text-down" : "";
@@ -177,9 +105,10 @@ function AllocationCard({ day, strategy, reserve }: { day: AccountDay; strategy:
   </Card>;
 }
 
-/** Accounts of the methods this page no longer runs (I1·I2·H2b) and the pre-integer record, kept for download. */
+/** Browser-made accounts (old methods, and C1 accounts calculated in this browser before the shared account), kept for download. */
 function archivedRecords(): { name: string; value: string }[] {
-  const keys = [...STRATEGIES.filter(item => item.id !== STRATEGY).map(item => ({ key: accountKey(item.id), name: `${item.id}-account-backup.json` })),
+  const keys = [...STRATEGIES.map(item => ({ key: accountKey(item.id), name: `${item.id}-${item.id === STRATEGY ? "browser-" : ""}account-backup.json` })),
+    { key: `${accountKey(STRATEGY)}.previous`, name: "c1-browser-previous-backup.json" },
     { key: LEGACY_KEY, name: "previous-portfolio-backup.json" }];
   return keys.flatMap(({ key, name }) => {
     try { const value = localStorage.getItem(key); return value ? [{ name, value }] : []; }
@@ -190,58 +119,32 @@ function archivedRecords(): { name: string; value: string }[] {
 export default function PortfolioReportPage({ date, ...props }: Props) {
   const refresh = useReportRefresh();
   const strategy = STRATEGY;
-  const [account, setAccount] = useState<PortfolioAccount | null>(() => savedAccount(STRATEGY));
-  const [index, setIndex] = useState<PortfolioReportIndex | null>(null);
-  const [capital, setCapital] = useState(2819);
-  const [start, setStart] = useState("2026-08-17");
-  const [reserve, setReserve] = useState(DEFAULT_CASH[STRATEGY]);
-  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [account, setAccount] = useState<SharedC1Account | null>(null);
+  const [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [archived] = useState(archivedRecords);
   const viewDate = date && account?.days.some(item => item.reportDate === date) ? date : "";
   // A dated page reads the I1 report of that day, so ① and ② show what the account saw then.
   const i1 = useI1Reports(viewDate || undefined);
   const info = STRATEGIES.find(item => item.id === STRATEGY)!;
 
-  const persist = (next: PortfolioAccount) => {
-    try { localStorage.setItem(accountKey(STRATEGY), JSON.stringify(next)); }
-    catch { throw new Error("계좌 기록을 저장하지 못했습니다. 기존 계좌는 유지됩니다."); }
-    setAccount(next);
-  };
+  // The account is advanced on the server at each publication; the page only reads it.
   useEffect(() => {
     let active = true;
-    setBusy(true);
-    (async () => {
-      try {
-        const list = await loadPortfolioReportIndex();
-        if (!active) return;
-        setIndex(list);
-        if (!list.reports.some(item => item.reportDate === start)) setStart([...list.reports].sort((a, b) => a.reportDate.localeCompare(b.reportDate))[0]?.reportDate ?? "");
-        const saved = savedAccount(STRATEGY);
-        if (saved) { const next = await updateAccount(saved, list); if (active) { persist(next); setError(""); } }
-      } catch (reason) { if (active) setError(reason instanceof Error ? reason.message : "보고서 조회 실패"); }
-      finally { if (active) setBusy(false); }
-    })();
+    setLoading(true);
+    loadC1Account()
+      .then(next => { if (active) { setAccount(next); setError(""); } })
+      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "C1 계좌를 불러오지 못했습니다."); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [refresh]);
 
-  const begin = async () => {
-    if (!index || busy) return;
-    setBusy(true); setError("");
-    try {
-      const next = await updateAccount(createAccount(start, capital, STRATEGY, reserve), index);
-      if (!next.days.length) throw new Error("선택한 시작일의 보고서가 없습니다.");
-      persist(next);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "계좌 생성 실패"); }
-    finally { setBusy(false); }
-  };
-  const startDates = [...(index?.reports ?? [])].sort((a, b) => a.reportDate.localeCompare(b.reportDate));
   const day = account?.days.find(item => item.reportDate === viewDate) ?? account?.days.at(-1);
   const visibleDays = account?.days.filter(item => item.reportDate <= (day?.reportDate ?? "")) ?? [];
   const visibleTrades = account?.trades.filter(item => item.executionDate <= (day?.marketDate ?? "")) ?? [];
 
   const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
   const signal = i1.current ? i1Signal(i1.current, i1.previous) : null;
-  const cashReserve = account ? cashReserveOf(account) : reserve;
+  const cashReserve = account ? cashReserveOf(account) : DEFAULT_CASH[STRATEGY];
   // Like the trading report: every account day is a dated page in the sidebar.
   const records: SidebarItem[] = [...(account?.days ?? [])].reverse().map(item => ({
     href: `/portfolio-report/${item.reportDate}`, label: koreanDate(item.reportDate),
@@ -252,26 +155,19 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
       <PageHeader eyebrow={`장기 매매 · ${info.title}`} title="포트폴리오 리포트"
         description="장기 매매법 C1 하나로 운용합니다. ① 지금 읽는 환경, ② 규칙이 정한 매매 대상, ③ 같은 규칙으로 운용하는 가상계좌가 실제로 어떻게 됐는지를 차례로 봅니다. 실제 증권사 주문은 하지 않습니다."
         actions={account && <Button variant="outline" onClick={() => download(account, "c1-account-backup.json")}><Download /> 계좌 기록 다운로드</Button>} />
-      {busy && <p role="status" className="m-0 flex items-center gap-2 text-sm text-subtle-foreground"><RefreshCw className="size-4 animate-spin" /> 보고서를 확인하고 거래일 순서대로 계좌를 갱신하고 있습니다.</p>}
+      {loading && <p role="status" className="m-0 flex items-center gap-2 text-sm text-subtle-foreground"><RefreshCw className="size-4 animate-spin" /> C1 계좌를 불러오고 있습니다.</p>}
+      {account?.shared.halted && <Alert role="status">계좌는 {account.days.at(-1)?.reportDate} 보고서까지 반영돼 있습니다. {account.shared.halted.reportDate} 보고서는 아직 계산에 필요한 자료가 없어 자료가 게시되면 이어서 반영합니다. ({account.shared.halted.reason})</Alert>}
       {error && <Alert role="alert" variant="destructive">{error}</Alert>}
       {date && account && !viewDate && <Alert role="status">이 계좌에는 {date} 보고일 기록이 없어 최신 계좌를 보여줍니다.</Alert>}
       <PortfolioEnvironmentCard info={info} signal={signal} signalError={i1.error} day={day ?? null} reserveText={reserveLabel(STRATEGY, cashReserve)} />
       <PortfolioTargetsCard strategy={STRATEGY} signal={signal} day={day ?? null} cashReserve={cashReserve} />
       <section aria-labelledby="portfolio-account-heading" className="flex flex-col gap-4">
         <h2 id="portfolio-account-heading" className="m-0 text-lg font-bold">③ 실제 계좌</h2>
-        {!account && <Card className="flex flex-col gap-4"><CardHeader className="mb-0"><CardTitle>C1 가상계좌 시작하기</CardTitle><CardDescription>정한 날짜부터 C1 규칙을 그대로 따라 했다면 지금 얼마가 됐을지 계산합니다. 실제 주문은 하지 않고, 기록은 이 브라우저에만 저장됩니다.</CardDescription></CardHeader>
-          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,200px))_auto]">
-            <Field>시작 보고일<NativeSelect aria-label="시작 보고일" value={start} onChange={event => setStart(event.target.value)}>{startDates.map(item => <option key={item.reportDate} value={item.reportDate}>{item.reportDate}</option>)}</NativeSelect></Field>
-            <Field>초기 투자금(USD)<Input aria-label="초기 투자금(USD)" type="number" min="1" step="1" value={capital} onChange={event => setCapital(Number(event.target.value))} /></Field>
-            <Field>현금 몫(BIL)<NativeSelect aria-label="현금 비중" value={reserve} onChange={event => setReserve(Number(event.target.value))}>{RESERVE_OPTIONS.map(value => <option key={value} value={value}>{`${Math.round(value * 100)}%${Math.abs(value - DEFAULT_CASH[STRATEGY]) < 1e-9 ? " (기본 설계)" : ""}`}</option>)}</NativeSelect></Field>
-            <Button disabled={busy || !index} onClick={begin}>이 금액으로 계좌 시작</Button>
-          </div>
-          <details className={DISCLOSURE}><summary>C1 시작 규칙 자세히</summary><p>시작 보고서의 C1 목표 종목·비중으로 다음 미국 거래일 종가에 가상 매수합니다. 1주 미만은 매수하지 않고 현금으로 남깁니다. 현금 몫은 기존 설계의 계획 현금(기본 40%)을 대신하며, S&amp;P 500 ETF 20%는 그대로 두고 개별 종목 합계 한도가 (80% − 현금 몫)이 됩니다. 이 현금 몫(하프 켈리 미사용분 포함)은 현금 대신 단기국채 ETF(BIL)로 보유합니다. 해당 날짜의 계산 자료(수익률)가 게시된 보고일부터 시작할 수 있습니다.</p></details>
-        </Card>}
+        {!account && !loading && <Alert role="status">C1 계좌를 준비하고 있습니다. 다음 포트폴리오 보고서 게시 때 계산되어 이곳에 표시됩니다.</Alert>}
           {account && day && <>
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-0.5"><strong className="text-base">시작 {account.startDate} · 초기 투자금 {money(account.initialCapital)} · {reserveLabel(strategy, cashReserveOf(account))}</strong>
-              <span className="text-sm text-muted-foreground">{day.reportDate} 보고서 · 미국 {day.marketDate} 종가 기준{viewDate ? " · 해당 날짜에 저장된 보유 내역과 손익" : ""}</span></div>
+            <div className="flex min-w-0 flex-col gap-0.5"><strong className="text-base">공용 C1 계좌 · 시작 {account.startDate} · 초기 투자금 {money(account.initialCapital)} · {reserveLabel(strategy, cashReserveOf(account))}</strong>
+              <span className="text-sm text-muted-foreground">{day.reportDate} 보고서 · 미국 {day.marketDate} 종가 기준{viewDate ? " · 해당 날짜에 저장된 보유 내역과 손익" : ` · 한국시간 ${updatedText(account.shared.updatedAt)} 계산`}</span></div>
             </div>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6" aria-label="계좌 손익 요약">
             <div className={cn(metric, "border-primary bg-primary text-primary-foreground")}><span className="text-xs opacity-80">현재 총자산</span><strong className="text-lg tabular-nums">{money(day.equity)}</strong><small className="text-xs opacity-80">주식·ETF 평가액 + 현금</small></div>
@@ -293,15 +189,10 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
           <Card><CardHeader><CardTitle>매수·매도 내역</CardTitle><CardDescription>매매는 가상 체결이며, 편도 거래비용 0.10%를 반영합니다. 날짜는 미국 체결 거래일입니다.</CardDescription></CardHeader>
             {!visibleTrades.length ? <p className="m-0 text-sm text-muted-foreground">체결 내역이 없습니다.</p> : <Table minWidth={920} stack><THead><Tr><Th>체결일</Th><Th>종목</Th><Th>매매</Th><Th className="text-right">수량</Th><Th className="text-right">체결가</Th><Th className="text-right">거래금액</Th><Th className="text-right">거래비용</Th><Th className="text-right">실현손익</Th><Th>변경 사유 / 판단 기준일</Th></Tr></THead><TBody>{[...visibleTrades].reverse().map(item => <Tr key={item.id}><Td>{item.executionDate}</Td><Td className="font-semibold">{item.ticker}</Td><Td className={item.side === "BUY" ? "text-buy" : "text-sell"}>{item.side === "BUY" ? "매수" : "매도"}</Td><Td className="text-right">{item.shares}주</Td><Td className="text-right">{money(item.price)}</Td><Td className="text-right">{money(item.shares * item.price)}</Td><Td className="text-right">{money(item.fee)}</Td><Td className={cn("text-right", item.side === "SELL" && tone(item.realizedPnl))}>{item.side === "SELL" ? signed(item.realizedPnl) : "—"}</Td><Td className="min-w-56 whitespace-normal">{item.reason}<small>미국 {item.signalDate} 종가</small></Td></Tr>)}</TBody></Table>}
           </Card>
-          <Button variant="destructive" className="self-start" disabled={busy} onClick={() => {
-            if (!window.confirm(`현재 C1 계좌를 백업 보관하고 새 시작일·투자금·현금 비중으로 시작할까요?`)) return;
-            try { localStorage.setItem(`${accountKey(strategy)}.previous`, JSON.stringify(account)); localStorage.removeItem(accountKey(strategy)); setAccount(null); }
-            catch { setError("기존 계좌를 보존하지 못해 새 계좌 전환을 중단했습니다."); }
-          }}>기존 계좌를 보관하고 새로 시작</Button>
           </>}
         {archived.length > 0 && <p className="m-0 text-xs text-muted-foreground">이 브라우저에 예전 매매법(I1·I2·H2b) 계좌 기록이 남아 있습니다. 이 화면은 더 이상 갱신하지 않으며, 필요하면 내려받아 보관하세요. {archived.map(item => <Button key={item.name} variant="link" onClick={() => download(JSON.parse(item.value), item.name)}>{item.name}</Button>)}</p>}
       </section>
-      <PortfolioPublicationStatus reportDate={day?.reportDate ?? index?.reports[0]?.reportDate} generatedAt={day?.sourceRevision ?? index?.reports.find(item => item.reportDate === (day?.reportDate ?? index.reports[0]?.reportDate))?.generatedAt} />
+      <PortfolioPublicationStatus reportDate={day?.reportDate} generatedAt={day?.sourceRevision} />
       <p className="m-0 text-xs text-muted-foreground">계좌는 이 브라우저에 저장됩니다. 새 보고서는 날짜순으로 이어서 처리하며, 이미 기록한 체결은 새로고침으로 중복 실행하거나 과거 가격 개정으로 다시 쓰지 않습니다. 과거 보고서에 기반한 재구성 결과입니다.</p>
       <PageNotes kind="portfolio" />
   </AppShell>;

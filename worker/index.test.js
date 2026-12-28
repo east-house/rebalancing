@@ -270,6 +270,17 @@ describe("portfolio report Worker API", () => {
     expect(rejected.status).toBe(400);
   });
 
+  it("serves the shared C1 account beside portfolio reports only", async () => {
+    const worker = (await import("./index.js")).default;
+    const manifest = { releaseId: "r1", objects: { "portfolio-reports/c1-account.json": { key: "obj/c1", contentType: "application/json" } } };
+    const get = vi.fn(async (key) => key.endsWith("/current.json") ? { body: JSON.stringify(manifest) } : { body: JSON.stringify({ strategy: "c1" }) });
+    const response = await worker.fetch(new Request("https://example.com/api/portfolio-reports/c1-account"), { MARKET_DATA: { get } }, {});
+    expect(response.status).toBe(200);
+    expect(get).toHaveBeenCalledWith("obj/c1");
+    const rejected = await worker.fetch(new Request("https://example.com/api/market-reports/c1-account"), { MARKET_DATA: { get } }, {});
+    expect(rejected.status).toBe(400);
+  });
+
   it("uses the independent evening publication and exposes its schedule", async () => {
     const worker = (await import("./index.js")).default;
     const manifest = { releaseId: "evening", objects: {}, jobs: { "2026-09-14": { status: "running" } } };

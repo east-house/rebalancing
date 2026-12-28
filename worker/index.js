@@ -31,6 +31,10 @@ function reportRoute(path) {
     const filename = suffix ? "latest.json" : "index.json";
     return { product, logical: `${group}/${filename}`, fallback: `/data/${group}/${filename}`, type: "application/json" };
   }
+  if (suffix === "c1-account" && group === "portfolio-reports") {
+    // The shared C1 account advanced by market_report_pipeline/c1_account.py at each publication.
+    return { product, logical: `${group}/c1-account.json`, fallback: `/data/${group}/c1-account.json`, type: "application/json" };
+  }
   const date = /^(\d{4}-\d{2}-\d{2})(\/dashboard|\/strategy-inputs|\/core-quote|\/cash-quote)?$/.exec(suffix);
   if (!date || date[2] === "/dashboard" && group !== "market-reports"
     || ["/strategy-inputs", "/core-quote", "/cash-quote"].includes(date[2]) && group !== "portfolio-reports") return { invalid: true };

@@ -135,6 +135,12 @@ def main():
             if store.manifest.get("jobs", {}).get(day, {}).get("status") != "published":
                 store.commit(job_date=day, status="failed", details={"error": str(error), "context": report_context(day, "portfolio")})
             failures.append({"date": day, "error": str(error)})
+    # The shared C1 account reads the reports just published; it never blocks or changes them.
+    try:
+        from .c1_account import update_c1_account
+        print(json.dumps(update_c1_account(ReportStore.from_environment("portfolio")), ensure_ascii=False))
+    except Exception as account_error:
+        failures.append({"c1Account": str(account_error)})
     if failures:
         raise RuntimeError(json.dumps(failures))
 

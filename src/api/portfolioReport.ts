@@ -1,3 +1,4 @@
+import type { PortfolioAccount } from "../features/portfolio-report/portfolioReportModel";
 import { reportJson } from "./reportTransport";
 
 export interface PortfolioReportQuote {
@@ -115,6 +116,24 @@ function parsePayload(value: unknown): PortfolioReportPayload {
 export interface PortfolioReportIndex {
   releaseId?: string;
   reports: { reportDate: string; marketDate: string; generatedAt?: string }[];
+}
+
+/**
+ * The shared C1 account, advanced by the publish pipeline (market_report_pipeline/c1_account.py) with
+ * the same code the browser used, so every visitor sees the same account without recalculating it.
+ */
+export type SharedC1Account = PortfolioAccount & {
+  shared: {
+    updatedAt: string;
+    /** Set when a report after the account's last day could not be applied yet (e.g. a missing ETF close). */
+    halted?: { reportDate: string; reason: string } | null;
+  };
+};
+
+export async function loadC1Account(): Promise<SharedC1Account> {
+  const value = await reportJson<SharedC1Account>("/api/portfolio-reports/c1-account", "/data/portfolio-reports/c1-account.json");
+  if (value?.version !== 3 || value.strategy !== "c1" || !Array.isArray(value.days) || !Array.isArray(value.trades) || !value.shared) throw new Error("C1 계좌 자료 형식이 올바르지 않습니다.");
+  return value;
 }
 
 export async function loadPortfolioReportIndex(): Promise<PortfolioReportIndex> {

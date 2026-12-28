@@ -287,6 +287,9 @@ def main():
     result = backfill(ReportStore.from_environment("portfolio"), output=args.output,
                       refresh_prices=args.refresh_prices, days=args.day)
     print(json.dumps(result, ensure_ascii=False))
+    # Backfilled ETF closes and inputs let the shared C1 account continue past a missing day.
+    from .c1_account import update_c1_account
+    print(json.dumps(update_c1_account(ReportStore.from_environment("portfolio")), ensure_ascii=False))
     if result["failed"] or result["coreQuotesFailed"] or result["cashQuotesFailed"]:
         raise SystemExit(1)
 
