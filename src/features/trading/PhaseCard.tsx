@@ -97,7 +97,7 @@ export default function EnvironmentCard({ report, plan, boost }: { report: Marke
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">종목당 매수 금액</dt>
-              <dd className="m-0 text-base font-semibold">초기 자금의 1/{SLOTS} × {multiple(size)}</dd>
+              <dd className="m-0 text-base font-semibold">초기 자금의 1/{SLOTS} × {Number(size.toFixed(2))}</dd>
               <dd className="m-0 text-xs text-muted-foreground">{sizeSource}{boost > 1 ? ` · 계좌 비중 확대 ×${boost}` : ""}</dd>
             </div>
             <div><dt className="text-xs text-muted-foreground">파는 방식</dt><dd className="m-0 text-sm">{PHASE_RULES[phase.phase].exit}</dd></div>

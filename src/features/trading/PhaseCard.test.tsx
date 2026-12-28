@@ -26,7 +26,7 @@ describe("① 현재 환경 · ② 매매 대상", () => {
     renderBoth(phase(), 1.5);
     expect(screen.getByText("5거래일째")).toBeTruthy();
     // 추세 상승 keeps the report's size (조정 → ×0.5), times the account's ×1.5 boost.
-    expect(screen.getByText("초기 자금의 1/5 × ×0.75")).toBeTruthy();
+    expect(screen.getByText("초기 자금의 1/5 × 0.75")).toBeTruthy();
     expect(screen.getByText(/시장 상태 '조정'의 진입 규모 ×0.5 · 계좌 비중 확대 ×1.5/)).toBeTruthy();
     expect(screen.getByText(/2차 목표 없음/)).toBeTruthy();
     expect(screen.getByText("XLK")).toBeTruthy();
@@ -43,7 +43,7 @@ describe("① 현재 환경 · ② 매매 대상", () => {
   it("uses the report's priority candidates in 하락·완만 and names the strong ones left out", () => {
     renderBoth(phase({ phase: "하락·완만", rawPhase: "하락·완만", sizeMultiplier: 0.5, exits: "default", candidates: [], excluded: ["NVDA"] }));
     expect(screen.getByText(/이미 강해서 뺀 종목: NVDA/)).toBeTruthy();
-    expect(screen.getByText("초기 자금의 1/5 × ×0.5")).toBeTruthy();
+    expect(screen.getByText("초기 자금의 1/5 × 0.5")).toBeTruthy();
   });
 
   it("switches to the sector ETFs on a 하락·완만 rebound day", () => {
