@@ -17,6 +17,7 @@ import {
 import AppShell from "../../components/AppShell";
 import DaySection from "./DaySection";
 import DriversSection from "./DriversSection";
+import IssueCards from "./IssueCards";
 import InfoTip, { TitleWithInfo } from "./InfoTip";
 import LeadershipSection from "./LeadershipSection";
 import MacroSection from "./MacroSection";
@@ -186,6 +187,7 @@ export default function MarketReportPage({
   const changes = report && index ? sessionChanges(report, previousReport?.displayDate === previousDate ? previousReport ?? undefined : undefined, index.reports) : [];
   const contents = [
     { href: "#outlook", label: "핵심 요약" },
+    { href: "#issues", label: "오늘의 이슈" },
     ...(!report || changes.length ? [{ href: "#changes", label: "전일 대비 변화" }] : []),
     { href: "#day", label: "전일 시장" },
     { href: "#drivers", label: "움직임 배경" },
@@ -234,6 +236,7 @@ export default function MarketReportPage({
               </section>
 
               <ReportOutlook report={report} />
+              <IssueCards key={report.displayDate} report={report} />
               <PhaseLine report={report} />
               <ChangesSection changes={changes} />
               <PhoneFold title="전일 시장"><DaySection report={report} /></PhoneFold>

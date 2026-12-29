@@ -37,7 +37,7 @@ def test_recovery_from_below_stays_a_rebound_not_a_trend_break() -> None:
     ("Social Security changes for 2027", "시장 일반"),
     ("Oil prices jump as OPEC cuts output", "원유"),
     ("Chipmakers slide after Nvidia results", "AI·반도체"),
-    ("Russia-Ukraine war escalates", "지정학·방산"),
+    ("Russia-Ukraine war escalates", "전쟁·분쟁"),
     ("US CPI rises 0.3% in October", "물가·금리"),
 ])
 def test_news_topics_match_whole_words(headline: str, topic: str) -> None:

@@ -141,9 +141,9 @@ describe("시장 리포트 화면", () => {
     expect(await screen.findByRole("heading", { name: "핵심 요약" })).toBeTruthy();
     expect(document.querySelectorAll(".report-section__head > div > span, .report-section-label").length).toBe(0); // no one-word step labels above titles
     const headings = screen.getAllByRole("heading", { level: 2 }).map((node) => node.textContent);
-    expect(headings).toEqual(["핵심 요약", "전일 시장", "움직임 배경", "주도 업종과 대장주", "지수 추세와 위험", "경제 배경", "다음 일정", "경제지표·대장주 원자료"]);
+    expect(headings).toEqual(["핵심 요약", "오늘의 이슈", "전일 시장", "움직임 배경", "주도 업종과 대장주", "지수 추세와 위험", "경제 배경", "다음 일정", "경제지표·대장주 원자료"]);
     const toc = screen.getAllByRole("link").map((link) => link.textContent);
-    expect(toc).toEqual(expect.arrayContaining(["1 · 핵심 요약", "2 · 전일 시장", "3 · 움직임 배경", "4 · 주도 업종과 대장주", "5 · 지수 추세와 위험", "6 · 경제 배경", "7 · 다음 일정", "8 · 원자료"]));
+    expect(toc).toEqual(expect.arrayContaining(["1 · 핵심 요약", "2 · 오늘의 이슈", "3 · 전일 시장", "4 · 움직임 배경", "5 · 주도 업종과 대장주", "6 · 지수 추세와 위험", "7 · 경제 배경", "8 · 다음 일정", "9 · 원자료"]));
     // Every summary line links down to its section.
     const summaryLinks = [...document.querySelectorAll(".report-summary a")].map((link) => link.getAttribute("href"));
     expect(summaryLinks).toEqual(expect.arrayContaining(["#day", "#drivers", "#structure", "#leadership", "#macro-axes", "#watch"]));
@@ -243,7 +243,7 @@ describe("시장 리포트 화면", () => {
     const section = await screen.findByRole("region", { name: "전일 대비 변화" });
     expect(within(section).getByText(/전일 '조정'에서/)).toBeTruthy();
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings.slice(0, 3)).toEqual(["핵심 요약", "전일 대비 변화", "전일 시장"]);
+    expect(headings.slice(0, 4)).toEqual(["핵심 요약", "오늘의 이슈", "전일 대비 변화", "전일 시장"]);
   });
 
   it("다시 작성한 리포트에서 발행 시각 이후 뉴스를 뺐으면 그 사실과 빈 목록을 알려 준다", async () => {

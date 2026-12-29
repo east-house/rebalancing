@@ -38,11 +38,26 @@ class TopicRule:
     affected: str
     interpretation: str
     weak: tuple[str, ...] = ()
+    # Phrases that use this topic's words in another sense; they are cut before scoring.
+    ignore: tuple[str, ...] = ()
     # The theme (config key) whose prices confirm or contradict news on this topic.
     theme: str | None = None
 
 
+# Wars that are not armed conflicts; "war" in them says nothing about 전쟁·분쟁 or 방산.
+FIGURATIVE_WARS = ("trade war", "tariff war", "price war", "bidding war", "chip war", "war chest")
+
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
 TOPIC_RULES: tuple[TopicRule, ...] = (
+    # First, so a headline that names both an attack and what it moved (oil) is about the attack.
+    TopicRule("전쟁·분쟁", ("war", "attack", "attacked", "attacking", "airstrike", "air strike", "military strike",
+                         "strike on", "strikes on", "invasion", "invade", "invaded", "ceasefire", "truce", "blockade",
+                         "geopolitical", "geopolitical tension"),
+              "에너지·방산·항공", "유가·금·변동성이 함께 움직였는지 확인", weak=("strike", "tension"),
+              ignore=(*FIGURATIVE_WARS, "heart attack", "cyber attack", "strike price", "strike on pay",
+                      "strike on wage", "dockworkers strike", "workers strike", "union strike", "labor strike",
+                      "pilots strike", *(f"strike on {day}" for day in WEEKDAYS))),
     TopicRule("물가·금리", ("cpi", "inflation", "ppi", "pce", "consumer prices", "producer prices"),
               "금융·성장주", "물가 서프라이즈가 금리 경로를 바꾸는지 확인"),
     TopicRule("연준·금리", ("fomc", "monetary policy", "fed chair", "powell", "rate cut", "rate hike",
@@ -53,6 +68,9 @@ TOPIC_RULES: tuple[TopicRule, ...] = (
               "경기민감·소비", "고용 강도와 경기·금리 기대의 조합 확인"),
     TopicRule("원유", ("oil", "crude", "opec", "brent", "wti"),
               "에너지·운송·소비", "유가 방향과 에너지 이익·물가 부담을 함께 확인"),
+    TopicRule("관세·무역", ("tariff", "trade war", "tariff war", "trade deal", "trade talks", "sanction", "embargo",
+                         "export control", "export curb", "export ban"),
+              "수출입 기업·반도체", "관세·수출 규제가 닿는 업종과 물가 부담 확인"),
     TopicRule("AI·반도체", ("semiconductor", "chip", "chipmaker", "nvidia", "openai", "ai spending", "ai stock"),
               "정보기술·데이터센터", "실적·수요 근거와 밸류에이션 과열 여부 확인",
               weak=("ai", "artificial intelligence"), theme="AI 반도체"),
@@ -70,7 +88,7 @@ TOPIC_RULES: tuple[TopicRule, ...] = (
     TopicRule("바이오테크", ("biotech", "fda", "clinical trial", "drugmaker", "obesity drug"),
               "헬스케어", "임상·허가 결과가 개별 종목을 넘어 업종으로 번지는지 확인", theme="바이오테크"),
     TopicRule("지정학·방산", ("war", "missile", "defense", "defence", "geopolitical", "military", "pentagon"),
-              "방산·에너지", "사건성 급등과 실제 수주·원가 영향을 구분", theme="방산"),
+              "방산·에너지", "사건성 급등과 실제 수주·원가 영향을 구분", ignore=FIGURATIVE_WARS, theme="방산"),
     TopicRule("금융·보험", ("bank", "lender", "insurance", "insurer", "credit card"),
               "금융", "금리·신용 환경 변화가 금융주 이익에 미치는 영향 확인"),
     TopicRule("기업실적", ("earnings", "revenue", "guidance", "profit", "quarterly results"),
@@ -117,6 +135,7 @@ class CompiledTopic:
     rule: TopicRule
     strong: re.Pattern[str] | None
     weak: re.Pattern[str] | None
+    ignore: re.Pattern[str] | None
     names: re.Pattern[str] | None  # lower-cased company names
     tickers: re.Pattern[str] | None  # case-sensitive tickers
 
@@ -166,6 +185,7 @@ def compile_topics(
                 rule=rule,
                 strong=_phrases(rule.strong),
                 weak=_phrases(rule.weak),
+                ignore=_phrases(rule.ignore),
                 names=_phrases(member_names),
                 tickers=re.compile(r"\b(?:" + "|".join(map(re.escape, tickers)) + r")\b") if tickers else None,
             )
@@ -188,6 +208,8 @@ def topic_score(topic: CompiledTopic, title: str) -> int:
     """A word counts once even when it is both a keyword and a member name ("Nvidia")."""
 
     lower = title.lower()
+    if topic.ignore is not None:
+        lower = topic.ignore.sub(" ", lower)
     strong = _matches(topic.strong, lower)
     members = (_matches(topic.names, lower) | _matches(topic.tickers, title)) - strong
     return len(strong) * STRONG_WEIGHT + _count(topic.weak, lower) * WEAK_WEIGHT + len(members) * MEMBER_WEIGHT

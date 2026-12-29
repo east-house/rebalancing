@@ -88,3 +88,32 @@ def test_balanced_selection_fills_a_one_topic_day():
 
 def test_balanced_selection_handles_empty_input():
     assert news.select_balanced(_frame([]), 12).empty
+
+
+@pytest.mark.parametrize(("headline", "topic"), [
+    # Headlines of 2026-12-28 and earlier reports that used to fall under 시장 일반.
+    ("Wall Street ends lower as Cuba attack dampens risk appetite - Reuters", "전쟁·분쟁"),
+    ("Stocks Settle Lower on US-China Tensions and US Strike on Cuba - TradingView", "전쟁·분쟁"),
+    ("Cruise line stocks fall in premarket trading after U.S. strikes on Cuba", "전쟁·분쟁"),
+    ("US markets dip amid geopolitical tensions and Cuba military strike - Al Jazeera", "전쟁·분쟁"),
+    ("Oil Prices Rise as Hormuz Tanker Attacks Revive Supply Fears", "전쟁·분쟁"),
+    ("Stocks rally on ceasefire hopes", "전쟁·분쟁"),
+    ("Trump tariffs hit importers", "관세·무역"),
+    ("Stocks slip as trade war fears return", "관세·무역"),
+    # An event word used in another sense does not make a headline war news.
+    ("Streaming price war hits margins", "시장 일반"),
+    ("Dockworkers strike enters second week", "시장 일반"),
+    ("Rail staff to strike on Monday", "시장 일반"),
+    ("Options traders eye the 7,500 strike price", "시장 일반"),
+    ("Cyber attack hits hospital chain", "사이버보안"),
+    ("Northrop Grumman's Sentinel missile program faces further delays", "지정학·방산"),
+    ("SA analyst: U.S.-China tensions raise fresh inflation and Fed concerns", "물가·금리"),
+])
+def test_war_and_trade_events_have_their_own_topics(headline, topic):
+    assert news.classify_topic(headline, TOPICS)[0] == topic
+
+
+def test_event_topics_are_checked_against_the_index_not_a_theme():
+    assert news.topic_theme("전쟁·분쟁") is None
+    assert news.topic_theme("관세·무역") is None
+    assert news.theme_topic("방산") == "지정학·방산"

@@ -4,15 +4,12 @@ import { StackTable } from "../../components/ui/table";
 import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
 import { GROUP_HELP, TopicSection } from "../news/NewsSections";
-import { issueTopics, topicLabel } from "../news/newsDigest";
+import { issueTopics } from "../news/newsDigest";
 import { useNewsDigest } from "../news/useNewsDigest";
 import { TitleWithInfo } from "./InfoTip";
 import { koreanDate, minusSigns, number, pct, signedChange, text } from "./reportFormat";
 import { eventClock, eventLabel, rateIsSameSession } from "./summaryRules";
 import { themeMoves } from "./themeMoves";
-
-/** The report shows the strongest few; the news tab (/news) has the rest by topic. */
-export const REPORT_NEWS_LIMIT = 3;
 
 /** Display term for a rate reaction that was not judged because the yield is from another day. */
 export const DATE_MISMATCH = "판정 안 함(날짜 다름)";
@@ -83,11 +80,10 @@ function reactionResult(row: MarketReportRow, report: MarketReportBundle): strin
   return text(row, "driver") === "위험선호 확산" ? "확산 안 됨" : "반응 거의 없음";
 }
 
-/** Step 3 · 움직임 배경: same-day rates, dollar, oil and gold, how stocks reacted to them, and the news. */
+/** Step 3 · 움직임 배경: same-day rates, dollar, oil and gold, how stocks reacted to them, and the issue news by topic. */
 export default function DriversSection({ report }: { report: MarketReportBundle }) {
   const rows = driverRows(report);
   const stale = rows.filter((row) => !row.sameDay);
-  const news = (report.newsClusters?.length ? report.newsClusters : report.news).slice(0, REPORT_NEWS_LIMIT);
   const moves = themeMoves(report);
   return (
     <section className="report-section" id="drivers">
@@ -155,19 +151,6 @@ export default function DriversSection({ report }: { report: MarketReportBundle 
           </div>
         </>
       )}
-      <h3 className="report-section__subtitle" id="news">주요 뉴스</h3>
-      {report.newsRevision?.removed.length ? <p className="report-news-note">나중에 다시 작성한 리포트라, 발행 예정 시각(한국 오전 7시 30분) 이후에 나온 뉴스 {report.newsRevision.removed.length}건은 제외했습니다.</p> : null}
-      {!news.length && <p className="report-news-note">발행 예정 시각까지 수집된 관련 뉴스가 없습니다.</p>}
-      <div className="report-news-list">
-        {news.map((row) => (
-          <article key={text(row, "url")}>
-            <div><span>{topicLabel(text(row, "topic"))}</span><small>{text(row, "sources", text(row, "source"))}</small></div>
-            <a href={text(row, "url", "#")} target="_blank" rel="noopener noreferrer"><strong>{text(row, "headline", text(row, "title"))}</strong><ExternalLink size={14} /></a>
-            <p>{text(row, "tone")}; {text(row, "interpretation")}</p>
-            {text(row, "price_confirmation", "") ? <small className="report-price-check">{minusSigns(text(row, "price_confirmation", ""))}</small> : null}
-          </article>
-        ))}
-      </div>
       <IssueNews report={report} />
       <p className="report-news-more"><Link href="/stocks#news">섹터·테마별 뉴스 보기 →</Link></p>
     </section>
@@ -186,7 +169,14 @@ function IssueNews({ report }: { report: MarketReportBundle }) {
     <>
       <h3 className="report-section__subtitle" id="issue-news">시장 이슈 뉴스 흐름</h3>
       <p className="report-section__note">최근 {digest?.reports.length ?? 0}개 리포트의 뉴스 중 시장 전체 이슈만 모았습니다. {GROUP_HELP.issue}</p>
-      <div className="flex flex-col gap-8">{topics.map((topic) => <TopicSection key={topic.slug} topic={topic} />)}</div>
+      <div className="issue-topics">
+        {topics.map((topic) => (
+          <details key={topic.slug}>
+            <summary><b>{topic.topic}</b> <span>{topic.items.length}건</span><small>{topic.items[0].headline}</small></summary>
+            <TopicSection topic={topic} />
+          </details>
+        ))}
+      </div>
     </>
   );
 }

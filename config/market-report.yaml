@@ -264,6 +264,8 @@ news:
     - "S&P 500 sector rotation market news when:1d"
     - "space satellite rocket stocks when:3d"
     - "AI semiconductor cybersecurity nuclear power stocks when:1d"
+    - "stock market war attack geopolitical tensions when:1d"
+    - "stock market tariffs export curbs trade when:1d"
   max_items: 12
   lookback_days: 3
   llm_enabled: false
