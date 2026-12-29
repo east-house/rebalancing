@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { MarketReportBundle } from "../../api/marketReports";
 import { loadSwingAccount, loadSwingSession, type SwingAccount, type SwingPosition, type SwingSession, type SwingTrade } from "../../api/swingAccount";
 import { Link } from "../../app/navigation";
+import RecentRows from "../../components/RecentRows";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
 import { Field, NativeSelect } from "../../components/ui/form";
@@ -85,12 +86,13 @@ function Positions({ positions }: { positions: SwingPosition[] }) {
   );
 }
 
+/** `trades` newest first. */
 function Trades({ trades, empty }: { trades: SwingTrade[]; empty: string }) {
   if (!trades.length) return <p className="m-0 text-sm text-muted-foreground">{empty}</p>;
   return (
     <Table minWidth={760} stack>
       <THead><Tr><Th>체결</Th><Th>종목</Th><Th>매매</Th><Th className="text-right">수량 · 체결가</Th><Th className="text-right">실현손익</Th><Th>사유</Th></Tr></THead>
-      <TBody>{[...trades].reverse().map((trade) => (
+      <TBody>{trades.map((trade) => (
         <Tr key={trade.id}>
           <Td className="tabular-nums">{trade.date} {nyTime(trade.at)}</Td>
           <Td className="font-semibold">{trade.ticker}</Td>
@@ -166,7 +168,7 @@ function SessionView({ session, account }: { session: SwingSession; account: Swi
           </div>
         ))
         : <p className="m-0 text-sm text-muted-foreground">5분 봉 차트는 장 종료 후 갱신에서 저장됩니다.</p>}
-      <Trades trades={session.trades} empty="이 거래일의 체결이 없습니다." />
+      <Trades trades={[...session.trades].reverse()} empty="이 거래일의 체결이 없습니다." />
     </div>
   );
 }
@@ -250,7 +252,7 @@ export function SwingAccountRecords({ account, report, initialDay }: RecordsProp
       <FollowCard account={account} report={report} />
       <SessionCard key={initialDay ?? ""} account={account} initialDay={initialDay} />
       <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>전체 체결 내역</CardTitle></CardHeader>
-        <Trades trades={account.trades} empty="아직 체결이 없습니다." /></Card>
+        <RecentRows items={account.trades} noun="체결">{(rows) => <Trades trades={rows} empty="아직 체결이 없습니다." />}</RecentRows></Card>
       <details className="border-y py-4 text-sm">
         <summary className="cursor-pointer font-semibold">계좌의 매매 규칙 전체</summary>
         <ul className="m-0 mt-2 grid list-none gap-1 p-0" aria-label="매매 규칙">
