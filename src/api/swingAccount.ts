@@ -26,6 +26,8 @@ export interface SwingDay {
 export interface SwingAccount {
   startDate: string; initialCash: number; cash: number; feeRate: number;
   positions: SwingPosition[]; trades: SwingTrade[]; days: SwingDay[]; sessions: string[]; updatedAt?: string;
+  /** Comparison only (swing_idle_cash.py): gain after fees had the idle cash been held in BIL. */
+  idleCash?: { ticker: string; fees: number; days: { date: string; gain: number }[] };
   /** Set when the account was recalculated under the current rules from its first session (swing_rebuild.py). */
   rebuilt?: { at: string; rules: string; fromReleaseId?: string | null; previousReturnRate?: number | null };
 }

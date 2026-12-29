@@ -603,6 +603,21 @@ def collect_research(store: ReportStore, account: dict | None, records: dict[str
     return collected, status
 
 
+def with_idle_cash(account: dict | None) -> tuple[dict | None, bool]:
+    """The account with its idle-cash comparison brought up to date, and whether that changed. A price
+    failure is reported and retried by the next run; it never stops the account from being published."""
+
+    from . import swing_idle_cash
+
+    try:
+        comparison = swing_idle_cash.refreshed(account) if account else None
+    except Exception as error:  # noqa: BLE001 - reported here and retried by the next run
+        LOGGER.exception("idle cash comparison failed")
+        print(f"::warning title=swing idle cash::{type(error).__name__}: {error}"[:300])
+        return account, False
+    return (account, False) if comparison is None else ({**account, "idleCash": comparison}, True)
+
+
 def _memo(load: PlanLoader) -> PlanLoader:
     cache: dict[str, dict | None] = {}
     return lambda day: cache[day] if day in cache else cache.setdefault(day, load(day))
@@ -632,7 +647,8 @@ def main(argv: list[str] | None = None) -> int:
     for day, text in research_status.items():
         if text.startswith("failed"):
             print(f"::warning title=swing research {day}::{text}")
-    if not changed and not research:
+    account, cash_changed = with_idle_cash(account)
+    if not changed and not research and not cash_changed:
         print(json.dumps({"status": "idle", "now": now.isoformat()}))
         return 0
     if args.dry_run:
@@ -646,6 +662,12 @@ def main(argv: list[str] | None = None) -> int:
         store.stage(research_key(day), record)
     if changed:
         store.stage(INDEX_KEY, {**account, "updatedAt": now.isoformat()})
+    elif cash_changed:
+        store.stage(INDEX_KEY, account)
+    if not changed and not research:
+        store.commit()
+        print(json.dumps({"status": "published", "idleCash": account["idleCash"]["days"][-1]}))
+        return 0
     if changed:
         latest = max(changed)
         stage = "close" if changed[latest]["closed"] else "check"

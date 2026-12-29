@@ -23,6 +23,17 @@ export interface AccountComparison {
   through: string;
   accountReturn: number; accountDrawdown: number;
   spyReturn: number; spyDrawdown: number;
+  /** The account with its idle cash held in BIL; null until BIL is known for every session shown. */
+  withBil: { change: number; fall: number } | null;
+}
+
+/** The account's equity plus what its idle cash would have made in BIL, over the same sessions. */
+function withIdleCash(account: SwingAccount, through: string): AccountComparison["withBil"] {
+  const gains = new Map(account.idleCash?.days.map((day) => [day.date, day.gain]));
+  const days = account.days.filter((day) => day.date <= through);
+  if (!days.every((day) => gains.has(day.date))) return null;
+  const equity = [account.initialCash, ...days.map((day) => day.equity + gains.get(day.date)!)];
+  return { change: equity.at(-1)! / account.initialCash - 1, fall: maxDrawdown(equity) };
 }
 
 /** From the close before the account's first session to the last common close; null without the prices. */
@@ -37,5 +48,6 @@ export function compareWithSpy(account: SwingAccount, prices: readonly ClosePoin
     through,
     accountReturn: equity.at(-1)! / account.initialCash - 1, accountDrawdown: maxDrawdown(equity),
     spyReturn: spy.at(-1)! / base.close - 1, spyDrawdown: maxDrawdown(spy),
+    withBil: withIdleCash(account, through),
   };
 }
