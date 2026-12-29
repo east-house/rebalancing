@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import worker from "./index.js";
 import {
-  DAILY_REPORT_CRON, SWING_CRON, SWING_REVIEW_CRON, dispatchDailyReport, handleScheduled, swingDue, swingReviewDue,
+  DAILY_REPORT_CRON, PORTFOLIO_REPORT_CRON, SWING_CRON, SWING_REVIEW_CRON, dispatchDailyReport, handleScheduled, swingDue, swingReviewDue,
 } from "./scheduledDispatch.js";
 
 const TOKEN = "test-token";
@@ -51,6 +51,19 @@ describe("daily report cron dispatch", () => {
     await Promise.all(pending);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(typeof worker.scheduled).toBe("function");
+  });
+});
+
+describe("portfolio report cron dispatch", () => {
+  it("starts daily-portfolio-report.yml at 07:00 KST on Korean weekdays: 22:00 UTC Sunday–Thursday", async () => {
+    expect(PORTFOLIO_REPORT_CRON).toBe("0 22 * * SUN-THU");
+    expect(readFileSync("wrangler.jsonc", "utf8")).toContain(`"${PORTFOLIO_REPORT_CRON}"`);
+    const fetchImpl = okFetch();
+    const pending = [];
+    handleScheduled({ cron: PORTFOLIO_REPORT_CRON }, { GITHUB_DISPATCH_TOKEN: TOKEN }, { waitUntil: (promise) => pending.push(promise) }, fetchImpl);
+    await Promise.all(pending);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0][0]).toBe("https://api.github.com/repos/east-house/rebalancing/actions/workflows/daily-portfolio-report.yml/dispatches");
   });
 });
 

@@ -124,8 +124,12 @@ def _download_yahoo_frame(
     expected_latest: pd.Timestamp | None = None,
     single_attempt: int | None = None,
     diagnostics_dir: Path | None = None,
+    adjust_dividends: bool = True,
 ) -> pd.DataFrame:
-    """Download split/dividend-adjusted daily OHLCV from Yahoo Chart."""
+    """Download split/dividend-adjusted daily OHLCV from Yahoo Chart.
+
+    ``adjust_dividends=False`` keeps the traded (split-adjusted only) prices, for accounts that
+    credit dividends as cash."""
 
     mapped = yahoo_symbol(symbol)
     start_utc = pd.Timestamp(start)
@@ -182,7 +186,8 @@ def _download_yahoo_frame(
             ].copy()
             for column in [*PRICE_COLUMNS, "adj_close"]:
                 frame[column] = pd.to_numeric(frame[column], errors="coerce")
-            frame = _apply_adjusted_ohlc(frame)
+            if adjust_dividends:
+                frame = _apply_adjusted_ohlc(frame)
             split_filled: list[str] = []
             if expected_latest is not None:
                 expected = pd.Timestamp(expected_latest).normalize()

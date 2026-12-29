@@ -1,6 +1,7 @@
 import { BarChart3, CircleCheck, CircleDashed, CircleMinus, Maximize2 } from "lucide-react";
 import type { SyntheticEvent } from "react";
 
+import { StackTable } from "../../components/ui/table";
 import type { MarketReportBundle } from "../../api/marketReports";
 import { standardTicker } from "../../lib/ticker";
 import { TitleWithInfo } from "./InfoTip";
@@ -89,7 +90,7 @@ export default function MarketStructureSection({ report, onExpandChart }: { repo
         label="추세 국면"
         info={<>추세 국면은 약세에서 과열 순서로 {CHART_PHASES.map((phase) => `${phase.name}(${phase.description})`).join(" → ")}입니다. 실제 가격은 단계를 건너뛰거나 되돌아갈 수 있습니다.</>}
       />
-      <div className="report-table-wrap">
+      <StackTable className="report-table-wrap">
         <table>
           <thead><tr><th>지수</th><th>티커</th><th>1일</th><th>20일</th><th>200일선 이격도</th><th>추세 국면</th></tr></thead>
           <tbody>{(report.indices ?? []).map((row) => (
@@ -99,7 +100,7 @@ export default function MarketStructureSection({ report, onExpandChart }: { repo
             </tr>
           ))}</tbody>
         </table>
-      </div>
+      </StackTable>
 
       <div className="report-structure-chart">
         <TitleWithInfo
@@ -136,7 +137,7 @@ export default function MarketStructureSection({ report, onExpandChart }: { repo
         label="위험 지표"
         info="채권·달러·원자재·VIX는 주식과 오르내림의 의미가 달라 색으로 좋고 나쁨을 표시하지 않습니다. ‘읽는 법’에서 방향의 뜻을 확인하세요. 주식용 차트 단계(돌파·과열 등) 대신 50·200일선 기준 가격 흐름(상승 흐름·하락 흐름·방향 혼조)만 표시하며, VIX는 가격이 아닌 변동성 지수라 흐름도 붙이지 않습니다."
       />
-      <div className="report-table-wrap">
+      <StackTable className="report-table-wrap">
         <table>
           <thead><tr><th>자산</th><th>티커</th><th>1일</th><th>20일</th><th>200일선 이격도</th><th>가격 추세</th><th>읽는 법</th></tr></thead>
           <tbody>{(report.risks ?? []).map((row) => {
@@ -149,7 +150,7 @@ export default function MarketStructureSection({ report, onExpandChart }: { repo
             );
           })}</tbody>
         </table>
-      </div>
+      </StackTable>
 
       <TitleWithInfo
         level={3}

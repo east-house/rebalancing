@@ -12,6 +12,9 @@ import pandas as pd
 KST = ZoneInfo("Asia/Seoul")
 POLICY_VERSION = "report-time-v1"
 PORTFOLIO_EVENING_START = "2026-09-14"
+#: The user moved the portfolio report from 19:00 to 07:00 KST from this report date on (2026-12-29).
+#: Only the clock changed: the US session each report date reads (expected_market_date) is the same.
+PORTFOLIO_MORNING_START = "2026-12-29"
 
 
 def utc_now() -> datetime:
@@ -40,8 +43,13 @@ def market_calendar(year: int):
     return xcals.get_calendar("XNYS", start=f"{year - 2}-01-01", end=f"{year + 2}-12-31")
 
 
+def portfolio_clock(day: object) -> time:
+    """Scheduled KST time of a portfolio report; earlier report dates keep their own 19:00."""
+    return time(7, 0) if calendar_date(day).isoformat() >= PORTFOLIO_MORNING_START else time(19, 0)
+
+
 def scheduled_for(day: object, kind: str = "morning") -> datetime:
-    clock = time(19, 0) if kind == "portfolio" else time(7, 30) if kind == "morning" else time(19, 13)
+    clock = portfolio_clock(day) if kind == "portfolio" else time(7, 30) if kind == "morning" else time(19, 13)
     return datetime.combine(calendar_date(day), clock, KST).astimezone(timezone.utc)
 
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ClipboardCheck, Download, Flag, ListChecks, RotateCcw, Upload, Wallet } from "lucide-react";
+import { StackTable } from "../../components/ui/table";
 import AppShell, { PageHeader } from "../../components/AppShell";
 import PageNotes from "../../components/PageNotes";
 import { Button, buttonVariants } from "../../components/ui/button";
@@ -131,7 +132,7 @@ function SetupPanel({ onCreate }: { onCreate: (account: VrAccount) => void }) {
 
   return <section className="vr-panel" aria-labelledby="vr-setup-title">
     <h2 id="vr-setup-title">적립식 계좌 시작</h2>
-    <Segmented mode="tabs" label="시작 방식" value={mode} onChange={(key) => { setMode(key); setError(""); }} items={SETUP_TABS.map(([key, label]) => ({ value: key, label }))} className="flex w-full sm:inline-flex sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none" />
+    <Segmented mode="tabs" label="시작 방식" value={mode} onChange={(key) => { setMode(key); setError(""); }} items={SETUP_TABS.map(([key, label]) => ({ value: key, label }))} className="flex w-full sm:inline-flex sm:w-auto [&>button]:flex-[1_1_45%] sm:[&>button]:flex-none" />
     <form onSubmit={submit}>
       <h3>운용 설정</h3>
       <Help><p>기본값: 기준 G 10, 밴드 ±15%, 시작 Pool 사용 한도 75%. G는 52주마다 1씩 오르고, Pool 한도는 26주차부터 26주마다 5%p 내려 최저 10%가 됩니다(시트 v5.0.4 규칙). 설정은 나중에 바꿀 수 있고 다음 사이클부터 적용됩니다.</p></Help>
@@ -321,7 +322,7 @@ function HistoryBuilder({ preview, error, form, onForm, onApply, first, guess }:
         ? <p className="vr-compare-line">0주차 {start.date} 원금 <b>{money(preview.principal)}</b>{preview.calibrated ? " (자동)" : ""}으로 시작하면 {first.week}주차 시작 때 <b>{arrive.shares}주 · Pool {money(arrive.poolBeforeDeposit)}</b>, 실제는 <b>{first.shares}주 · Pool {money(first.poolBeforeDeposit)}</b>입니다.
           {arrive.shares !== first.shares && <span className="text-destructive"> 수량이 맞지 않습니다. 0주차 날짜·P/V를 고치거나 원금을 직접 넣어 보세요.</span>}</p>
         : <Alert variant="destructive" className="my-2">가격 자료가 {first.week - 2}주차까지 닿지 않습니다. 가격 자료는 최근 약 1년치입니다.</Alert>}
-      <div className="vr-table-wrap"><table className="vr-ledger">
+      <StackTable className="vr-table-wrap"><table className="vr-ledger">
         <thead><tr><th>주차</th><th>기간</th><th>V</th><th>V 최소~최대</th><th>시작 수량</th><th>매수</th><th>매도</th><th>종료 수량</th><th>종료 Pool</th><th>종료 종가</th></tr></thead>
         <tbody>
           <tr><td>0</td><td>{start.date}</td><td>{money(start.v0, 0)}</td><td>—</td><td>—</td><td>{start.shares}주 × {money(start.price)}</td><td>—</td><td>{start.shares}</td><td>{money(start.pool)}</td><td>{money(start.price)}</td></tr>
@@ -334,7 +335,7 @@ function HistoryBuilder({ preview, error, form, onForm, onApply, first, guess }:
             </tr>;
           })}
         </tbody>
-      </table></div>
+      </table></StackTable>
       <Button className="mt-2" disabled={!arrive} onClick={onApply}>지난 기록에 넣기</Button>
       <Help><p>넣으면 0 ~ {first.week - 2}주차가 "추정"으로 표시되어 아래 지난 기록과 그래프에 나옵니다. {first.week - 2}주차 종료 값은 실제 {first.week}주차 시작 잔고로 이어 붙이고, {first.week}주차부터의 V·주문표·체결 기록은 바뀌지 않습니다. 장중 고가·저가가 없어 종가가 지정가를 넘은 날만 체결로 보며 수수료·세금은 빠져 있습니다. 넣은 뒤에도 지울 수 있습니다.</p></Help>
     </>}
@@ -613,13 +614,13 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
         </div>
       </form>
       {totals.count === 0 ? <p className="vr-hint">이번 주차에 기록한 체결이 없습니다.</p> : <>
-        <div className="vr-table-wrap"><table className="vr-ledger vr-fills">
+        <StackTable className="vr-table-wrap"><table className="vr-ledger vr-fills">
           <thead><tr><th>체결일</th><th>구분</th><th>체결가</th><th>수량</th><th>금액</th><th><span className="vr-sr">삭제</span></th></tr></thead>
           <tbody>{(cycle.fills ?? []).map((f) => <tr key={f.id}>
             <td>{f.date}</td><td className={`vr-side vr-side--${f.side}`}>{f.side === "buy" ? "매수" : "매도"}</td><td>{money(f.price)}</td><td>{f.quantity}주</td><td>{money(f.price * f.quantity)}</td>
             <td><Button variant="outline" size="sm" className="h-7 px-2.5" aria-label={`${f.date} ${f.side === "buy" ? "매수" : "매도"} ${money(f.price)} 기록 삭제`} onClick={() => deleteFill(f.id)}>삭제</Button></td>
           </tr>)}</tbody>
-        </table></div>
+        </table></StackTable>
         <p className="vr-fill-sum">매수 {totals.buyQuantity}주 {money(totals.buyAmount)} · 매도 {totals.sellQuantity}주 {money(totals.sellAmount)} → 보유 {totals.shares}주 · Pool {money(totals.pool)}</p>
       </>}
     </Fold>
@@ -642,7 +643,7 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
         onApply={applyHistory} first={first} guess={principalGuess} />}
       {hasHistory && <p className="vr-hint">0 ~ {first.week - 2}주차는 일별 종가로 재구성한 <b>추정 기록</b>입니다. <Button variant="link" className="text-xs text-destructive" onClick={clearHistory}>추정 기록 지우기</Button></p>}
       <p className="vr-hint">시작 {account.start.date}{hasHistory ? " (추정)" : ""} · {account.start.kind === "new" ? `0일차 ${account.start.shares}주 × 종가 ${money(account.start.price)} = V0 ${money(account.start.v0)}, Pool ${money(account.start.pool)}` : account.start.kind === "quick" ? `${account.start.shares}주 · 평단가 ${money(account.start.averageCost)} · 직전 종가 ${money(account.start.price)}로 이어받음, 직전 V 대체값 ${money(account.start.v0)}(${account.start.basis === "market" ? "평가금" : "평단가"} 기준)` : `이어받은 직전 V ${money(account.start.v0, 3)}`} · 누적 적립금 {money(totalDeposits(account))}</p>
-      <div className="vr-table-wrap"><table className="vr-ledger">
+      <StackTable className="vr-table-wrap"><table className="vr-ledger">
         <thead><tr><th>주차</th><th>시작일</th><th>공식</th><th>G</th><th>V</th><th>V 최소~최대</th><th>시작 수량</th><th>Pool(적립 후)</th><th>체결 기록</th><th>종료 수량</th><th>종료 Pool</th><th>종료 종가</th><th>종료 평가금</th><th>총자산</th></tr></thead>
         <tbody>{[...account.cycles].reverse().map((c) => {
           const value = c.close ? c.close.shares * c.close.price : null;
@@ -652,7 +653,7 @@ function AccountView({ account, onChange, onReset }: { account: VrAccount; onCha
             <td>{money(c.close?.pool)}</td><td>{money(c.close?.price)}</td><td>{money(value)}</td><td>{money(value == null ? null : value + c.close!.pool)}</td>
           </tr>;
         })}</tbody>
-      </table></div>
+      </table></StackTable>
     </Fold>
 
     <Fold id="vr-fold-settings" title="설정 · 계좌 정보 고치기" open={open.settings} onToggle={(v) => setFold("settings", v)}

@@ -1,24 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefCallback, type RefObject } from "react";
 import { fillTotals, type VrCycle, type VrOrders } from "./vrModel";
 import type { ReferenceClose } from "./vrPrices";
+import { useElementWidth } from "../../lib/useElementWidth";
 
 const H = 300;
 
-/** 차트 컨테이너의 실제 폭(px). 좁은 화면에서도 글자가 줄어들지 않게 viewBox를 폭에 맞춘다. */
-function useWidth(fallback = 760): [RefObject<HTMLDivElement | null>, number] {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState(fallback);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (el.clientWidth > 0) setWidth(Math.max(320, el.clientWidth));
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => { const w = Math.round(entry.contentRect.width); if (w > 0) setWidth(Math.max(320, w)); });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
-}
 const M = { l: 8, r: 8, t: 14, b: 30 };
 /** 한 화면에 보이는 기간(일). 나머지는 좌우로 스크롤한다. */
 const VIEW_DAYS = 14;
@@ -55,7 +41,7 @@ function domain(values: number[], pad = 0.06): [number, number] {
 interface Hover { x: number; content: ReactNode }
 
 function ChartFrame({ plotRef, scrollRef, W, label, legend, now, hover, onMove, onLeave, children }: {
-  plotRef: RefObject<HTMLDivElement | null>; scrollRef: RefObject<HTMLDivElement | null>; W: number; label: string; legend: ReactNode; now: ReactNode; hover: Hover | null;
+  plotRef: RefCallback<HTMLDivElement>; scrollRef: RefObject<HTMLDivElement | null>; W: number; label: string; legend: ReactNode; now: ReactNode; hover: Hover | null;
   onMove: (svgX: number) => void; onLeave: () => void; children: ReactNode;
 }) {
   function move(event: PointerEvent<SVGSVGElement>) {
@@ -105,7 +91,7 @@ const triangle = (x: number, y: number, up: boolean, r = 6) => up
  * 종가가 최소가 아래로 내려가면 평가금이 V 최소 아래(매수 구간), 최대가 위로 올라가면 V 최대 위(매도 구간)이다.
  */
 export function VrPriceBandChart({ cycles, prices }: { cycles: VrCycle[]; prices: ReferenceClose[] }) {
-  const [plotRef, boxW] = useWidth();
+  const [plotRef, boxW] = useElementWidth<HTMLDivElement>(760, 320);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);
   const isSim = (c: VrCycle) => Boolean(c.estimated);

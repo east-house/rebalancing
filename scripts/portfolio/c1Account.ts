@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import type { PortfolioReportIndex } from "../../src/api/portfolioReport";
 import { updateAccount } from "../../src/features/portfolio-report/accountUpdate";
-import { createAccount, type PortfolioAccount } from "../../src/features/portfolio-report/portfolioReportModel";
+import { createAccount, type DividendTable, type PortfolioAccount } from "../../src/features/portfolio-report/portfolioReportModel";
 
 const [folder, previousPath, output, start, capital, reserve] = process.argv.slice(2).filter((arg) => arg !== "--");
 if (!folder || !previousPath || !output || !start || !capital || !reserve) {
@@ -38,6 +38,10 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   return new Response(readFileSync(file, "utf8"), { status: 200, headers: { "content-type": "application/json" } });
 }) as typeof fetch;
 
+// Written by market_report_pipeline/c1_account.py; a missing file only delays the credit to a later report.
+const dividendFile = join(folder, "dividends.json");
+const dividends: DividendTable = existsSync(dividendFile) ? JSON.parse(readFileSync(dividendFile, "utf8")) as DividendTable : {};
+
 type Halt = { reportDate: string; reason: string };
 
 /** Applies every report it can; a report whose inputs are missing stops the account just before it. */
@@ -45,7 +49,7 @@ async function advance(account: PortfolioAccount, index: PortfolioReportIndex): 
   let reports = index.reports, halted: Halt | null = null;
   for (;;) {
     try {
-      return { account: await updateAccount(account, { ...index, reports }), halted };
+      return { account: await updateAccount(account, { ...index, reports }, undefined, dividends), halted };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       const day = /^(\d{4}-\d{2}-\d{2}): /.exec(reason)?.[1];

@@ -287,7 +287,7 @@ describe("portfolio report Worker API", () => {
     const get = vi.fn(async () => ({ body: JSON.stringify(manifest) }));
     const response = await worker.fetch(new Request("https://example.com/api/portfolio-reports/status"), { MARKET_DATA: { get } }, {});
     const body = await response.json();
-    expect(body.schedule.time).toBe("19:00");
+    expect(body.schedule.time).toBe("07:00");
     expect(body.jobs["2026-09-14"].status).toBe("running");
     expect(get).toHaveBeenCalledWith("report-publications/portfolio/current.json");
     expect(get).not.toHaveBeenCalledWith("report-publications/morning/current.json");

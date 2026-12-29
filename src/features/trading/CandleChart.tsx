@@ -1,9 +1,16 @@
 import type { CandleBar } from "../../api/marketReports";
+import { useElementWidth } from "../../lib/useElementWidth";
+import LevelLegend from "./LevelLegend";
 import { maxDrawdown } from "./tradingRules";
 
-const WIDTH = 640;
+const FULL_WIDTH = 640;
+/** Narrower charts are drawn at their real size, with the level labels listed below instead of beside. */
+const COMPACT_WIDTH = 480;
+const MIN_WIDTH = 240;
 const HEIGHT = 240;
-const PAD = { top: 12, right: 96, bottom: 22, left: 8 };
+const FULL_PAD = { top: 12, right: 96, bottom: 22, left: 8 };
+/** The right side keeps room for the period's high and low prices. */
+const COMPACT_PAD = { ...FULL_PAD, right: 52 };
 /** The range's price label is left out when a stop or target label sits this close (px) to it. */
 const LABEL_GAP = 14;
 /** Smallest vertical distance (px) between two level labels, so close levels never print over each other. */
@@ -41,7 +48,11 @@ type Props = {
 
 /** Daily candles (up red, down blue, as Korean charts) with the stop and take-profit points as dashed lines. */
 export default function CandleChart({ ticker, bars, stop = null, stopLabel = null, targets = [] }: Props) {
+  const [figure, measured] = useElementWidth<HTMLElement>(FULL_WIDTH, MIN_WIDTH);
   if (!bars.length) return null;
+  const WIDTH = Math.min(FULL_WIDTH, measured);
+  const compact = WIDTH < COMPACT_WIDTH;
+  const PAD = compact ? COMPACT_PAD : FULL_PAD;
   const stopPrice = typeof stop === "number" && Number.isFinite(stop) ? stop : null;
   const goals = targets.filter((target) => Number.isFinite(target.price));
   const levels = [...(stopPrice === null ? [] : [stopPrice]), ...goals.map((target) => target.price)];
@@ -59,12 +70,12 @@ export default function CandleChart({ ticker, bars, stop = null, stopLabel = nul
   const drawdown = maxDrawdown(bars);
   const muted = "var(--color-muted-foreground)";
   const marks = [
-    ...goals.map((target) => ({ key: target.label, y: y(target.price), text: `${target.label.replace(" 익절", "")} ${price(target.price)}`, color: "var(--color-success)" })),
-    ...(stopPrice === null ? [] : [{ key: "stop", y: y(stopPrice), text: `손절 ${price(stopPrice)}`, color: "var(--color-destructive)" }]),
+    ...goals.map((target, index) => ({ key: target.label, dash: DASHES[index % DASHES.length], y: y(target.price), text: `${target.label.replace(" 익절", "")} ${price(target.price)}`, color: "var(--color-success)" })),
+    ...(stopPrice === null ? [] : [{ key: "stop", dash: DASHES[0], y: y(stopPrice), text: `손절 ${price(stopPrice)}`, color: "var(--color-destructive)" }]),
   ];
 
   return (
-    <figure className="m-0 grid gap-1">
+    <figure ref={figure} className="m-0 grid min-w-0 gap-1">
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={summary} className="h-auto w-full max-w-[720px]">
         <line x1={PAD.left} x2={WIDTH - PAD.right} y1={HEIGHT - PAD.bottom} y2={HEIGHT - PAD.bottom} stroke="var(--color-border)" />
         {bars.map(([date, open, high, low, close], index) => {
@@ -93,13 +104,14 @@ export default function CandleChart({ ticker, bars, stop = null, stopLabel = nul
             <line x1={PAD.left} x2={WIDTH - PAD.right} y1={y(stopPrice)} y2={y(stopPrice)} stroke="var(--color-destructive)" strokeDasharray="5 4" strokeWidth="1.5" />
           </g>
         )}
-        {spreadLabels(marks, PAD.top + 4, HEIGHT - PAD.bottom - 2).map((mark) => (
+        {!compact && spreadLabels(marks, PAD.top + 4, HEIGHT - PAD.bottom - 2).map((mark) => (
           <g key={mark.key} data-testid="level-label" fill={mark.color} stroke={mark.color}>
             {Math.abs(mark.labelY - mark.y) > 1 && <line x1={WIDTH - PAD.right} x2={WIDTH - PAD.right + 3} y1={mark.y} y2={mark.labelY} strokeWidth="1" />}
             <text x={WIDTH - PAD.right + 4} y={mark.labelY + 4} fontSize="11" fontWeight="600" stroke="none">{mark.text}</text>
           </g>
         ))}
       </svg>
+      {compact && <LevelLegend items={marks} />}
       <figcaption className="text-xs text-muted-foreground">
         최대 낙폭(MDD) {(drawdown * 100).toFixed(1).replace("-", "−")}%
         {stopPrice === null && " · 손절 기준 없음"}

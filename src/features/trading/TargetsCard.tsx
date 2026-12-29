@@ -91,7 +91,7 @@ export default function TargetsCard({ report, plan, account }: { report: MarketR
       {plan.candidates.length === 0
         ? <p className="m-0 text-sm">{emptyText(report)}</p>
         : (
-          <Table minWidth={760}>
+          <Table minWidth={760} stack>
             <THead><Tr><Th>종목</Th><Th className="text-right">기준가</Th><Th className="text-right">손절</Th><Th className="text-right">1차 익절(절반)</Th><Th className="text-right">나머지 익절</Th><Th>계좌에서</Th></Tr></THead>
             <TBody>{plan.candidates.map((item) => (
               <Fragment key={item.ticker}>
@@ -111,7 +111,7 @@ export default function TargetsCard({ report, plan, account }: { report: MarketR
         )}
       <details className="mt-3 text-xs text-muted-foreground">
         <summary className="cursor-pointer">국면별로 고르는 기준</summary>
-        <ul className="m-0 mt-1 grid gap-1 pl-4">
+        <ul className="m-0 mt-1 grid list-disc gap-1 pl-4">
           {Object.entries(PHASE_RULES).map(([name, rule]) => <li key={name}><strong className="text-foreground">{name}</strong> · {rule.pick}</li>)}
           <li>{REBOUND_RULE}.</li>
           <li>{WARNING_RULE}.</li>

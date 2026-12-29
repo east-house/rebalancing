@@ -17,9 +17,11 @@ data:
 
 # S&P 500 members Wikipedia still lists after their shares stopped trading, mapped to the first
 # US session without trading. Excluded only from reports for that session or later.
+# Members of the themes below are excluded by the same rule.
 delisted_symbols:
   AES: "2026-12-02"   # GIP/EQT-led take-private closed; NYSE trading suspended before the open
   TECH: "2026-12-02"  # Merck KGaA acquisition closed; Nasdaq trading ended before the open
+  IRDM: "2026-12-17"  # Rocket Lab acquisition closed; last trade 2026-12-16
 
 portfolio_report:
   benchmark: "IVV"

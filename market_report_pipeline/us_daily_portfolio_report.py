@@ -21,7 +21,7 @@ import yaml
 
 from .io_utils import write_json
 from .support import PROJECT_ROOT, STOCK_CACHE, UNIVERSE_CACHE, safe_symbol
-from .report_time import PORTFOLIO_EVENING_START
+from .report_time import PORTFOLIO_EVENING_START, portfolio_clock
 
 
 SCHEMA_VERSION = 2
@@ -489,7 +489,7 @@ def build_device_payload(
         "schema_version": SCHEMA_VERSION,
         "generated_at": pd.Timestamp.now(tz="UTC").isoformat(),
         "report_date_kst": str(report_date.date()),
-        "report_time_kst": "19:00" if str(report_date.date()) >= PORTFOLIO_EVENING_START else "07:30",
+        "report_time_kst": f"{portfolio_clock(report_date.date()):%H:%M}" if str(report_date.date()) >= PORTFOLIO_EVENING_START else "07:30",
         "signal_market_date": str(signal_date.date()),
         "proposed_execution_date": str(execution_date.date()),
         "stale_preview": stale_preview,

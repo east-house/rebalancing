@@ -1,5 +1,6 @@
 import { TrendingUp } from "lucide-react";
 
+import { StackTable } from "../../components/ui/table";
 import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
 import { TitleWithInfo } from "./InfoTip";
 import { candidates, rotation } from "./outlookRules";
@@ -118,12 +119,12 @@ export default function LeadershipSection({ report }: { report: MarketReportBund
         info="상대강도 상위 3개 섹터의 대장주입니다. 대장주는 섹터에서만 고릅니다. 테마에서 따로 고르면 같은 종목이나 같은 흐름이 두 번 잡히기 때문에, 테마는 ‘연결된 테마’ 칸에 근거로만 붙입니다. 20일선 이격도가 크면 단기 과열, 마이너스로 돌아서면 단기 추세 이탈로 봅니다."
       />
       {watch.length ? (
-        <div className="report-table-wrap"><table>
+        <StackTable className="report-table-wrap"><table>
           <thead><tr><th>섹터</th><th>대장주</th><th>연결된 테마</th><th>추세 국면</th><th>20일선 이격도</th><th>점검 기준</th></tr></thead>
           <tbody>{watch.map((row) => (
             <tr key={row.key}><td>{row.group}</td><td><strong>{row.leader}</strong></td><td>{row.themes.join(", ") || "—"}</td><td>{row.phase}</td><td>{gapText(row.ma20Gap)}</td><td>{row.riskNote}</td></tr>
           ))}</tbody>
-        </table></div>
+        </table></StackTable>
       ) : <p className="report-section__note">상위 3개 섹터에서 대장주 조건(20일 수익률 플러스, 하락 추세 아님)을 충족한 종목이 없습니다.</p>}
       <p className="report-section__note">관찰 목록이며 매수·매도 추천이 아닙니다.</p>
     </section>

@@ -18,6 +18,13 @@ export interface Order {
   selectionDetails?: SelectionDetail[];
 }
 export interface SelectionDetail { ticker: string; rank: number; score: number; baseScore: number; themeScore: number; sector: string; theme: string; reason: string; weight?: number; }
+/** A cash dividend credited to the account (before tax), on the first report at or after its ex-date. */
+export interface DividendCredit {
+  id: string; ticker: string; name: string; exDate: string; reportDate: string;
+  amount: number; shares: number; cash: number;
+}
+/** Dividends per share by ticker, read by the publish pipeline (market_report_pipeline/c1_dividends.py). */
+export type DividendTable = Record<string, { exDate: string; amount: number }[]>;
 export interface AccountDay {
   reportDate: string; marketDate: string; equity: number; cash: number;
   realizedPnl: number; unrealizedPnl: number; totalPnl: number; returnRate: number;
@@ -28,6 +35,9 @@ export interface AccountDay {
   selectionDetails?: SelectionDetail[];
   selectionReportDate?: string;
   targetWeights?: Record<string, number>;
+  /** Dividends credited on this report, and all credited so far; absent before any was credited. */
+  dividends?: DividendCredit[];
+  dividendTotal?: number;
 }
 export interface PortfolioAccount {
   version: 3; startDate: string; initialCapital: number; createdAt: string;
@@ -43,6 +53,8 @@ export interface PortfolioAccount {
   cashReserve?: number;
   /** H2b: the month-end (a) and mid-month (b) C1 tranches; each keeps its own I1 selection path. */
   tranches?: { a?: Tranche; b?: Tranche };
+  /** Every dividend credited so far, oldest first. */
+  dividends?: DividendCredit[];
   /** H2b: month (YYYY-MM) whose mid-month tranche review is done. */
   reviewedHalf?: string;
 }
@@ -197,8 +209,34 @@ function execute(account: PortfolioAccount, report: Report, order: Order, explan
   return trades;
 }
 
+/**
+ * Dividends already inside the account's own prices, so they are never credited: when the account was
+ * first calculated, BIL and SPYM were bought at closes lowered by these later dividends.
+ */
+const PRICED_IN: Readonly<Record<string, readonly string[]>> = {
+  BIL: ["2026-09-01", "2026-10-01", "2026-11-02"], SPYM: ["2026-09-11"],
+};
+/** Credits every dividend whose ex-date the report's US session has reached, on the shares held at the close before it. */
+function creditDividends(account: PortfolioAccount, report: Report, table: DividendTable): DividendCredit[] {
+  const known = new Set(account.dividends?.map(item => item.id));
+  const credits: DividendCredit[] = [];
+  for (const [ticker, rows] of Object.entries(table)) for (const { exDate, amount } of rows) {
+    const id = `${ticker}:${exDate}`;
+    if (known.has(id) || PRICED_IN[ticker]?.includes(exDate) || exDate > report.signal_market_date || !(amount > 0)) continue;
+    const holding = account.days.filter(day => day.marketDate < exDate).at(-1)?.holdings.find(item => item.ticker === ticker);
+    if (!holding) continue;
+    credits.push({ id, ticker, name: holding.name, exDate, reportDate: report.report_date_kst, amount, shares: holding.shares, cash: amount * holding.shares });
+  }
+  credits.sort((a, b) => a.exDate.localeCompare(b.exDate) || a.ticker.localeCompare(b.ticker));
+  if (credits.length) {
+    account.cash += credits.reduce((sum, item) => sum + item.cash, 0);
+    account.dividends = [...(account.dividends ?? []), ...credits];
+  }
+  return credits;
+}
+
 /** Append new reports only; refreshes and past revisions never rewrite fills. */
-export function advanceAccount(original: PortfolioAccount, reports: Report[], inputs: Record<string, Inputs> = {}): PortfolioAccount {
+export function advanceAccount(original: PortfolioAccount, reports: Report[], inputs: Record<string, Inputs> = {}, dividendTable: DividendTable = {}): PortfolioAccount {
   const account: PortfolioAccount = structuredClone(original);
   const strategy = strategyOf(account), label = STRATEGIES.find(item => item.id === strategy)!.label.split(" ")[0];
   const ordered = [...reports].sort((a, b) => a.report_date_kst.localeCompare(b.report_date_kst));
@@ -215,6 +253,8 @@ export function advanceAccount(original: PortfolioAccount, reports: Report[], in
     const explanation: string[] = [];
     let selectionDetails = previous?.selectionDetails;
     let selectionReportDate = previous?.selectionReportDate;
+    // Before any fill: the shares held at the close before the ex-date receive the dividend.
+    const dividends = creditDividends(account, report, dividendTable);
     if (account.pending && report.signal_market_date >= account.pending.executionDate) {
       trades = execute(account, report, account.pending, explanation);
       explanation.unshift(trades.length ? `예약된 주문을 미국 ${report.signal_market_date} 종가로 ${trades.length}건 체결했습니다.` : "예약 주문을 점검했지만 비중 유지 조건 또는 정수 수량·현금 제약으로 체결 수량이 없어 금일 거래는 없습니다.");
@@ -327,6 +367,11 @@ export function advanceAccount(original: PortfolioAccount, reports: Report[], in
     }
     if (account.pending) explanation.push(`미국 ${account.pending.executionDate} 종가가 확인되는 보고서까지 주문을 대기합니다. 대기 주문은 아직 체결된 거래가 아닙니다.`);
     if (!explanation.length) explanation.push("금일 거래 없음: 월간 종목 점검일이 아니고 대기 주문도 없어 기존 수량을 유지합니다. 일별 순위가 달라져도 매일 종목을 교체하지 않습니다.");
+    if (dividends.length) {
+      const total = dividends.reduce((sum, item) => sum + item.cash, 0);
+      const late = previous && dividends.some(item => item.exDate <= previous.marketDate);
+      explanation.push(`배당 $${total.toFixed(2)}를 현금에 더했습니다: ${dividends.map(item => `${item.ticker} ${item.shares}주 $${item.cash.toFixed(2)}`).join(", ")}.${late ? " 앞선 보고서에 넣지 못한 지난 배당을 포함합니다." : ""}`);
+    }
     if (previous?.marketDate === report.signal_market_date) explanation.push("이전 보고서와 미국장 기준일이 같습니다. 새 미국 종가가 없어 같은 가격으로 평가합니다.");
     const realizedPnl = account.trades.reduce((sum, trade) => sum + trade.realizedPnl, 0);
     account.days.push({ reportDate: day, marketDate: report.signal_market_date, equity, cash: account.cash,
@@ -334,6 +379,8 @@ export function advanceAccount(original: PortfolioAccount, reports: Report[], in
       totalPnl: equity - account.initialCapital, returnRate: equity / account.initialCapital - 1,
       holdings, trades, pending: structuredClone(account.pending), sourceRevision: report.generated_at,
       targetNames: [...account.targetNames], explanation, selectionDetails, selectionReportDate,
+      ...(dividends.length ? { dividends } : {}),
+      ...(account.dividends?.length ? { dividendTotal: account.dividends.reduce((sum, item) => sum + item.cash, 0) } : {}),
       ...(account.strategy || account.cashReserve ? { targetWeights: { ...(account.targetWeights ?? {}) } } : {}) });
   }
   return account;

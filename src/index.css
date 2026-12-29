@@ -181,6 +181,18 @@
   .table-stack td:first-child { grid-column: 1 / -1; display: block; font-size: 15px; }
   .table-stack td:first-child::before, .table-stack td[colspan]::before, .table-stack td[data-label=""]::before { content: none; }
   .table-stack td[colspan] { grid-column: 1 / -1; }
+  /* A last cell alone on its row (often a sentence) takes the whole width. */
+  .table-stack td:last-child:nth-child(even) { grid-column: 1 / -1; }
+  /* Cells that only fill a table row on wide screens. */
+  .table-stack td.stack-hide { display: none; }
+  /* Tables written with plain elements (StackTable): without their own column widths and lines. */
+  .table-stack.report-table-wrap, .table-stack.vr-table-wrap { overflow: visible; border-top: 0; }
+  .table-stack.report-table-wrap { padding: 12px 16px; }
+  .table-stack.report-table-wrap table, .table-stack.vr-table-wrap table { display: block; font-size: 14px; }
+  .table-stack.report-table-wrap td, .table-stack.vr-table-wrap td { min-width: 0; height: auto; padding: 0; border: 0; text-align: left; white-space: normal; }
+  .table-stack.report-table-wrap td:first-child { padding: 0; font-weight: 700; }
+  /* Badges keep their own width instead of stretching across the card. */
+  .table-stack td:not([colspan]) > * { max-width: 100%; align-self: flex-start; }
 }
 
 /*

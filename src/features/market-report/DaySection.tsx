@@ -1,5 +1,6 @@
 import { CalendarCheck } from "lucide-react";
 
+import { StackTable } from "../../components/ui/table";
 import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
 import { TitleWithInfo } from "./InfoTip";
 import { NAMES } from "./MarketStructureSection";
@@ -33,7 +34,7 @@ export default function DaySection({ report }: { report: MarketReportBundle }) {
       </div>
       <p className="report-section__note">미국장 {koreanDate(report.marketDate)} 종가 기준</p>
       <div className="report-two-column report-two-column--inner">
-        <div className="report-table-wrap">
+        <StackTable className="report-table-wrap">
           <table>
             <thead><tr><th>지수</th><th>종가</th><th>1일</th><th>5일</th></tr></thead>
             <tbody>
@@ -47,8 +48,8 @@ export default function DaySection({ report }: { report: MarketReportBundle }) {
               ))}
             </tbody>
           </table>
-        </div>
-        <div className="report-table-wrap">
+        </StackTable>
+        <StackTable className="report-table-wrap">
           <table>
             <thead><tr><th>업종</th><th>1일</th><th>S&amp;P 500 대비</th><th>오른 종목</th></tr></thead>
             <tbody>
@@ -65,7 +66,7 @@ export default function DaySection({ report }: { report: MarketReportBundle }) {
               })}
             </tbody>
           </table>
-        </div>
+        </StackTable>
       </div>
     </section>
   );

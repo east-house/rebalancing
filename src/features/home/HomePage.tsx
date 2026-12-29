@@ -35,7 +35,7 @@ function MoveList({ title, items, tone }: { title: string; items: RankMove[]; to
     <span className="text-xs text-muted-foreground">{title}</span>
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {items.map((move) => <li key={`${move.kind}-${move.name}`} className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="min-w-0 truncate"><span className="text-xs text-muted-foreground">{KIND_LABEL[move.kind]}</span> {move.name}</span>
+        <span className="min-w-0"><span className="text-xs text-muted-foreground">{KIND_LABEL[move.kind]}</span> {move.name}</span>
         <span className="shrink-0 tabular-nums"><b className={tone === "up" ? "text-up" : "text-down"}>{tone === "up" ? "▲" : "▼"}{Math.abs(move.change)}</b> <span className="text-xs text-muted-foreground">→ {move.rank}위</span></span>
       </li>)}
     </ul>
@@ -122,7 +122,7 @@ export default function HomePage({ now }: { now?: Date }) {
             {report.indices.map((row) => {
               const ticker = standardTicker(rowText(row, "ticker", ""));
               return <Link key={ticker} href={`/stocks/${encodeURIComponent(ticker)}`} className="flex min-w-0 flex-col gap-1 rounded-md bg-muted px-3 py-2 text-foreground no-underline hover:bg-primary-soft">
-                <span className="truncate text-xs text-muted-foreground">{rowText(row, "name")}</span>
+                <span className="text-xs text-muted-foreground">{rowText(row, "name")}</span>
                 <strong className="text-base tabular-nums">{fixed(rowNumber(row, "close"))}</strong>
                 <span className="text-xs tabular-nums"><b className={toneClass(rowNumber(row, "return_1d"))}>{signedPct(rowNumber(row, "return_1d"))}</b> · <span className={toneClass(rowNumber(row, "return_20d"))}>{signedPct(rowNumber(row, "return_20d"))}</span></span>
                 <span className="text-xs text-muted-foreground">{rowText(row, "chart_phase")}</span>
@@ -140,7 +140,7 @@ export default function HomePage({ now }: { now?: Date }) {
                   const name = rowText(row, nameKey);
                   return <li key={name}><Link href={`/${kind === "sector" ? "sectors" : "themes"}/${encodeURIComponent(slugify(name))}`} className="flex items-center gap-3 rounded-md border px-3 py-2 text-foreground no-underline hover:border-primary">
                     <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary">{i + 1}</span>
-                    <span className="flex min-w-0 flex-1 flex-col"><strong className="truncate text-sm">{name}</strong><small className="truncate text-xs text-muted-foreground">대장주 {rowText(row, "leader")} · {rowText(row, "leadership_quality")}</small></span>
+                    <span className="flex min-w-0 flex-1 flex-col"><strong className="text-sm">{name}</strong><small className="text-xs text-muted-foreground">대장주 {rowText(row, "leader")} · {rowText(row, "leadership_quality")}</small></span>
                     <strong className="text-sm tabular-nums">{fixed(rowNumber(row, scoreKey), 1)}</strong>
                   </Link></li>;
                 })}

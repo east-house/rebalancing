@@ -16,12 +16,12 @@ interface Props<T extends string> {
 /** One selector style for every in-page switch (strategy, start mode). */
 export function Segmented<T extends string>({ items, value, onChange, label, mode = "toggle", className }: Props<T>) {
   return <div role={mode === "tabs" ? "tablist" : "group"} aria-label={label}
-    className={cn("inline-flex max-w-full gap-1 overflow-x-auto rounded-md bg-muted p-1", className)}>
+    className={cn("inline-flex max-w-full flex-wrap gap-1 rounded-md bg-muted p-1", className)}>
     {items.map(item => {
       const active = item.value === value;
       return <button key={item.value} type="button" onClick={() => onChange(item.value)}
         {...(mode === "tabs" ? { role: "tab", "aria-selected": active } : { "aria-pressed": active })}
-        className={cn("h-8 shrink-0 rounded-[5px] px-3 text-sm font-semibold whitespace-nowrap text-subtle-foreground transition-colors hover:text-foreground",
+        className={cn("min-h-8 rounded-[5px] px-3 py-1 text-sm font-semibold text-subtle-foreground transition-colors hover:text-foreground",
           active && "bg-card text-primary shadow-[0_1px_2px_rgb(16_24_40/8%)]", active && "is-active")}>{item.label}</button>;
     })}
   </div>;

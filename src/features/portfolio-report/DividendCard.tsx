@@ -1,0 +1,32 @@
+import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
+import { Table, TBody, Td, Th, THead, Tr } from "../../components/ui/table";
+import type { DividendCredit } from "./portfolioReportModel";
+
+const usd = (value: number, digits = 2) => `$${value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+
+/** Dividends the C1 account has credited up to the shown report, newest first. */
+export default function DividendCard({ credits }: { credits: DividendCredit[] }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>배당 내역</CardTitle>
+        <CardDescription>배당락일 전날 종가에 보유한 수량만큼, 배당락일이 지난 첫 보고서에서 현금에 더합니다. 미국 원천징수 15%를 빼기 전 금액이며, 실제 입금일은 이보다 늦습니다.</CardDescription>
+      </CardHeader>
+      {!credits.length ? <p className="m-0 text-sm text-muted-foreground">이 보고서까지 반영한 배당이 없습니다.</p> : (
+        <Table minWidth={680} stack>
+          <THead><Tr><Th>종목</Th><Th>배당락일</Th><Th className="text-right">보유 수량</Th><Th className="text-right">1주당 배당</Th><Th className="text-right">받은 금액</Th><Th>반영한 보고서</Th></Tr></THead>
+          <TBody>{[...credits].reverse().map((item) => (
+            <Tr key={item.id}>
+              <Td><strong>{item.ticker}</strong><small>{item.name}</small></Td>
+              <Td>{item.exDate}</Td>
+              <Td className="text-right">{item.shares}주</Td>
+              <Td className="text-right">{usd(item.amount, 3)}</Td>
+              <Td className="text-right font-semibold text-up">+{usd(item.cash)}</Td>
+              <Td>{item.reportDate}</Td>
+            </Tr>
+          ))}</TBody>
+        </Table>
+      )}
+    </Card>
+  );
+}

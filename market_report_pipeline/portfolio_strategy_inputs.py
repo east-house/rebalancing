@@ -122,16 +122,19 @@ def etf_quote_from_frame(frame: pd.DataFrame, signal_date: str, *, report_date: 
 
 
 def fetch_etf_frame(ticker: str, first_signal: str, last_signal: str) -> pd.DataFrame:
+    """Traded closes: the C1 account credits dividends as cash, so a close already lowered for a
+    later dividend (what the adjusted series gives a late run) would count that dividend twice."""
     from .support import _download_yahoo_frame
     return _download_yahoo_frame(ticker, pd.Timestamp(first_signal) - pd.Timedelta(days=7),
-                                 pd.Timestamp(last_signal) + pd.Timedelta(days=1), timeout=20, max_retries=4)
+                                 pd.Timestamp(last_signal) + pd.Timedelta(days=1), timeout=20, max_retries=4,
+                                 adjust_dividends=False)
 
 
 def etf_quote_for_payload(payload: dict, kind: str) -> dict:
     spec = ETF_QUOTES[kind][0]
     signal = payload["signal_market_date"]
     return etf_quote_from_frame(fetch_etf_frame(spec["ticker"], signal, signal), signal, report_date=payload["report_date_kst"],
-                                source="Yahoo adjusted close collected at publication", spec=spec)
+                                source="Yahoo close (dividends not subtracted) collected at publication", spec=spec)
 
 
 def stage_etf_quote(store, day: str, quote: dict, kind: str) -> None:
@@ -223,7 +226,7 @@ def _backfill_etf_quotes(store, index: dict, days: list[str] | None, output: Pat
     done, failed = [], {}
     for day in missing:
         try:
-            quote = etf_quote_from_frame(frame, sessions[day], report_date=day, source="Yahoo adjusted close (backfill)", spec=spec)
+            quote = etf_quote_from_frame(frame, sessions[day], report_date=day, source="Yahoo close (dividends not subtracted), backfill", spec=spec)
             write_json(quote, output / folder / f"{day}.json")
             stage_etf_quote(store, day, quote, kind)
             done.append(day)

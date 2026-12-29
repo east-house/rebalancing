@@ -30,7 +30,7 @@ export default function CalendarPage({ now }: { now?: Date }) {
           <CardTitle className="flex items-center gap-2"><CalendarDays className="size-4 text-primary" />{report.displayDate} 리포트 기준 일정</CardTitle>
           <CardDescription>시간은 미 동부시간입니다. 일정은 발표 기관 사정으로 바뀔 수 있으며, 수집 범위는 리포트에 포함된 공식 일정에 한정됩니다.</CardDescription>
         </CardHeader>
-        <Table minWidth={720}>
+        <Table minWidth={720} stack>
           <THead><Tr><Th>구분</Th><Th>미 동부시간</Th><Th>발표</Th><Th>해석 기준</Th><Th>출처</Th></Tr></THead>
           <TBody>
             {rows.map(({ row, kind }) => <Tr key={`${kind}-${eventTimeText(row)}-${rowText(row, "event")}`}>

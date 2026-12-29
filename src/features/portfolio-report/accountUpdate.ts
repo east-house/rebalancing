@@ -4,7 +4,7 @@
  * the shared C1 account. No dates are read or converted here; report dates come from the index.
  */
 import { loadPortfolioCashQuote, loadPortfolioCoreQuote, loadPortfolioReport, loadPortfolioStrategyInputs, type PortfolioReportIndex, type PortfolioReportPayload, type PortfolioStrategyInputs } from "../../api/portfolioReport";
-import { CASH_ETF, CORE_ETF, advanceAccount, strategyOf, withCashQuote, withCoreQuote, type PortfolioAccount } from "./portfolioReportModel";
+import { CASH_ETF, CORE_ETF, advanceAccount, strategyOf, withCashQuote, withCoreQuote, type DividendTable, type PortfolioAccount } from "./portfolioReportModel";
 import { MissingStrategyInputs, h2bMidReached, holdsBil } from "./portfolioStrategies";
 
 /** Shares published report files between accounts updated together, so each file is downloaded once. */
@@ -31,7 +31,7 @@ async function loadInputs(days: string[], releaseId: string | undefined, into: R
   }
 }
 
-export async function updateAccount(account: PortfolioAccount, index: PortfolioReportIndex, cache?: ReportLoadCache): Promise<PortfolioAccount> {
+export async function updateAccount(account: PortfolioAccount, index: PortfolioReportIndex, cache?: ReportLoadCache, dividends: DividendTable = {}): Promise<PortfolioAccount> {
   const dates = index.reports.map(item => item.reportDate).filter(day => day >= account.startDate && day > (account.days.at(-1)?.reportDate ?? "")).sort();
   if (new Set(dates).size !== dates.length) throw new Error("보고서 목록에 중복 날짜가 있습니다.");
   const reports: PortfolioReportPayload[] = [];
@@ -53,7 +53,7 @@ export async function updateAccount(account: PortfolioAccount, index: PortfolioR
       }
     })));
   }
-  if (strategyOf(account) === "i1") return advanceAccount(account, reports);
+  if (strategyOf(account) === "i1") return advanceAccount(account, reports, {}, dividends);
   // I2/C1 decide only on the start day and monthly review days; preload the first reports of each month.
   // H2b also reviews its mid-month tranche on the report whose US session is the last one on or before the 15th.
   const inputs: Record<string, PortfolioStrategyInputs> = {};
@@ -63,7 +63,7 @@ export async function updateAccount(account: PortfolioAccount, index: PortfolioR
   await loadInputs(dates.filter((day, i) => i === 0 || day.slice(0, 7) !== dates[i - 1].slice(0, 7) || (i > 1 && day.slice(0, 7) !== dates[i - 2].slice(0, 7))
     || firstMid(i) || (i > 0 && firstMid(i - 1))), index.releaseId, inputs, cache);
   for (let attempt = 0; attempt < 24; attempt++) {
-    try { return advanceAccount(account, reports, inputs); }
+    try { return advanceAccount(account, reports, inputs, dividends); }
     catch (error) {
       if (!(error instanceof MissingStrategyInputs) || inputs[error.day]) throw error;
       try { inputs[error.day] = await cached(cache?.inputs, error.day, () => loadPortfolioStrategyInputs(error.day, index.releaseId)); }

@@ -51,7 +51,7 @@ from .us_market_html_report import (
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
 from .market_phase import BENCHMARK as PHASE_BENCHMARK, SAFE_ASSETS as PHASE_SAFE_ASSETS, build_market_phase, etf_names
 from .price_fallback import fill_from_meritz
-from .universe_exclusions import exclude_delisted_members
+from .universe_exclusions import exclude_delisted_members, exclude_delisted_theme_members
 from .trade_levels import build_trade_candles, build_trade_levels
 from .theme_moves import (
     annotate_theme_moves,
@@ -1981,6 +1981,8 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     universe = fetch_sp500_snapshot(settings.as_of, refresh=settings.refresh)
     universe, delisted_excluded = exclude_delisted_members(
         universe, config.get("delisted_symbols"), _expected_market_date(settings.as_of))
+    config, delisted_themes = exclude_delisted_theme_members(config, _expected_market_date(settings.as_of))
+    delisted_excluded = sorted({*delisted_excluded, *delisted_themes})
     if delisted_excluded:
         LOGGER.warning("Excluded members that no longer trade: %s", ", ".join(delisted_excluded))
     symbols: set[str] = set(universe["ticker"].astype(str))

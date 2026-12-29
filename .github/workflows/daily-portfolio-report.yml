@@ -1,11 +1,13 @@
-name: Publish I1 portfolio report at 19 KST
+name: Publish I1 portfolio report at 07 KST
+# The Cloudflare Worker starts this at 07:00 KST (worker/scheduledDispatch.js). GitHub's own schedule
+# is only the backup: it has started hours late, and a run with nothing left to publish does nothing.
 on:
   schedule:
+    - cron: "30 7 * * 1-5"
+      timezone: "Asia/Seoul"
+    - cron: "0 9 * * 1-5"
+      timezone: "Asia/Seoul"
     - cron: "0 19 * * 1-5"
-      timezone: "Asia/Seoul"
-    - cron: "30 19 * * 1-5"
-      timezone: "Asia/Seoul"
-    - cron: "0 20 * * 1-5"
       timezone: "Asia/Seoul"
   workflow_dispatch:
     inputs:

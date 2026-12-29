@@ -15,10 +15,13 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
+from .c1_dividends import Loader, held_since, load_dividends
 from .support import PROJECT_ROOT
 
 ACCOUNT_KEY = "portfolio-reports/c1-account.json"
 INDEX_KEY = "portfolio-reports/index.json"
+#: Dividends of the held tickers, read by scripts/portfolio/c1Account.ts from the exported folder.
+DIVIDENDS_KEY = "dividends.json"
 START_DATE = "2026-08-17"
 INITIAL_CAPITAL = 10000
 CASH_RESERVE = 0.4
@@ -55,6 +58,31 @@ def export_objects(store, folder: Path, previous: dict | None) -> list[str]:
     return days
 
 
+def waiting_days(store) -> list[str]:
+    """Published report dates the account has not applied yet."""
+    index = store.load(INDEX_KEY) or {"reports": []}
+    previous = store.load(ACCOUNT_KEY)
+    last = previous["days"][-1]["reportDate"] if previous and previous.get("days") else ""
+    return sorted(item["reportDate"] for item in index["reports"] if item["reportDate"] >= START_DATE and item["reportDate"] > last)
+
+
+def export_dividends(store, folder: Path, previous: dict | None, days: list[str], load: Loader) -> dict[str, str]:
+    """Write the dividends of recently held tickers; returns the tickers that could not be read.
+    A missed one is credited on a later report, so a failure is reported and never raised."""
+    held = held_since(previous) if previous else None
+    if held is None:
+        return {}
+    tickers, first = held
+    sessions = {item["reportDate"]: item.get("marketDate") for item in (store.load(INDEX_KEY) or {"reports": []})["reports"]}
+    last = max((sessions.get(day) or "" for day in days), default="") or days[-1]
+    try:
+        dividends, failed = load(tickers, first, last)
+    except Exception as error:  # reported by the caller, never hidden
+        return {"*": f"{type(error).__name__}: {error}"}
+    _write(folder, DIVIDENDS_KEY, dividends)
+    return failed
+
+
 def check_account(account: dict, previous: dict | None) -> None:
     if account.get("strategy") != "c1" or account.get("startDate") != START_DATE or account.get("initialCapital") != INITIAL_CAPITAL:
         raise ValueError("C1 account settings changed")
@@ -64,9 +92,15 @@ def check_account(account: dict, previous: dict | None) -> None:
     old = [day["reportDate"] for day in (previous or {}).get("days", [])]
     if dates[:len(old)] != old:
         raise ValueError("C1 account rewrote days it had already published")
+    credited = [item["id"] for item in account.get("dividends", [])]
+    if len(credited) != len(set(credited)):
+        raise ValueError("C1 account credited a dividend twice")
+    before = [item["id"] for item in (previous or {}).get("dividends", [])]
+    if credited[:len(before)] != before:
+        raise ValueError("C1 account rewrote dividends it had already credited")
 
 
-def update_c1_account(store, runner: Runner = run_script) -> dict:
+def update_c1_account(store, runner: Runner = run_script, dividends: Loader = load_dividends) -> dict:
     """Advance and stage+commit the account when it changed. Returns a short status for the log."""
     previous = store.load(ACCOUNT_KEY)
     with tempfile.TemporaryDirectory() as name:
@@ -74,6 +108,9 @@ def update_c1_account(store, runner: Runner = run_script) -> dict:
         days = export_objects(store, folder / "objects", previous)
         if not days:
             return {"c1Account": "unchanged", "through": previous["days"][-1]["reportDate"] if previous and previous.get("days") else None}
+        failed = export_dividends(store, folder / "objects", previous, days, dividends)
+        if failed:
+            print("::warning title=C1 dividends::" + json.dumps(failed, ensure_ascii=False))
         previous_path = "-"
         if previous:
             _write(folder, "previous.json", previous)
@@ -91,7 +128,8 @@ def update_c1_account(store, runner: Runner = run_script) -> dict:
         return {"c1Account": "unchanged", "through": through, "halted": halted}
     store.stage(ACCOUNT_KEY, account)
     store.commit()
-    return {"c1Account": "published", "through": through, "equity": account["days"][-1]["equity"], "halted": halted}
+    return {"c1Account": "published", "through": through, "equity": account["days"][-1]["equity"],
+            "dividends": round(sum(item["cash"] for item in account.get("dividends", [])), 2), "halted": halted}
 
 
 def main() -> None:

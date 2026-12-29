@@ -127,7 +127,7 @@ export async function handlePublishedReport(request, env, context, cache = globa
       return new Response(JSON.stringify({ releaseId: manifest?.releaseId ?? null, codeSha: manifest?.codeSha ?? null,
         publishedAt: manifest?.publishedAt ?? null, jobs: manifest?.jobs ?? {},
         dailyStartDate: manifest?.dailyStartDate ?? null, recoveryDates: manifest?.recoveryDates ?? [],
-        schedule: route.product === "portfolio" ? { timezone: "Asia/Seoul", time: "19:00", startDate: "2026-09-14", weekdays: [1, 2, 3, 4, 5] } : undefined,
+        schedule: route.product === "portfolio" ? { timezone: "Asia/Seoul", time: "07:00", startDate: "2026-12-29", weekdays: [1, 2, 3, 4, 5] } : undefined,
         serverTime: new Date().toISOString() }),
       { headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }

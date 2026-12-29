@@ -98,7 +98,7 @@ function Holdings({ account, capital, phase }: { account: SwingAccount; capital:
           <Td><strong>{row.ticker}</strong> <span className="text-xs text-muted-foreground">{row.name}</span></Td>
           <Td className="text-right tabular-nums">{row.shares}주</Td>
           <Td className="whitespace-normal"><Badge variant={row.join ? "buy" : "default"}>{row.reason}</Badge></Td>
-          <Td className="whitespace-normal"><ul className="m-0 grid gap-0.5 pl-4 text-xs">{row.orders.map((order) => <li key={order}>{order}</li>)}</ul></Td>
+          <Td className="whitespace-normal"><ul className="m-0 list-disc grid gap-0.5 pl-4 text-xs">{row.orders.map((order) => <li key={order}>{order}</li>)}</ul></Td>
         </Tr>
       ))}</TBody>
     </Table>
@@ -140,7 +140,7 @@ export default function FollowCard({ account, report }: { account: SwingAccount;
           <h3 className="m-0 text-sm font-semibold">2. 계좌가 지금 들고 있는 종목</h3>
           <Holdings account={account} capital={capital} phase={phase} />
         </>}
-      <ol className="m-0 grid gap-1 pl-5 text-sm">
+      <ol className="m-0 list-decimal grid gap-1 pl-5 text-sm">
         <li>처음 한 번: 2번 표에서 "지금 따라 사도 됨"인 종목만 내 수량만큼 사고, 손절 주문과 1차 익절 지정가(절반)를 걸어 둡니다.</li>
         <li>거래일마다: 1번 표의 종목을 장 시작에 사고 같은 주문을 겁니다. 2번 표의 주문도 다시 확인합니다.</li>
         <li>1차 익절 뒤 남은 절반은 종가가 최고 종가 −{trailAtr(null)} ATR(추세 상승 국면은 −{trailAtr("추세 상승")} ATR) 아래로 내려오면 팝니다. 이 손절가는 날마다 올라가므로 직접 고쳐야 합니다.</li>

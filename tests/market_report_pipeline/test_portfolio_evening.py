@@ -70,3 +70,55 @@ def test_morning_no_longer_publishes_portfolio_after_effective_date(tmp_path, mo
     daily_reports.publish_morning(store, "2026-09-14", tmp_path)
     assert store.load("market-reports/2026-09-14.json") is not None
     assert store.load("portfolio-reports/2026-09-14.json") is None
+
+
+def _utc(*parts):
+    return datetime(*parts, tzinfo=timezone.utc)
+
+
+def test_reports_from_2026_12_29_are_due_at_seven_kst():
+    # 2026-12-30 07:00 KST = 2026-12-29 22:00 UTC.
+    assert report_time.due_dates("portfolio", "2026-12-30", set(), _utc(2026, 12, 29, 21, 59)) == []
+    assert report_time.due_dates("portfolio", "2026-12-30", set(), _utc(2026, 12, 29, 22, 0)) == ["2026-12-30"]
+    # The last report under the old schedule keeps 19:00.
+    assert report_time.scheduled_for("2026-12-28", "portfolio") == _utc(2026, 12, 28, 10, 0)
+    assert report_time.scheduled_for("2026-12-29", "portfolio") == _utc(2026, 12, 28, 22, 0)
+    # The market report's own time is untouched.
+    assert report_time.scheduled_for("2026-12-30") == _utc(2026, 12, 29, 22, 30)
+
+
+@pytest.mark.parametrize("day, session", [
+    ("2026-12-30", "2026-12-29"),  # ordinary weekday, US standard time
+    ("2027-01-04", "2026-12-31"),  # Monday after New Year's Day, when the US market was closed
+    ("2027-01-01", "2026-12-31"),  # New Year's Day report
+    ("2027-03-15", "2027-03-12"),  # first Monday of US daylight time
+    ("2027-07-06", "2027-07-02"),  # after the observed Independence Day (Monday 2027-07-05)
+    ("2027-11-29", "2027-11-26"),  # after the early close on the day after Thanksgiving
+])
+def test_the_us_close_is_past_at_seven_kst(day, session):
+    context = report_time.report_context(day, "portfolio")
+    assert context["marketSessionDate"] == session
+    assert datetime.fromisoformat(context["dataCutoffAt"]) <= report_time.scheduled_for(day, "portfolio")
+    assert str(report_time.next_execution_date(day)) > session
+
+
+def test_a_missed_day_is_caught_up_by_a_later_run():
+    published = {"2026-12-29"}
+    assert report_time.due_dates("portfolio", "2026-12-29", published, _utc(2026, 12, 31, 1, 0)) == ["2026-12-30", "2026-12-31"]
+
+
+def test_waiting_account_days_get_their_missing_closes_again(monkeypatch, tmp_path):
+    from market_report_pipeline import portfolio_strategy_inputs as inputs
+    monkeypatch.chdir(tmp_path)
+    store = ReportStore(FakeS3(), "b", "portfolio")
+    days = ["2026-12-28", "2026-12-29", "2026-12-30"]
+    store.stage("portfolio-reports/index.json", {"reports": [{"reportDate": day, "marketDate": day} for day in days]})
+    store.stage("portfolio-reports/c1-account.json", {"days": [{"reportDate": "2026-12-28"}]})
+    for folder in ("core-quotes", "cash-quotes", "strategy-inputs"):
+        store.stage(f"portfolio-reports/{folder}/2026-12-30.json", {"report_date_kst": "2026-12-30"})
+    store.commit()
+    asked = []
+    monkeypatch.setattr(inputs, "backfill", lambda store, output, days: asked.append(days) or {"requested": days})
+    # 12-28 is already in the account and 12-30 has everything: only 12-29 is retried.
+    assert evening.fill_waiting_inputs(store) == {"requested": ["2026-12-29"]}
+    assert asked == [["2026-12-29"]]

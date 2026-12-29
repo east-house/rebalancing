@@ -1,5 +1,6 @@
 import { ExternalLink, Waves } from "lucide-react";
 
+import { StackTable } from "../../components/ui/table";
 import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
 import { GROUP_HELP, TopicSection } from "../news/NewsSections";
@@ -100,7 +101,7 @@ export default function DriversSection({ report }: { report: MarketReportBundle 
         </div>
         <Waves size={19} />
       </div>
-      <div className="report-table-wrap">
+      <StackTable className="report-table-wrap">
         <table>
           <thead><tr><th>변수</th><th>값</th><th>1일 변화</th><th>관측일</th></tr></thead>
           <tbody>
@@ -114,7 +115,7 @@ export default function DriversSection({ report }: { report: MarketReportBundle 
             ))}
           </tbody>
         </table>
-      </div>
+      </StackTable>
       {stale.length > 0 && (
         <p className="report-section__note">관측일이 미국장 {koreanDate(report.marketDate)}과 다른 값({stale.map((row) => row.name).join(", ")})은 그날 주가의 원인으로 판정하지 않았습니다.</p>
       )}

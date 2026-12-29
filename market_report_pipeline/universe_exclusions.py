@@ -1,4 +1,4 @@
-"""Drop S&P 500 members that no longer trade but are still listed in the membership table.
+"""Drop S&P 500 and theme members that no longer trade but are still listed.
 
 The membership comes from Wikipedia, which can keep an acquired company listed for days after its
 shares stop trading (AES and Bio-Techne both stopped before the open of the 2026-12-02 session and
@@ -43,3 +43,19 @@ def exclude_delisted_members(
     tickers = universe["ticker"].astype(str).str.strip().str.upper()
     drop = tickers.isin(stopped)
     return universe.loc[~drop].reset_index(drop=True), sorted(set(tickers[drop]))
+
+
+def exclude_delisted_theme_members(config: Mapping[str, Any], expected_session: pd.Timestamp) -> tuple[dict[str, Any], list[str]]:
+    """Return (a config whose themes hold only members still trading, sorted excluded tickers).
+
+    Without this a theme member's last price stays in the cache and it can still be named leader."""
+
+    session = pd.Timestamp(expected_session).normalize()
+    stopped = {ticker for ticker, first in _parse_exclusions(config.get("delisted_symbols")).items() if session >= first}
+    themes: dict[str, Any] = {}
+    excluded: set[str] = set()
+    for theme, definition in config["themes"].items():
+        members = [str(member) for member in definition["members"]]
+        excluded |= {member for member in members if member.upper() in stopped}
+        themes[theme] = {**definition, "members": [member for member in members if member.upper() not in stopped]}
+    return {**config, "themes": themes}, sorted(excluded)

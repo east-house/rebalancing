@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { StackTable } from "../../components/ui/table";
 import { useReportRefresh } from "../../api/useReportRefresh";
 import ReportPublicationStatus from "../../components/ReportPublicationStatus";
 import { CalendarDays, Database, X } from "lucide-react";
@@ -269,9 +270,9 @@ export default function MarketReportPage({
               <section className="report-section" id="watch">
                 <div className="report-section__head"><div><TitleWithInfo title="다음 일정" label="다음 일정" info="발표·실적 전후에는 변동성이 커질 수 있습니다. 매매일 일정에 따른 대응은 매매 리포트(/trading)에서 봅니다. 경제지표 시각은 미국 동부시간, 실적일은 미국 날짜이며 발표 시각은 회사 사정으로 바뀔 수 있습니다." /></div><CalendarDays size={19} /></div>
                 <h3 className="report-section__subtitle" id="calendar">경제지표 발표</h3>
-                <div className="report-table-wrap"><table><thead><tr><th>미 동부시간</th><th>발표</th><th>해석 기준</th></tr></thead><tbody>{scheduledEvents(report).map((row) => <tr key={`${text(row, "event_time")}-${text(row, "event")}`}><td>{eventClock(text(row, "event_time"))}{isTradeDay(report, text(row, "event_time")) ? <small> · 이번 거래일</small> : null}</td><td>{eventLabel(text(row, "event"))}<small> · {text(row, "event")}</small></td><td>{text(row, "interpretation")}</td></tr>)}{scheduledEvents(report).length === 0 ? <EmptyRow columns={3}><EmptyEvents report={report} /></EmptyRow> : null}</tbody></table></div>
+                <StackTable className="report-table-wrap"><table><thead><tr><th>미 동부시간</th><th>발표</th><th>해석 기준</th></tr></thead><tbody>{scheduledEvents(report).map((row) => <tr key={`${text(row, "event_time")}-${text(row, "event")}`}><td>{eventClock(text(row, "event_time"))}{isTradeDay(report, text(row, "event_time")) ? <small> · 이번 거래일</small> : null}</td><td>{eventLabel(text(row, "event"))}<small> · {text(row, "event")}</small></td><td>{text(row, "interpretation")}</td></tr>)}{scheduledEvents(report).length === 0 ? <EmptyRow columns={3}><EmptyEvents report={report} /></EmptyRow> : null}</tbody></table></StackTable>
                 <h3 className="report-section__subtitle" id="earnings">주요 실적 발표</h3>
-                <div className="report-table-wrap"><table><thead><tr><th>미국 날짜</th><th>회사(티커)</th><th>발표 시점</th><th>EPS 예상</th></tr></thead><tbody>{scheduledEarnings(report).map((row) => <tr key={`${text(row, "report_date")}-${text(row, "symbol")}`}><td>{koreanDate(text(row, "report_date"))}{isTradeDay(report, text(row, "report_date")) ? <small> · 이번 거래일</small> : null}</td><td>{text(row, "name")} ({text(row, "symbol")})</td><td>{text(row, "timing")}</td><td>{text(row, "eps_forecast")}</td></tr>)}{scheduledEarnings(report).length === 0 ? <EmptyRow columns={4}><EmptyEarnings report={report} /></EmptyRow> : null}</tbody></table></div>
+                <StackTable className="report-table-wrap"><table><thead><tr><th>미국 날짜</th><th>회사(티커)</th><th>발표 시점</th><th>EPS 예상</th></tr></thead><tbody>{scheduledEarnings(report).map((row) => <tr key={`${text(row, "report_date")}-${text(row, "symbol")}`}><td>{koreanDate(text(row, "report_date"))}{isTradeDay(report, text(row, "report_date")) ? <small> · 이번 거래일</small> : null}</td><td>{text(row, "name")} ({text(row, "symbol")})</td><td>{text(row, "timing")}</td><td>{text(row, "eps_forecast")}</td></tr>)}{scheduledEarnings(report).length === 0 ? <EmptyRow columns={4}><EmptyEarnings report={report} /></EmptyRow> : null}</tbody></table></StackTable>
               </section>
               </PhoneFold>
 
@@ -283,14 +284,14 @@ export default function MarketReportPage({
                   label="주요 경제지표"
                   info="전기 대비 변화는 부호(+/−)로 표시합니다. 월간 지표의 기준 시점은 그 지표가 다루는 달이며, 발표는 보통 다음 달에 나옵니다."
                 />
-                <div className="report-table-wrap" id="macro"><table><thead><tr><th>지표</th><th>최근값</th><th>전기 대비</th><th>기준 시점</th><th>해석</th></tr></thead><tbody>{report.macro.map((row) => <tr key={text(row, "series")}><td>{text(row, "indicator")}</td><td>{macroValue(row)}</td><td><MacroChange row={row} /></td><td>{observationLabel(row)}</td><td>{text(row, "interpretation")}</td></tr>)}</tbody></table></div>
+                <StackTable className="report-table-wrap" id="macro"><table><thead><tr><th>지표</th><th>최근값</th><th>전기 대비</th><th>기준 시점</th><th>해석</th></tr></thead><tbody>{report.macro.map((row) => <tr key={text(row, "series")}><td>{text(row, "indicator")}</td><td>{macroValue(row)}</td><td><MacroChange row={row} /></td><td>{observationLabel(row)}</td><td>{text(row, "interpretation")}</td></tr>)}</tbody></table></StackTable>
                 <TitleWithInfo
                   level={3}
                   title="전체 대장주"
                   label="대장주 표"
                   info="20일·60일은 종목 자체의 수익률이며, 순위표의 ‘20일 상대’(S&P 500 대비)와 기준이 다릅니다. 테마 대장주가 섹터 대장주와 같은 종목이면 표시합니다."
                 />
-                <div className="report-table-wrap" id="leaders"><table><thead><tr><th>구분</th><th>섹터·테마</th><th>회사명(티커)</th><th>20일 수익률</th><th>60일 수익률</th><th>추세 국면</th><th>리스크 요인</th></tr></thead><tbody>{leadersByRank(report).map((row) => <tr key={`${text(row, "scope")}-${text(row, "group")}`}><td>{text(row, "scope") === "sector" ? "섹터" : "테마"}</td><td>{text(row, "group_display", text(row, "group"))}</td><td><strong>{text(row, "company_ticker")}</strong>{text(row, "scope") === "theme" && shared.has(text(row, "ticker", "")) ? <small> · 섹터 대장주와 같은 종목</small> : null}</td><td>{pct(number(row, "return_20d"))}</td><td>{pct(number(row, "return_60d"))}</td><td><span className={`phase-pill ${phaseClass(text(row, "chart_phase"))}`}>{text(row, "chart_phase")}</span></td><td>{text(row, "risk_note")}</td></tr>)}</tbody></table></div>
+                <StackTable className="report-table-wrap" id="leaders"><table><thead><tr><th>구분</th><th>섹터·테마</th><th>회사명(티커)</th><th>20일 수익률</th><th>60일 수익률</th><th>추세 국면</th><th>리스크 요인</th></tr></thead><tbody>{leadersByRank(report).map((row) => <tr key={`${text(row, "scope")}-${text(row, "group")}`}><td>{text(row, "scope") === "sector" ? "섹터" : "테마"}</td><td>{text(row, "group_display", text(row, "group"))}</td><td><strong>{text(row, "company_ticker")}</strong>{text(row, "scope") === "theme" && shared.has(text(row, "ticker", "")) ? <small> · 섹터 대장주와 같은 종목</small> : null}</td><td>{pct(number(row, "return_20d"))}</td><td>{pct(number(row, "return_60d"))}</td><td><span className={`phase-pill ${phaseClass(text(row, "chart_phase"))}`}>{text(row, "chart_phase")}</span></td><td>{text(row, "risk_note")}</td></tr>)}</tbody></table></StackTable>
               </details>
             </>
           ) : null}

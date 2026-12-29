@@ -43,12 +43,12 @@ function Summary({ account }: { account: SwingAccount }) {
       <div className={cn(metric, "border-primary bg-primary text-primary-foreground")}><span className="text-xs opacity-80">총자산</span>
         <strong className="text-lg tabular-nums">{money(equity)}</strong><small className="text-xs opacity-80">초기 대비 {pct(returnRate)} · {basis}</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">평가손익</span>
-        <strong className={cn("text-lg tabular-nums", tone(open))}>{signed(open)}<span className="ml-1 text-sm">({pct(open / account.initialCash)})</span></strong>
+        <strong className={cn("text-lg tabular-nums", tone(open))}><span className="whitespace-nowrap">{signed(open)}</span> <span className="text-sm whitespace-nowrap">({pct(open / account.initialCash)})</span></strong>
         <small className="text-xs text-muted-foreground">보유 {account.positions.length}종목 · 초기 자금 대비{cost > 0 && ` · 보유 원가 대비 ${pct(open / cost)}`}</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">현금</span>
         <strong className="text-lg tabular-nums">{money(account.cash)}</strong><small className="text-xs text-muted-foreground">주식 평가 {money(stocks)}</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">실현손익</span>
-        <strong className={cn("text-lg tabular-nums", tone(realized))}>{signed(realized)}<span className="ml-1 text-sm">({pct(realized / account.initialCash)})</span></strong>
+        <strong className={cn("text-lg tabular-nums", tone(realized))}><span className="whitespace-nowrap">{signed(realized)}</span> <span className="text-sm whitespace-nowrap">({pct(realized / account.initialCash)})</span></strong>
         <small className="text-xs text-muted-foreground">매도 {account.trades.filter((trade) => trade.side === "SELL").length}건 · 초기 자금 대비 · 수수료 차감</small></div>
     </section>
   );

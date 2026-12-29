@@ -32,6 +32,13 @@ export function Table({ className, minWidth = 720, stack = false, ...props }: HT
     {overflows && <p className="m-0 mt-1 px-4 text-right text-xs text-muted-foreground md:hidden" aria-hidden="true">← 옆으로 밀어 더 보기 →</p>}
   </div>;
 }
+/** The same phone cards for a table written with plain elements (market report, VR ledgers). */
+export function StackTable({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (root.current) labelCells(root.current); });
+  return <div ref={root} className={cn("table-stack", className)} {...props} />;
+}
+
 /** Copies each column header's text onto the body cells under it (colSpan aware). */
 function labelCells(root: HTMLElement) {
   const headers: string[] = [];

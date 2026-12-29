@@ -34,7 +34,7 @@ export default function SpyComparison({ account }: { account: SwingAccount }) {
         <tbody>{rows.map((row) => <tr key={row.name} className="border-t"><th scope="row" className="py-1.5 text-left font-semibold">{row.name}</th>
           {row.change === null
             ? <td colSpan={2} className="py-1.5 text-right text-muted-foreground">BIL 가격 대기 중</td>
-            : <><td className={cn("py-1.5 text-right font-semibold tabular-nums", tone(row.change))}>{pct(row.change)}</td><td className="py-1.5 text-right tabular-nums">{pct(row.fall)}</td></>}</tr>)}</tbody>
+            : <><td className={cn("py-1.5 pl-2 text-right font-semibold whitespace-nowrap tabular-nums", tone(row.change))}>{pct(row.change)}</td><td className="py-1.5 pl-2 text-right whitespace-nowrap tabular-nums">{pct(row.fall)}</td></>}</tr>)}</tbody>
       </table> : <p role="status" className="m-0 text-sm text-muted-foreground">SPY 가격을 불러오는 중…</p>}
       {result && <p className="m-0 text-xs text-muted-foreground">계좌 시작 직전 종가부터 미국장 {result.through} 종가까지 · SPY는 배당 제외 · 최대 낙폭은 종가 고점 대비 가장 크게 내려간 폭</p>}
       {result && <p className="m-0 text-xs text-muted-foreground">BIL 줄은 비교용 계산입니다. 쉬는 현금을 1~3개월 미국 국채 ETF(BIL)에 넣었다고 보고 배당과 매매 수수료 {account.feeRate * 100}%를 반영했으며, 모의계좌의 현금과 수익률에는 들어가지 않습니다.</p>}

@@ -1,4 +1,4 @@
-"""Publish the independent 19:00 KST weekday I1 report, preserving its archive."""
+"""Publish the independent weekday I1 report (07:00 KST; 19:00 before 2026-12-29), preserving its archive."""
 from __future__ import annotations
 import argparse
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 from .io_utils import write_json
 from .report_store import ReportStore
-from .report_time import PORTFOLIO_EVENING_START, calendar_date, due_dates, korean_today, market_calendar, next_execution_date, report_context, scheduled_for, utc_now
+from .report_time import PORTFOLIO_EVENING_START, calendar_date, due_dates, korean_today, market_calendar, next_execution_date, portfolio_clock, report_context, scheduled_for, utc_now
 
 
 def initialize_archive(store: ReportStore, morning: ReportStore) -> None:
@@ -39,7 +39,7 @@ def publish_portfolio(store: ReportStore, day: str, payload: dict, inputs: dict 
         raise ValueError("Portfolio execution date mismatch")
     context["executionSessionDate"] = str(execution.date())
     context["executionCloseAt"] = market_calendar(execution.year).session_close(execution).isoformat()
-    payload = {**payload, "report_time_kst": "19:00", "context": context, "publicationStatus": "published"}
+    payload = {**payload, "report_time_kst": f"{portfolio_clock(day):%H:%M}", "context": context, "publicationStatus": "published"}
     if calendar_date(day) < korean_today():
         payload["reconstructed"] = True
     key = f"portfolio-reports/{day}.json"
@@ -66,6 +66,23 @@ def publish_portfolio(store: ReportStore, day: str, payload: dict, inputs: dict 
     if day == ordered[0]["reportDate"]:
         store.stage("portfolio-reports/latest.json", payload)
     store.commit(job_date=day, details={"context": context, "generatedAt": payload["generated_at"], "scheduledFor": scheduled_for(day, "portfolio").isoformat()})
+
+
+def fill_waiting_inputs(store: ReportStore) -> dict | None:
+    """Retry closes and inputs that failed when their report was published.
+
+    A published report is never generated again, so without this a single failed BIL or SPYM download
+    kept the C1 account waiting until someone ran the manual backfill workflow."""
+    from .c1_account import waiting_days
+    from .portfolio_strategy_inputs import ETF_QUOTES, backfill
+    folders = [folder for _, folder in ETF_QUOTES.values()] + ["strategy-inputs"]
+    days = [day for day in waiting_days(store)
+            if any(f"portfolio-reports/{folder}/{day}.json" not in store.manifest["objects"] for folder in folders)]
+    if not days:
+        return None
+    output = Path("action-output/portfolio-evening/waiting-inputs")
+    output.mkdir(parents=True, exist_ok=True)
+    return backfill(store, output=output, days=days)
 
 
 def main():
@@ -135,6 +152,12 @@ def main():
             if store.manifest.get("jobs", {}).get(day, {}).get("status") != "published":
                 store.commit(job_date=day, status="failed", details={"error": str(error), "context": report_context(day, "portfolio")})
             failures.append({"date": day, "error": str(error)})
+    try:
+        filled = fill_waiting_inputs(ReportStore.from_environment("portfolio"))
+        if filled:
+            print(json.dumps({"waitingInputs": filled}, ensure_ascii=False))
+    except Exception as input_error:
+        failures.append({"waitingInputs": str(input_error)})
     # The shared C1 account reads the reports just published; it never blocks or changes them.
     try:
         from .c1_account import update_c1_account

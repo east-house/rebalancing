@@ -79,3 +79,14 @@ def test_required_fresh_symbols(data_cfg, count, required):
 def test_rejects_invalid_fresh_ratio(ratio):
     with pytest.raises(ValueError):
         market.required_fresh_symbol_count({"minimum_fresh_ratio": ratio}, 550)
+
+
+def test_theme_members_leave_from_the_first_session_without_trading():
+    config = {"delisted_symbols": {"IRDM": "2026-12-17"}, "themes": {"우주·위성": {"proxy": "UFO", "members": ["RKLB", "IRDM"]}}}
+
+    before, none = exclusions.exclude_delisted_theme_members(config, pd.Timestamp("2026-12-16"))
+    after, excluded = exclusions.exclude_delisted_theme_members(config, pd.Timestamp("2026-12-17"))
+
+    assert before["themes"]["우주·위성"]["members"] == ["RKLB", "IRDM"] and none == []
+    assert after["themes"]["우주·위성"]["members"] == ["RKLB"] and excluded == ["IRDM"]
+    assert config["themes"]["우주·위성"]["members"] == ["RKLB", "IRDM"]

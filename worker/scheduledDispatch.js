@@ -10,6 +10,10 @@
 // 22:30 UTC Sunday–Thursday = 07:30 KST Monday–Friday (Korea has no daylight saving time).
 export const DAILY_REPORT_CRON = "30 22 * * SUN-THU";
 
+// 22:00 UTC Sunday–Thursday = 07:00 KST Monday–Friday: the I1/C1 portfolio report (user request of
+// 2026-12-29, before that 19:00 KST). The US close is at 05:00 or 06:00 KST, so it is always past.
+export const PORTFOLIO_REPORT_CRON = "0 22 * * SUN-THU";
+
 // Swing mock account (.github/workflows/swing-trading.yml): fires at :35 of 13–21 UTC on weekdays and
 // dispatches when it is 09:35–16:35 in New York, so daylight saving time needs no second cron. The
 // workflow itself decides from the XNYS calendar whether to buy, check or settle (holidays: no-op).
@@ -25,6 +29,7 @@ const SWING_REVIEW_HOUR = 18;
 
 const REPOSITORY = "east-house/rebalancing";
 const WORKFLOW_FILE = "daily-market-report.yml";
+const PORTFOLIO_WORKFLOW_FILE = "daily-portfolio-report.yml";
 const SWING_WORKFLOW_FILE = "swing-trading.yml";
 const SWING_REVIEW_WORKFLOW_FILE = "swing-review.yml";
 const REF = "main";
@@ -87,15 +92,17 @@ async function dispatchWorkflow(file, env, fetchImpl) {
 }
 
 /**
- * Cron entry point: the daily-report cron starts the market report; the swing cron starts the swing
- * account during New York market hours.
+ * Cron entry point: the portfolio and daily-report crons start their reports; the swing cron starts
+ * the swing account during New York market hours.
  * @param {{ cron: string, scheduledTime?: number }} controller
  * @param {{ GITHUB_DISPATCH_TOKEN?: string }} env
  * @param {{ waitUntil(promise: Promise<unknown>): void }} context
  * @param {typeof fetch} [fetchImpl]
  */
 export function handleScheduled(controller, env, context, fetchImpl = fetch) {
-  if (controller.cron === DAILY_REPORT_CRON) {
+  if (controller.cron === PORTFOLIO_REPORT_CRON) {
+    context.waitUntil(dispatchWorkflow(PORTFOLIO_WORKFLOW_FILE, env, fetchImpl));
+  } else if (controller.cron === DAILY_REPORT_CRON) {
     context.waitUntil(dispatchDailyReport(env, fetchImpl));
   } else if (controller.cron === SWING_CRON && swingDue(new Date(controller.scheduledTime ?? Date.now()))) {
     context.waitUntil(dispatchSwing(env, fetchImpl));

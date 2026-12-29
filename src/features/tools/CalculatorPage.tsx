@@ -40,7 +40,7 @@ function Dca() {
       <Stat strong label={`${last.year}년 후 평가금`} value={won(last.value)} /><Stat label="투자 원금" value={won(last.principal)} /><Stat label="수익" value={won(last.gain)} tone={toneClass(last.gain)} />
     </section>}
     <Card><CardHeader><CardTitle>연도별 평가금</CardTitle><CardDescription>매월 초 적립, 연 수익률을 월 복리로 환산해 계산합니다. 세금·수수료는 빼지 않았습니다.</CardDescription></CardHeader>
-      <Table minWidth={480}><THead><Tr><Th>연차</Th><Th className="text-right">원금</Th><Th className="text-right">평가금</Th><Th className="text-right">수익</Th><Th className="text-right">수익률</Th></Tr></THead>
+      <Table minWidth={480} stack><THead><Tr><Th>연차</Th><Th className="text-right">원금</Th><Th className="text-right">평가금</Th><Th className="text-right">수익</Th><Th className="text-right">수익률</Th></Tr></THead>
         <TBody>{rows.map((row) => <Tr key={row.year}><Td>{row.year}년</Td><Td className="text-right">{won(row.principal)}</Td><Td className="text-right">{won(row.value)}</Td><Td className={cn("text-right", toneClass(row.gain))}>{won(row.gain)}</Td><Td className="text-right">{row.principal > 0 ? signedPct(row.gain / row.principal) : "—"}</Td></Tr>)}</TBody></Table>
     </Card>
   </>;
@@ -65,7 +65,7 @@ function Dividend() {
       <Stat strong label={`${last.year}년차 세후 배당`} value={won(last.netDividend)} /><Stat label="누적 세후 배당" value={won(last.cumulativeNet)} /><Stat label={`${last.year}년 후 평가금`} value={won(last.value)} />
     </section>}
     <Card><CardHeader><CardTitle>연도별 배당</CardTitle><CardDescription>배당은 매년 말 한 번 지급된다고 단순화했습니다. 미국 주식 배당은 보통 15%가 원천징수됩니다. 금융소득 종합과세와 환율 변화는 반영하지 않습니다.</CardDescription></CardHeader>
-      <Table minWidth={560}><THead><Tr><Th>연차</Th><Th className="text-right">세전 배당</Th><Th className="text-right">세후 배당</Th><Th className="text-right">누적 세후</Th><Th className="text-right">원금 대비 배당률</Th><Th className="text-right">평가금</Th></Tr></THead>
+      <Table minWidth={560} stack><THead><Tr><Th>연차</Th><Th className="text-right">세전 배당</Th><Th className="text-right">세후 배당</Th><Th className="text-right">누적 세후</Th><Th className="text-right">원금 대비 배당률</Th><Th className="text-right">평가금</Th></Tr></THead>
         <TBody>{rows.map((row) => <Tr key={row.year}><Td>{row.year}년</Td><Td className="text-right">{won(row.grossDividend)}</Td><Td className="text-right">{won(row.netDividend)}</Td><Td className="text-right">{won(row.cumulativeNet)}</Td><Td className="text-right">{signedPct(row.yieldOnCost, 2).replace("+", "")}</Td><Td className="text-right">{won(row.value)}</Td></Tr>)}</TBody></Table>
     </Card>
   </>;
@@ -91,7 +91,7 @@ function FxReturn() {
         <Stat label="원화 손익" value={won(result.profitKrw)} tone={toneClass(result.profitKrw)} />
       </section>
       <Card><CardHeader><CardTitle>원화 손익 나눠 보기</CardTitle><CardDescription>주가 효과는 매수 환율로, 환율 효과는 현재 달러 평가금으로 계산해 두 값의 합이 원화 손익과 같습니다. 수수료·세금은 반영하지 않습니다.</CardDescription></CardHeader>
-        <Table minWidth={420}><TBody>
+        <Table minWidth={0}><TBody>
           <Tr><Td>매수 원금</Td><Td className="text-right">{won(result.costKrw)}</Td></Tr>
           <Tr><Td>현재 원화 평가금</Td><Td className="text-right">{won(result.valueKrw)}</Td></Tr>
           <Tr><Td>주가 변화로 생긴 손익</Td><Td className={cn("text-right", toneClass(result.priceEffectKrw))}>{won(result.priceEffectKrw)}</Td></Tr>

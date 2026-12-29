@@ -57,7 +57,10 @@ jobs:
             data/cache/market-report
             data/raw/us_market
           key: market-report-${{ runner.os }}-morning-${{ github.run_id }}
-          restore-keys: market-report-${{ runner.os }}-
+          # Its own latest prices first, so the 07:00 portfolio run's cache does not replace them.
+          restore-keys: |
+            market-report-${{ runner.os }}-morning-
+            market-report-${{ runner.os }}-
       - name: Install dependencies and fonts
         run: |
           bash scripts/install-report-dependencies.sh
