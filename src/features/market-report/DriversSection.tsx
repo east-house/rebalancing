@@ -186,7 +186,7 @@ function IssueNews({ report }: { report: MarketReportBundle }) {
     <>
       <h3 className="report-section__subtitle" id="issue-news">시장 이슈 뉴스 흐름</h3>
       <p className="report-section__note">최근 {digest?.reports.length ?? 0}개 리포트의 뉴스 중 시장 전체 이슈만 모았습니다. {GROUP_HELP.issue}</p>
-      <div className="flex flex-col gap-3">{topics.map((topic) => <TopicSection key={topic.slug} topic={topic} />)}</div>
+      <div className="flex flex-col gap-8">{topics.map((topic) => <TopicSection key={topic.slug} topic={topic} />)}</div>
     </>
   );
 }

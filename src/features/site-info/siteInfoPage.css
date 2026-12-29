@@ -9,7 +9,7 @@
 
 .site-info-hero {
   padding-bottom: 32px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 2px solid var(--tm-rule);
 }
 
 .site-info-hero > span {
@@ -52,8 +52,8 @@
 .site-info-article p,
 .site-info-article li {
   color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.85;
+  font-size: 16px;
+  line-height: 1.8;
 }
 
 .site-info-article ul {

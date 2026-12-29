@@ -37,18 +37,18 @@ function Summary({ account }: { account: SwingAccount }) {
   const { equity, stocks, unrealized: open, returnRate, asOf } = valuation(account);
   const basis = asOf == null ? "가격 기록 전" : asOf.length === 10 ? `${asOf} 장 종료 기준` : `${nyDate(asOf)} ${nyTime(asOf)} 시세 기준`;
   const cost = account.positions.reduce((sum, position) => sum + position.cost, 0);
-  const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
+  const metric = "fact";
   return (
-    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="계좌 요약">
-      <div className={cn(metric, "border-primary bg-primary text-primary-foreground")}><span className="text-xs opacity-80">총자산</span>
-        <strong className="text-lg tabular-nums">{money(equity)}</strong><small className="text-xs opacity-80">초기 대비 {pct(returnRate)} · {basis}</small></div>
+    <section className="facts grid-cols-2 lg:grid-cols-4" aria-label="계좌 요약">
+      <div className={metric}><span className="text-xs text-muted-foreground">총자산</span>
+        <strong className="text-xl font-extrabold tracking-tight tabular-nums">{money(equity)}</strong><small className="text-xs text-muted-foreground">초기 대비 {pct(returnRate)} · {basis}</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">평가손익</span>
-        <strong className={cn("text-lg tabular-nums", tone(open))}><span className="whitespace-nowrap">{signed(open)}</span> <span className="text-sm whitespace-nowrap">({pct(open / account.initialCash)})</span></strong>
+        <strong className={cn("text-xl font-extrabold tracking-tight tabular-nums", tone(open))}><span className="whitespace-nowrap">{signed(open)}</span> <span className="text-sm whitespace-nowrap">({pct(open / account.initialCash)})</span></strong>
         <small className="text-xs text-muted-foreground">보유 {account.positions.length}종목 · 초기 자금 대비{cost > 0 && ` · 보유 원가 대비 ${pct(open / cost)}`}</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">현금</span>
-        <strong className="text-lg tabular-nums">{money(account.cash)}</strong><small className="text-xs text-muted-foreground">주식 평가 {money(stocks)}</small></div>
+        <strong className="text-xl font-extrabold tracking-tight tabular-nums">{money(account.cash)}</strong><small className="text-xs text-muted-foreground">주식 평가 {money(stocks)}</small></div>
       <div className={metric}><span className="text-xs text-muted-foreground">실현손익</span>
-        <strong className={cn("text-lg tabular-nums", tone(realized))}><span className="whitespace-nowrap">{signed(realized)}</span> <span className="text-sm whitespace-nowrap">({pct(realized / account.initialCash)})</span></strong>
+        <strong className={cn("text-xl font-extrabold tracking-tight tabular-nums", tone(realized))}><span className="whitespace-nowrap">{signed(realized)}</span> <span className="text-sm whitespace-nowrap">({pct(realized / account.initialCash)})</span></strong>
         <small className="text-xs text-muted-foreground">매도 {account.trades.filter((trade) => trade.side === "SELL").length}건 · 초기 자금 대비 · 수수료 차감</small></div>
     </section>
   );
@@ -145,9 +145,9 @@ function SessionView({ session, account }: { session: SwingSession; account: Swi
   return (
     <div className="grid gap-4">
       <ol aria-label="갱신 단계" className="m-0 flex list-none flex-wrap gap-2 p-0 text-sm">
-        <li className="rounded-md bg-muted px-3 py-1.5">매수 {nyTime(session.stages.open)}</li>
-        <li className="rounded-md bg-muted px-3 py-1.5">확인 {session.stages.checks.length}회{session.stages.checks.length ? ` (마지막 ${nyTime(session.stages.checks.at(-1)!)})` : ""}</li>
-        <li className="rounded-md bg-muted px-3 py-1.5">장 종료 {session.closed ? nyTime(session.stages.close) : "대기"}</li>
+        <li className="border-l-2 border-primary px-3">매수 {nyTime(session.stages.open)}</li>
+        <li className="border-l-2 border-primary px-3">확인 {session.stages.checks.length}회{session.stages.checks.length ? ` (마지막 ${nyTime(session.stages.checks.at(-1)!)})` : ""}</li>
+        <li className="border-l-2 border-primary px-3">장 종료 {session.closed ? nyTime(session.stages.close) : "대기"}</li>
       </ol>
       {session.note && <p className="m-0 text-sm text-muted-foreground">{session.note}</p>}
       {session.candidates.length > 0 && (
@@ -243,7 +243,7 @@ export default function SwingAccountSection({ account, error, report, initialDay
       <SessionCard key={initialDay ?? ""} account={account} initialDay={initialDay} />
       <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>전체 체결 내역</CardTitle></CardHeader>
         <Trades trades={account.trades} empty="아직 체결이 없습니다." /></Card>
-      <details className="rounded-lg border bg-card p-4 text-sm">
+      <details className="border-y py-4 text-sm">
         <summary className="cursor-pointer font-semibold">계좌의 매매 규칙 전체</summary>
         <ul className="m-0 mt-2 grid list-none gap-1 p-0" aria-label="매매 규칙">
           {RULES.map(([label, text]) => <li key={label}><strong className="mr-1.5">{label}</strong><span className="text-muted-foreground">{text}</span></li>)}

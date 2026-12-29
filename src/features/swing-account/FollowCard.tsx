@@ -116,7 +116,7 @@ export default function FollowCard({ account, report }: { account: SwingAccount;
   const capital = capitalUsd(input);
   const phase = report ? swingPlan(report).phase : null;
   return (
-    <Card className="flex flex-col gap-3">
+    <Card variant="panel" className="flex flex-col gap-3">
       <CardHeader className="mb-0"><CardTitle>따라 하기 계산기</CardTitle>
         <CardDescription>
           내 투자금을 넣으면 계좌와 같은 비율로 살 수량과 걸어 둘 주문을 계산합니다. 계좌는 ${account.initialCash.toLocaleString("en-US")}로 시작해

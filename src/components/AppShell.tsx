@@ -39,14 +39,14 @@ export default function AppShell({ current, children, wide = false, footerNote, 
     <div className="has-bottom-tabs flex min-h-screen flex-col bg-background">
       <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur">
         <div className={cn("mx-auto flex h-14 items-center justify-between gap-3 px-4 md:px-6", width)}>
-          <Link href="/" className="flex shrink-0 items-center gap-2 text-sm font-bold text-foreground no-underline" aria-label="TM Reports 홈">
+          <Link href="/" className="flex shrink-0 items-center gap-2 text-md font-extrabold tracking-tight text-foreground no-underline" aria-label="TM Reports 홈">
             <LineChart aria-hidden className="size-5 text-primary" />
             <span className="md:hidden lg:inline">TM Reports</span>
           </Link>
           <SiteNav current={section} />
         </div>
       </header>
-      <main className={cn("mx-auto flex w-full flex-1 flex-col gap-4 px-4 pt-4 pb-8 md:gap-6 md:px-6 md:pt-6 md:pb-12", width, mainClassName)}>
+      <main className={cn("mx-auto flex w-full flex-1 flex-col gap-8 px-4 pt-4 pb-14 md:gap-11 md:px-6 md:pt-6 md:pb-20", width, mainClassName)}>
         {sidebar ? <div className="shell-layout">{sidebar}<div className="shell-content">{children}</div></div> : children}
       </main>
       <SiteFooter note={footerNote} wide={wide || Boolean(sidebar)} />
@@ -70,7 +70,7 @@ export function PageHeader({ eyebrow, title, description, actions, className, sc
   const words = (
     <div className={cn("flex min-w-0 flex-col gap-1", scene && "justify-center gap-2 px-5 pt-5 md:py-6 md:pr-0 md:pl-7")}>
       {eyebrow && <span className="text-xs font-semibold text-primary-hover">{eyebrow}</span>}
-      <h1 className={"m-0 text-xl font-bold tracking-tight md:text-2xl"}>{title}</h1>
+      <h1 className="m-0 text-xl font-extrabold tracking-tight md:text-2xl">{title}</h1>
       {description && <p className={cn("m-0 max-w-3xl text-sm", scene ? "text-subtle-foreground" : "text-muted-foreground")}>{description}</p>}
       {scene && actions && <div className="mt-1 flex flex-wrap gap-2">{actions}</div>}
     </div>

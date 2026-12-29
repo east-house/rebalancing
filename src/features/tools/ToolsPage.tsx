@@ -30,11 +30,11 @@ export default function ToolsPage() {
   return (
     <AppShell current="tools" footerNote="투자 계산 도구" sidebar={<ToolsSidebar />}>
       <PageHeader scene="survey" title="투자 도구" description="계산 결과는 입력한 가정에 따른 참고값이며, 기록은 모두 이 브라우저에만 저장됩니다. 실제 주문은 실행하지 않습니다." />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-10 md:grid-cols-2">
         {TOOL_LIST.map(({ href, name, description, scene, guide }) => (
-          <div key={href} className="flex flex-col gap-2 overflow-hidden rounded-lg border bg-card px-4 pb-4 md:px-5 md:pb-5">
-            <SceneArt name={scene} className="tile-art -mx-4 mb-1 aspect-[5/2] w-[calc(100%+2rem)] md:-mx-5 md:w-[calc(100%+2.5rem)]" />
-            <Link href={href} className="text-md font-bold text-foreground no-underline hover:text-primary">{name}</Link>
+          <div key={href} className="flex flex-col gap-2">
+            <SceneArt name={scene} className="tile-art mb-2 aspect-[5/2] w-full rounded-lg" />
+            <Link href={href} className="text-lg font-bold text-foreground no-underline hover:text-primary">{name}</Link>
             <p className="m-0 text-sm text-muted-foreground">{description}</p>
             <div className="mt-auto flex gap-4 pt-1 text-sm font-semibold"><Link href={href}>열기</Link>{guide && <Link href={guide} className="text-subtle-foreground">원리 알아보기</Link>}</div>
           </div>

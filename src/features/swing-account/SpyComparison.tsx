@@ -27,8 +27,8 @@ export default function SpyComparison({ account }: { account: SwingAccount }) {
     { name: "같은 기간 SPY", change: result.spyReturn, fall: result.spyDrawdown },
   ];
   return (
-    <section aria-label="SPY와 비교" className="flex min-h-36 flex-col gap-2 rounded-lg border bg-card p-4">
-      <h3 className="m-0 text-base font-bold">같은 기간 SPY와 비교</h3>
+    <section aria-label="SPY와 비교" className="sheet flex min-h-36 flex-col gap-2">
+      <h3 className="m-0 text-lg font-bold">같은 기간 SPY와 비교</h3>
       {rows ? <table className="w-full text-sm">
         <thead><tr className="text-xs text-muted-foreground"><th className="py-1 text-left font-normal">구분</th><th className="py-1 text-right font-normal">수익률</th><th className="py-1 text-right font-normal">최대 낙폭</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.name} className="border-t"><th scope="row" className="py-1.5 text-left font-semibold">{row.name}</th>

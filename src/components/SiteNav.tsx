@@ -20,18 +20,17 @@ export const NAV_ITEMS: ReadonlyArray<{ section: Section; href: string; label: s
 export default function SiteNav({ current }: { current?: Section }) {
   return (
     <nav className="hidden min-w-0 items-center md:flex gap-0.5 overflow-x-auto [scrollbar-width:none] sm:gap-1" aria-label="주요 메뉴">
-      {NAV_ITEMS.map(({ section, href, label, icon: Icon }) => (
+      {NAV_ITEMS.map(({ section, href, label }) => (
         <Link
           key={section}
           href={href}
           aria-current={current === section ? "page" : undefined}
           className={cn(
-            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold whitespace-nowrap text-subtle-foreground no-underline transition-colors hover:bg-muted hover:text-foreground sm:px-3 [&_svg]:size-4",
-            current === section && "is-active bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary",
+            "inline-flex h-14 shrink-0 items-center focus-visible:-outline-offset-2 border-y-[3px] border-transparent px-2.5 text-sm font-semibold whitespace-nowrap text-subtle-foreground no-underline transition-colors hover:text-primary lg:px-3.5",
+            current === section && "is-active border-b-primary text-foreground",
           )}
         >
-          <Icon aria-hidden className="hidden md:block" />
-          <span>{label}</span>
+          {label}
         </Link>
       ))}
     </nav>

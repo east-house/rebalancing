@@ -38,18 +38,18 @@ export default function PortfolioEnvironmentCard({ info, signal, signalError, da
       </CardHeader>
       {signalError && <Alert role="status">I1 보고서를 불러오지 못했습니다: {signalError}</Alert>}
       {signal?.stalePreview && <Alert variant="warning">최신 시장 자료가 반영되기 전의 미리보기입니다.</Alert>}
-      <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex flex-col gap-1 rounded-md bg-muted px-3 py-2">
+      <dl className="facts grid-cols-1 sm:grid-cols-3">
+        <div className="fact">
           <dt className="text-xs text-muted-foreground">시장 판단 (I1)</dt>
           <dd className="m-0 text-base font-semibold">{signal?.marketState ?? "—"}</dd>
           {signal?.ivvVs200 != null && <dd className="m-0 text-xs text-muted-foreground">S&amp;P 500 ETF(IVV) 200일선 대비 {pct(signal.ivvVs200)}</dd>}
         </div>
-        <div className="flex flex-col gap-1 rounded-md bg-muted px-3 py-2">
+        <div className="fact">
           <dt className="text-xs text-muted-foreground">매매법</dt>
           <dd className="m-0 text-base font-semibold">{info.title}</dd>
           <dd className="m-0 text-xs text-muted-foreground">{reserveText}</dd>
         </div>
-        <div className="flex flex-col gap-1 rounded-md bg-muted px-3 py-2">
+        <div className="fact">
           <dt className="text-xs text-muted-foreground">다음 매매</dt>
           <dd className="m-0 text-sm font-semibold">{nextTrade(info, day)}</dd>
         </div>

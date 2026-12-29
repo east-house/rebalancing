@@ -34,9 +34,9 @@
   min-width: 0;
 }
 
-.report-hero { margin-bottom: 20px; }
+.report-hero { margin-bottom: 32px; }
 
-.report-hero h1 { margin: 0; color: var(--tm-text); font-size: 24px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; }
+.report-hero h1 { margin: 0; color: var(--tm-text); font-size: clamp(24px, 2.6vw, 32px); font-weight: 800; line-height: 1.25; letter-spacing: -.02em; }
 
 .report-hero p {
   max-width: 760px;
@@ -49,15 +49,11 @@
 .report-outlook {
   display: grid;
   gap: 12px;
-  margin-bottom: 20px;
-  padding: clamp(20px, 3vw, 32px);
-  background: #fff;
-  border: 1px solid rgb(23 105 106 / 28%);
-  border-left: 4px solid var(--accent);
-  border-radius: 10px;
-  box-shadow: var(--shadow-card);
+  margin-bottom: 32px;
+  padding: 14px 0 0;
+  border-top: 2px solid var(--tm-rule);
 }
-.report-outlook h2 { margin: 0; font-size: clamp(20px, 2.2vw, 24px); letter-spacing: -.045em; }
+.report-outlook h2 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .report-outlook h3 { display: flex; gap: 8px; align-items: baseline; margin: 8px 0 6px; font-size: 14px; }
 .report-outlook h3 span { color: var(--text-secondary); font-size: 12px; font-weight: 600; }
 .report-outlook p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
@@ -213,25 +209,18 @@
 
 .report-section {
   min-width: 0;
-  margin-bottom: 20px;
-  overflow: hidden;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: var(--shadow-card);
+  margin-top: 48px;
+  border-top: 2px solid var(--tm-rule);
 }
 
 .report-section__head {
   display: flex;
-  min-height: 75px;
-  padding: 20px 24px;
+  padding: 14px 0 12px;
   align-items: center;
   justify-content: space-between;
-  background: var(--tm-surface-muted);
-  border-bottom: 1px solid var(--line);
 }
 
-.report-section__head h2 { margin: 8px 0 0; font-size: 18px; }
+.report-section__head h2 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .report-section__head > svg { color: var(--accent); }
 
 .report-section__head > div { min-width: 0; }
@@ -254,9 +243,9 @@
 }
 .report-title-row > h2,
 .report-title-row > h3 { margin: 0; }
-.report-section__head .report-title-row { margin-top: 8px; }
-.report-section > .report-title-row { margin: 22px 0 8px; padding: 0 24px; }
-.report-section > .report-title-row > h3 { font-size: 14px; font-weight: 700; }
+.report-section__head .report-title-row { margin-top: 0; }
+.report-section > .report-title-row { margin: 28px 0 8px; }
+.report-section > .report-title-row > h3 { font-size: 16px; font-weight: 700; }
 .report-outlook .report-title-row { margin: 8px 0 6px; }
 
 .info-tip { display: inline-flex; }
@@ -325,46 +314,44 @@
 /* The response principles live in the trading report; the summary links there. */
 .report-outlook .report-outlook__trading { color: var(--text-secondary); font-size: 14px; }
 .report-leadership-verdict ul { display: grid; gap: 2px; margin: 6px 0 0; padding-left: 18px; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
-.report-outlook .report-outlook__headline strong { font-size: clamp(17px, 1.9vw, 20px); letter-spacing: -.03em; line-height: 1.45; }
+.report-outlook .report-outlook__headline strong { font-size: clamp(22px, 2.6vw, 30px); font-weight: 800; letter-spacing: -.02em; line-height: 1.35; }
 
 /* Shared inside the step sections. */
-.report-section__subtitle { margin: 22px 0 8px; padding: 0 24px; font-size: 14px; font-weight: 700; }
-.report-section__note { margin: 10px 0 18px; padding: 0 24px; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.report-signals { display: grid; gap: 6px; margin: 0 0 20px; padding: 0 24px; list-style: none; }
-.report-signals li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
+.report-section__subtitle { margin: 32px 0 8px; font-size: 16px; font-weight: 700; }
+.report-section__note { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.report-table-wrap + .report-section__note { margin-top: 12px; }
+.report-signals { display: grid; gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; }
+.report-signals li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 15px; }
 .report-signals svg { color: var(--text-secondary); }
 .report-signals svg.is-met { color: var(--tm-success); }
 .report-signals b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
-.report-structure-chart .report-dashboard-figure { padding: 0 24px; border-left: 0; }
-.report-structure-chart > .report-title-row { margin: 22px 0 8px; padding: 0 24px; }
-.report-structure-chart > .report-title-row > h3 { font-size: 14px; font-weight: 700; }
+.report-structure-chart .report-dashboard-figure { padding: 0; border-left: 0; }
+.report-structure-chart > .report-title-row { margin: 28px 0 8px; }
+.report-structure-chart > .report-title-row > h3 { font-size: 16px; font-weight: 700; }
 
 /* Step 3: each macro card carries its own market reaction. */
 /* Vertical block: the card-header rule (article > div is a flex row) must not lay these lines side by side. */
 
 /* Step 4: verdict lines and the sector/theme lists side by side. */
-.report-leadership-verdict { margin: 18px 24px 0; padding: 12px 16px; border-left: 3px solid var(--accent); border-radius: 4px; background: var(--tm-surface-muted); }
+.report-leadership-verdict { margin: 4px 0 0; padding: 16px; border-radius: 12px; background: var(--tm-surface-muted); }
 .report-leadership-verdict h3 { margin: 0 0 4px; color: var(--text-secondary); font-size: 12px; }
-.report-leadership-verdict p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.65; }
+.report-leadership-verdict p { margin: 0; color: var(--text-secondary); font-size: 15px; line-height: 1.65; }
 .report-leadership-verdict p strong { color: var(--text); }
-.report-two-column--inner { margin: 0; gap: 0; }
-.report-two-column--inner > div > .report-title-row { margin: 22px 0 8px; padding: 0 20px; }
-.report-two-column--inner > div > .report-title-row > h3 { font-size: 14px; font-weight: 700; }
-.report-rank-list .rank-sector i { margin-left: 4px; padding: 1px 6px; font-size: 11px; font-style: normal; }
+.report-two-column.report-two-column--inner { margin: 0; gap: 24px 40px; }
+.report-two-column--inner > div > .report-title-row { margin: 28px 0 8px; }
+.report-two-column--inner > div > .report-title-row > h3 { font-size: 16px; font-weight: 700; }
+.report-rank-list .rank-sector i { margin-left: 4px; padding: 1px 6px; font-size: 12px; font-style: normal; }
 
 /* Step 6: raw data folded by default. */
 .report-raw > summary { cursor: pointer; list-style: none; }
 .report-raw > summary::-webkit-details-marker { display: none; }
-.report-raw > summary h2 { margin: 8px 0 0; font-size: 18px; }
-.report-raw[open] > summary { border-bottom: 1px solid var(--line); }
-.report-raw:not([open]) > summary { border-bottom: 0; }
+.report-raw:not([open]) > summary { border-bottom: 1px solid var(--line); }
 .report-raw td small { color: var(--muted); }
 .report-outlook td small { color: var(--muted); }
 
 .report-axis-grid {
   display: grid;
-  padding: 20px;
-  gap: 12px;
+  gap: 24px 40px;
 }
 
 /* Columns follow the section's own width (not the window), so the sidebar cannot squeeze the cards:
@@ -381,10 +368,8 @@
 
 .report-axis-grid article {
   min-width: 0;
-  padding: 16px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-strong);
 }
 
 .report-axis-grid article > div {
@@ -397,9 +382,9 @@
 .report-axis-grid article span,
 .report-axis-grid article small { color: var(--muted); font-size: 12px; }
 
-.report-axis-grid article strong { color: var(--accent-strong); font-size: 13px; }
+.report-axis-grid article strong { color: var(--accent-strong); font-size: 15px; }
 .report-axis-grid article.is-caution strong { color: var(--tm-warn); }
-.report-axis-grid article p { color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
+.report-axis-grid article p { color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
 .report-axis-grid article em {
   display: block;
   margin: 8px 0 4px;
@@ -410,12 +395,11 @@
 }
 
 .report-table-wrap { overflow-x: auto; }
-.report-table-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.report-table-wrap th { color: var(--muted); font-size: 12px; font-weight: 650; text-align: left; background: var(--tm-surface-muted); }
+.report-table-wrap table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.report-table-wrap th { color: var(--muted); font-size: 12px; font-weight: 650; text-align: left; }
 .report-table-wrap th,
-.report-table-wrap td { min-width: 84px; padding: 12px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.report-table-wrap th:first-child,
-.report-table-wrap td:first-child { padding-left: 24px; }
+.report-table-wrap td { min-width: 76px; padding: 11px 16px 11px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.report-table-wrap th { padding: 8px 16px 8px 0; border-bottom-color: var(--line-strong); }
 .report-table-wrap tbody tr:hover { background: var(--tm-surface-muted); }
 
 .phase-pill {
@@ -449,7 +433,7 @@
 
 .report-rank-list article {
   display: grid;
-  padding: 12px 20px;
+  padding: 12px 0;
   align-items: center;
   grid-template-columns: 24px minmax(0, 1fr) auto;
   gap: 12px;
@@ -457,20 +441,19 @@
 }
 
 .report-rank-list article:hover { background: var(--tm-surface-muted); }
-.report-rank-list article > b { color: var(--accent); font-size: 12px; }
+.report-rank-list article > b { color: var(--accent); font-size: 14px; }
 .report-rank-list article > div { display: grid; min-width: 0; gap: 4px; }
-.report-rank-list article strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.report-rank-list article strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .report-rank-list article strong small { color: var(--muted); font-weight: 500; }
 .report-rank-list article span { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.report-rank-list article span.rank-sector { color: var(--text-secondary); font-size: 11px; }
+.report-rank-list article span.rank-sector { color: var(--text-secondary); }
 .report-rank-list .rank-metric { min-width: 98px; text-align: right; }
-.report-rank-list .rank-metric strong { color: var(--accent-strong); font-size: 15px; }
+.report-rank-list .rank-metric strong { color: var(--accent-strong); font-size: 16px; }
 
 .report-news-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 20px;
+  gap: 0 40px;
 }
 
 .report-news-list article {
@@ -479,11 +462,9 @@
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;
-  padding: 20px;
+  padding: 16px 0;
   gap: 8px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border-top: 1px solid var(--line);
 }
 
 .report-news-list article > div { display: flex; min-width: 0; gap: 8px; align-items: center; }
@@ -496,8 +477,8 @@
 .report-news-list a svg { flex: none; margin-top: 3px; }
 /* Headlines wrap to two lines instead of running past the card. */
 .report-news-list a strong { display: -webkit-box; min-width: 0; overflow: hidden; line-height: 1.45; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.report-news-list p { margin: 0; font-size: 12px; line-height: 1.6; }
-.report-news-more { margin: 0; padding: 0 20px 20px; font-size: 13px; font-weight: 700; text-align: right; }
+.report-news-list p { margin: 0; font-size: 13px; line-height: 1.6; }
+.report-news-more { margin: 0; padding: 12px 0; font-size: 14px; font-weight: 700; }
 .report-price-check { padding: 8px 8px; color: var(--accent-strong) !important; background: var(--tm-surface-muted); border-radius: 6px; }
 
 .report-empty { padding: 32px !important; color: var(--muted); text-align: center; }
@@ -523,9 +504,9 @@
 
 /* 핵심 요약: one row per section — label, the numbers, a link down to the detail. */
 .report-summary { display: grid; gap: 0; margin: 12px 0 14px; border-top: 1px solid var(--line); }
-.report-summary > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
-.report-summary dt { color: var(--text-secondary); font-size: 12px; font-weight: 700; padding-top: 2px; }
-.report-summary dd { margin: 0; color: var(--text); font-size: 13.5px; line-height: 1.65; }
+.report-summary > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.report-summary dt { color: var(--text-secondary); font-size: 14px; font-weight: 700; padding-top: 2px; }
+.report-summary dd { margin: 0; color: var(--text); font-size: 15px; line-height: 1.65; }
 .report-summary dd a { margin-left: 4px; color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; text-decoration: none; }
 .report-summary dd a:hover, .report-summary dd a:focus-visible { text-decoration: underline; }
 @media (max-width: 560px) {
@@ -533,11 +514,11 @@
 }
 
 /* 움직임 배경: reaction rows and values observed on another day. */
-.report-reactions { display: grid; gap: 8px; margin: 0 24px 4px; padding: 0; list-style: none; }
-.report-reactions li { display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 150px) minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 8px 12px; background: var(--tm-surface-muted); border-radius: 6px; }
+.report-reactions { display: grid; margin: 0 0 4px; padding: 0; list-style: none; }
+.report-reactions li { display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 150px) minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); }
 .report-reactions__label { color: var(--text-secondary); font-size: 12px; font-weight: 700; }
 .report-reactions b { color: var(--accent); font-size: 13px; }
-.report-reactions p { margin: 0; color: var(--text-secondary); font-size: 12.5px; }
+.report-reactions p { margin: 0; color: var(--text-secondary); font-size: 14px; }
 @media (max-width: 720px) {
   .report-reactions li { grid-template-columns: 1fr; }
 }
@@ -558,24 +539,27 @@
 .report-news-note { margin: 0 0 8px; color: var(--text-secondary); font-size: .875rem; }
 
 /* 전일 대비 변화: prose paragraphs written from the two sessions' reports */
-.report-changes__body { display: grid; gap: 14px; padding: 20px 24px 22px; }
-.report-changes__body h3 { margin: 0 0 4px; font-size: 14px; color: var(--accent); }
-.report-changes__body p { margin: 0; font-size: 15px; line-height: 1.7; word-break: keep-all; }
+.report-changes__body { display: grid; gap: 18px; max-width: 76ch; }
+.report-changes__body h3 { margin: 0 0 4px; font-size: 16px; }
+.report-changes__body p { margin: 0; font-size: 16px; line-height: 1.7; word-break: keep-all; }
 .report-changes__body .report-changes__note { font-size: 12px; color: var(--muted, #6b7280); }
 
 /* Sections that start folded on phones (PhoneFold.tsx); wider screens always show them. */
 .phone-fold__toggle { display: none; }
 @media (max-width: 767px) {
   .phone-fold__toggle {
-    display: flex; width: 100%; min-height: 52px; align-items: center; gap: 8px; margin-bottom: 12px; padding: 12px 16px;
-    color: var(--tm-text); font-size: 16px; font-weight: 700; text-align: left;
-    background: var(--tm-surface); border: 1px solid var(--tm-border); border-radius: 10px;
+    display: flex; width: 100%; min-height: 56px; align-items: center; gap: 8px; padding: 12px 0;
+    color: var(--tm-text); font-size: 18px; font-weight: 700; text-align: left;
+    background: none; border: 0; border-top: 2px solid var(--tm-rule);
   }
   .phone-fold__toggle span { flex: 1; min-width: 0; }
   .phone-fold__toggle small { color: var(--tm-text-muted); font-size: 13px; font-weight: 600; }
   .phone-fold__toggle svg { transition: transform 150ms; }
   .phone-fold[data-open] .phone-fold__toggle svg { transform: rotate(180deg); }
   .phone-fold:not([data-open]) .phone-fold__body { display: none; }
+  /* The fold's own button already carries the section's rule and name. */
+  .phone-fold .report-section { margin-top: 0; padding-bottom: 24px; border-top: 0; }
+  :not(.phone-fold) + .phone-fold { margin-top: 32px; }
   /* Body text on phones: 15px. */
   .report-outlook p, .report-outlook__evidence div, .report-leadership-verdict p, .report-leadership-verdict ul,
   .report-signals li, .report-axis-grid article p, .report-summary dd, .report-changes__body p { font-size: 15px; }

@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 
 import { cn } from "../../lib/utils";
 
-const control = "h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 text-base text-foreground transition-colors hover:border-subtle-foreground/40 focus-visible:border-primary disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground";
+const control = "h-11 w-full min-w-0 rounded-md border border-input bg-card px-3 text-base text-foreground transition-colors hover:border-subtle-foreground/40 focus-visible:border-primary disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...props }, ref) =>
   <input ref={ref} className={cn(control, "tabular-nums", className)} {...props} />);

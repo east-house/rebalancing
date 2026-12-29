@@ -35,7 +35,7 @@ export function TopicSection({ topic, rank, link }: { topic: NewsTopic; rank?: n
   const hidden = topic.items.length - TOPIC_PREVIEW;
   const shown = expanded ? topic.items : topic.items.slice(0, TOPIC_PREVIEW);
   return (
-    <section id={`topic-${topic.slug}`} aria-labelledby={`topic-${topic.slug}-title`} className="flex scroll-mt-20 flex-col gap-3 rounded-[10px] border bg-card p-4 md:p-5">
+    <section id={`topic-${topic.slug}`} aria-labelledby={`topic-${topic.slug}-title`} className="flex scroll-mt-20 flex-col gap-3 border-t border-input pt-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 id={`topic-${topic.slug}-title`} className="m-0 text-base font-bold">
           {rank !== undefined && <span className="mr-1.5 text-sm text-muted-foreground tabular-nums">{rank}위</span>}
@@ -67,7 +67,7 @@ export function NewsLegend({ digest }: { digest: NewsDigest }) {
   const first = digest.reports.at(-1)?.displayDate;
   const last = digest.reports[0]?.displayDate;
   return (
-    <div className="flex flex-col gap-2 rounded-[10px] border bg-card p-4 text-xs text-muted-foreground md:p-5">
+    <div className="flex flex-col gap-2 rounded-lg bg-muted p-4 text-xs text-muted-foreground md:p-5">
       <p className="m-0 text-sm text-foreground">
         {first && last ? <>{dotDate(first)} ~ {dotDate(last)} 리포트 {digest.reports.length}개 · 뉴스 {digest.items.length}건</> : "표시할 뉴스가 없습니다."}
       </p>

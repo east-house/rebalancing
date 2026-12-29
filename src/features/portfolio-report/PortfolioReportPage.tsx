@@ -100,10 +100,10 @@ function AllocationCard({ day, strategy, reserve }: { day: AccountDay; strategy:
     <div className="flex h-3 overflow-hidden rounded-full bg-muted" role="img" aria-label={`개별 주식 ${share(mix.stocks)}, S&P 500 ETF ${share(mix.ivv)}, 단기국채 BIL ${share(mix.bil)}, 현금 ${share(mix.cash)}`}>
       {legend.map(item => <span key={item.key} className={MIX_COLORS[item.key]} style={{ width: `${item.share * 100}%` }} />)}
     </div>
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-      {legend.filter(item => item.show).map(item => <div key={item.key} className="flex min-w-0 flex-col gap-0.5 rounded-md bg-muted px-3 py-2">
+    <div className="facts grid-cols-2 lg:grid-cols-4">
+      {legend.filter(item => item.show).map(item => <div key={item.key} className="fact">
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><i className={cn("size-2.5 shrink-0 rounded-full", MIX_COLORS[item.key])} />{item.label}</span>
-        <strong className="text-md tabular-nums">{share(item.share)}</strong><small className="text-xs text-muted-foreground tabular-nums">{money(item.value)}</small></div>)}
+        <strong className="text-lg tabular-nums">{share(item.share)}</strong><small className="text-xs text-muted-foreground tabular-nums">{money(item.value)}</small></div>)}
     </div>
     {target && <p className="m-0 text-sm text-subtle-foreground">{day.pending ? "대기 주문의 목표" : "현재 목표"} 비중: 개별 주식 {share(target.stocks)} · S&amp;P 500 ETF {share(target.ivv)}{target.bil > 0 ? ` · 단기국채 BIL ${share(target.bil)}` : ""} · 계획 현금 {share(target.cash)} ({reserveLabel(strategy, reserve)})
       <small className="block text-xs text-muted-foreground">{target.names.map(item => `${item.ticker} ${share(item.weight)}`).join(" · ")}. 정수 주식만 사므로 실제 현금은 계획보다 조금 많을 수 있습니다.</small></p>}
@@ -157,7 +157,7 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
   const visibleDays = account?.days.filter(item => item.reportDate <= (day?.reportDate ?? "")) ?? [];
   const visibleTrades = account?.trades.filter(item => item.executionDate <= (day?.marketDate ?? "")) ?? [];
 
-  const metric = "flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4";
+  const metric = "fact";
   const signal = i1.current ? i1Signal(i1.current, i1.previous) : null;
   const ready = !loading && Boolean(i1.current || i1.error);
   const longTerm = signal ? { state: signal.marketState, ivvVs200: signal.ivvVs200, marketDate: signal.signalDate } : null;
@@ -180,16 +180,16 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
       <PortfolioVerdicts longTerm={longTerm} date={viewDate || undefined} />
       <PortfolioEnvironmentCard info={info} signal={signal} signalError={i1.error} day={day ?? null} reserveText={reserveLabel(STRATEGY, cashReserve)} />
       <PortfolioTargetsCard strategy={STRATEGY} signal={signal} day={day ?? null} cashReserve={cashReserve} />
-      <section aria-labelledby="portfolio-account-heading" className="flex flex-col gap-4">
-        <h2 id="portfolio-account-heading" className="m-0 text-lg font-bold">③ 모의계좌 결과</h2>
+      <section aria-labelledby="portfolio-account-heading" className="sheet flex flex-col gap-8">
+        <h2 id="portfolio-account-heading" className="m-0 text-xl font-extrabold tracking-tight">③ 모의계좌 결과</h2>
         {!account && !loading && <Alert role="status">C1 계좌를 준비하고 있습니다. 다음 포트폴리오 보고서 게시 때 계산되어 이곳에 표시됩니다.</Alert>}
           {account && day && <>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-0.5"><strong className="text-base">공용 C1 계좌 · 시작 {account.startDate} · 초기 투자금 {money(account.initialCapital)} · {reserveLabel(strategy, cashReserveOf(account))}</strong>
               <span className="text-sm text-muted-foreground">{day.reportDate} 보고서 · 미국 {day.marketDate} 종가 기준{viewDate ? " · 해당 날짜에 저장된 보유 내역과 손익" : ` · 한국시간 ${updatedText(account.shared.updatedAt)} 계산`}</span></div>
             </div>
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="계좌 손익 요약">
-            <div className={cn(metric, "col-span-2 border-primary bg-primary text-primary-foreground")}><span className="text-xs opacity-80">현재 총자산</span><strong className="text-lg tabular-nums">{money(day.equity)}</strong><small className="text-xs opacity-80">주식·ETF 평가액 + 현금</small></div>
+          <section className="facts grid-cols-2 lg:grid-cols-4" aria-label="계좌 손익 요약">
+            <div className={cn(metric, "col-span-2")}><span className="text-xs text-muted-foreground">현재 총자산</span><strong className="text-2xl font-extrabold tracking-tight tabular-nums">{money(day.equity)}</strong><small className="text-xs text-muted-foreground">주식·ETF 평가액 + 현금</small></div>
             <div className={metric}><span className="text-xs text-muted-foreground">총손익 / 수익률</span><strong className={cn("text-lg tabular-nums", tone(day.totalPnl))}>{signed(day.totalPnl)}</strong><small className="text-xs text-muted-foreground">{pct(day.returnRate)} · 초기 투자금 대비</small></div>
             <div className={metric}><span className="text-xs text-muted-foreground">보유 현금 / 비중</span><strong className="text-lg tabular-nums">{money(day.cash)}</strong><small className="text-xs text-muted-foreground">총자산의 {share(allocation(day).cash)} · 정수 매수 후 남은 금액 포함</small></div>
             <div className={metric}><span className="text-xs text-muted-foreground">S&amp;P 500 ETF 보유 / 비중</span><strong className="text-lg tabular-nums">{money(allocation(day).ivvValue)}</strong><small className="text-xs text-muted-foreground">총자산의 {share(allocation(day).ivv)}</small></div>

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type HTMLAttributes, type TdHTMLAttributes
 import { cn } from "../../lib/utils";
 
 /**
- * Horizontally scrollable table: cells 8px x 12px, header muted, numbers tabular. Cells wrap only
+ * Horizontally scrollable table: cells 10px x 10px, outer edges flush with the section, numbers tabular. Cells wrap only
  * between words (the body uses overflow-wrap:anywhere, which would let columns collapse to one letter).
  * When the table is wider than its box, edge shadows and a short note show that it scrolls sideways.
  *
@@ -27,7 +27,7 @@ export function Table({ className, minWidth = 720, stack = false, ...props }: HT
   }, []);
   return <div className={cn("-mx-4 md:mx-0", stack && "table-stack")}>
     <div ref={scroller} className="table-scroll overflow-x-auto px-4 md:px-0">
-      <table className={cn("w-full border-collapse text-sm tabular-nums", className)} style={{ minWidth }} {...props} />
+      <table className={cn("w-full border-collapse text-sm tabular-nums md:text-[13px]", className)} style={{ minWidth }} {...props} />
     </div>
     {overflows && <p className="m-0 mt-1 px-4 text-right text-xs text-muted-foreground md:hidden" aria-hidden="true">← 옆으로 밀어 더 보기 →</p>}
   </div>;
@@ -62,8 +62,8 @@ export function Tr({ className, ...props }: HTMLAttributes<HTMLTableRowElement>)
   return <tr className={cn("border-b last:border-b-0", className)} {...props} />;
 }
 export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn("bg-muted px-3 py-2 text-left text-xs font-semibold whitespace-nowrap text-muted-foreground", className)} {...props} />;
+  return <th className={cn("border-b border-input px-2.5 py-2 text-left first:pl-0 last:pr-0 text-xs font-semibold whitespace-nowrap text-muted-foreground", className)} {...props} />;
 }
 export function Td({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-3 py-2 align-top whitespace-nowrap [overflow-wrap:break-word] [&_small]:block [&_small]:text-xs [&_small]:whitespace-normal [&_small]:text-muted-foreground", className)} {...props} />;
+  return <td className={cn("px-2.5 py-2.5 align-top first:pl-0 last:pr-0 whitespace-nowrap [overflow-wrap:break-word] [&_small]:block [&_small]:text-xs [&_small]:whitespace-normal [&_small]:text-muted-foreground", className)} {...props} />;
 }

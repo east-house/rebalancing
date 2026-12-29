@@ -89,20 +89,20 @@ export default function EnvironmentCard({ report, plan, boost }: { report: Marke
       {!phase
         ? <p className="m-0 text-sm">이 리포트에는 4국면 판정이 없습니다. 이날 계좌는 매매 리포트 우선 후보를 시장 상태별 진입 규모로 샀습니다.</p>
         : <>
-          <dl className="grid gap-3 sm:grid-cols-3">
-            <div>
+          <dl className="facts sm:grid-cols-3">
+            <div className="fact">
               <dt className="text-xs text-muted-foreground">국면</dt>
               <dd className="m-0 flex items-center gap-2 text-base font-semibold"><PhaseBadge phase={phase.phase} />{phase.age}거래일째</dd>
               {phase.rawPhase !== phase.phase && <dd className="m-0 text-xs text-muted-foreground">당일 판정은 '{phase.rawPhase}' ({phase.confirmSessions}거래일 이어지면 국면 전환)</dd>}
             </div>
-            <div>
+            <div className="fact">
               <dt className="text-xs text-muted-foreground">종목당 매수 금액</dt>
               <dd className="m-0 text-base font-semibold">초기 자금의 1/{SLOTS} × {Number(size.toFixed(2))}</dd>
               <dd className="m-0 text-xs text-muted-foreground">{sizeSource}{boost > 1 ? ` · 계좌 비중 확대 ×${boost}` : ""}</dd>
             </div>
-            <div><dt className="text-xs text-muted-foreground">파는 방식</dt><dd className="m-0 text-sm">{PHASE_RULES[phase.phase].exit}</dd></div>
+            <div className="fact"><dt className="text-xs text-muted-foreground">파는 방식</dt><dd className="m-0 text-sm">{PHASE_RULES[phase.phase].exit}</dd></div>
           </dl>
-          <div className="mt-3 grid gap-1">
+          <div className="mt-5 grid gap-1">
             <p className="m-0 text-sm">{PHASE_RULES[phase.phase].when} → <strong>{phase.phase}</strong></p>
             <Inputs phase={phase} />
             {phase.warning && <p className="m-0 text-xs text-muted-foreground tabular-nums">{warningText(phase.warning)}</p>}
@@ -118,7 +118,7 @@ export function PhaseLine({ report }: { report: MarketReportBundle }) {
   const phase = report.marketPhase;
   if (!phase) return null;
   return (
-    <div className="grid gap-1 rounded-md border border-border p-3">
+    <div className="grid gap-1 rounded-lg bg-muted p-4">
       <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
         <strong>스윙 4국면</strong><PhaseBadge phase={phase.phase} /><span>{phase.age}거래일째 · {sizeText(phase)}</span>
         <Link href={`/trading/${report.displayDate}`}>매매 리포트에서 보기</Link>

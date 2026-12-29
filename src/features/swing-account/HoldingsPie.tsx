@@ -61,7 +61,7 @@ export default function HoldingsPie({ account }: { account: SwingAccount }) {
           <li key={item.key} className="flex items-center gap-2 tabular-nums">
             <span aria-hidden="true" className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
             <span className="w-12 font-medium">{item.label}</span>
-            <span className="w-14 text-right">{share(item.value, total)}</span>
+            <span className="min-w-14 text-right whitespace-nowrap">{share(item.value, total)}</span>
             <span className="text-muted-foreground">{money(item.value)}</span>
           </li>
         ))}

@@ -21,11 +21,11 @@ export function WeeklyIndexPage() {
     <AppShell current="market" footerNote="미국 시장 주간 정리" sidebar={<WeeklySidebar />}>
       <MarketTabs current="weekly" />
       <PageHeader scene="lookout" title="주간 정리" description="한 주의 데일리 리포트를 묶어 지수·시장 폭·위험 수준과 섹터·테마 순위가 어떻게 바뀌었는지 정리합니다. 주는 미국장 거래일(월~금) 기준입니다." />
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col border-b">
         {WEEKLY_RECAPS.map((recap) => (
-          <Link key={recap.week} href={`/market/weekly/${recap.week}`} className="flex flex-col gap-1 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary">
+          <Link key={recap.week} href={`/market/weekly/${recap.week}`} className="link-row">
             <span className="text-xs text-muted-foreground">{recap.period}</span>
-            <strong className="text-base">{recap.title}</strong>
+            <strong className="text-md">{recap.title}</strong>
             <span className="text-sm text-muted-foreground">{recap.description}</span>
           </Link>
         ))}
@@ -37,9 +37,9 @@ export function WeeklyIndexPage() {
 
 function Numbers({ recap }: { recap: WeeklyRecap }) {
   return (
-    <dl className="m-0 grid grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 lg:grid-cols-3">
+    <dl className="facts grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
       {recap.numbers.map((item) => (
-        <div key={item.label} className="flex flex-col gap-1 bg-card p-3">
+        <div key={item.label} className="fact">
           <dt className="text-xs text-muted-foreground">{item.label}</dt>
           <dd className="m-0 text-sm font-semibold">{item.value}</dd>
         </div>
@@ -50,12 +50,12 @@ function Numbers({ recap }: { recap: WeeklyRecap }) {
 
 function Article({ recap }: { recap: WeeklyRecap }) {
   return (
-    <article className="flex flex-col gap-6">
+    <article className="flex flex-col gap-10">
       {recap.sections.map((section, index) => (
         <section key={section.heading} className="flex flex-col gap-3">
           <h2 className="m-0 text-lg font-bold tracking-tight">{section.heading}</h2>
-          {section.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 40)} className="m-0 text-base leading-7 text-subtle-foreground">{paragraph}</p>)}
-          {section.bullets && <ul className="m-0 flex list-disc flex-col gap-2 pl-5 text-base leading-7 text-subtle-foreground">{section.bullets.map((bullet) => <li key={bullet.slice(0, 40)}>{bullet}</li>)}</ul>}
+          {section.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 40)} className="m-0 text-md leading-8 text-subtle-foreground">{paragraph}</p>)}
+          {section.bullets && <ul className="m-0 flex list-disc flex-col gap-2 pl-5 text-md leading-8 text-subtle-foreground">{section.bullets.map((bullet) => <li key={bullet.slice(0, 40)}>{bullet}</li>)}</ul>}
           {index === 1 && <AdSlot />}
         </section>
       ))}
@@ -69,8 +69,8 @@ function WeekSequence({ week }: { week: string }) {
   const newer = index > 0 ? WEEKLY_RECAPS[index - 1] : undefined;
   const older = index >= 0 && index < WEEKLY_RECAPS.length - 1 ? WEEKLY_RECAPS[index + 1] : undefined;
   if (!newer && !older) return null;
-  const item = "flex flex-1 flex-col gap-1 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary";
-  return <nav aria-label="이전·다음 주간 정리" className="flex flex-col gap-3 sm:flex-row">
+  const item = "link-row flex-1";
+  return <nav aria-label="이전·다음 주간 정리" className="flex flex-col sm:flex-row sm:gap-8">
     {older && <Link href={`/market/weekly/${older.week}`} className={item}><span className="text-xs text-muted-foreground">← 지난주</span><strong className="text-sm">{older.title}</strong></Link>}
     {newer && <Link href={`/market/weekly/${newer.week}`} className={`${item} sm:text-right`}><span className="text-xs text-muted-foreground">다음 주 →</span><strong className="text-sm">{newer.title}</strong></Link>}
   </nav>;

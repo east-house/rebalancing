@@ -58,8 +58,8 @@ export default function TradingPage({ now, date }: { now?: Date; date?: string }
         <TargetsCard report={report} plan={plan} account={swing.account} />
         <Quality report={report} />
       </>}
-      <section aria-labelledby="account-heading" className="flex flex-col gap-4">
-        <h2 id="account-heading" className="m-0 flex items-center gap-2 text-lg font-semibold"><Wallet className="size-4 text-primary" />③ 모의계좌 결과</h2>
+      <section aria-labelledby="account-heading" className="sheet flex flex-col gap-8">
+        <h2 id="account-heading" className="m-0 flex items-center gap-2 text-xl font-extrabold tracking-tight"><Wallet className="size-5 text-primary" />③ 모의계좌 결과</h2>
         <SwingAccountSection {...swing} report={report} initialDay={report?.tradeDate ?? null} />
       </section>
       <p className="m-0 text-xs text-muted-foreground">정해진 규칙에서 나온 매매 조건과 모의 기록이며 매수·매도 추천이 아닙니다. 실제 주문 전 가격·일정을 직접 확인하세요.</p>

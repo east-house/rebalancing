@@ -36,22 +36,22 @@ export function GuideIndexPage() {
     <AppShell current="guide" footerNote="투자 가이드" sidebar={<GuideSidebar />}>
       <PageHeader scene="map" title="투자 가이드" description="시장 리포트와 투자 도구를 제대로 쓰기 위한 개념을 쉬운 말로 정리했습니다. 특정 종목을 추천하지 않습니다." />
       {CATEGORIES.map((category) => (
-        <section key={category} aria-labelledby={`guide-${category}`} className="flex flex-col gap-3">
-          <div className="flex items-end justify-between gap-4 overflow-hidden rounded-lg bg-primary-soft pl-4 md:pl-5">
-            <h2 id={`guide-${category}`} className="m-0 shrink-0 self-center text-lg font-bold">{category}</h2>
+        <section key={category} aria-labelledby={`guide-${category}`} className="flex flex-col">
+          <div className="flex items-end justify-between gap-4 overflow-hidden border-b-2 border-foreground">
+            <h2 id={`guide-${category}`} className="m-0 shrink-0 pb-3 text-xl font-extrabold tracking-tight">{category}</h2>
             <SceneArt name={guideScene(category)} className="h-20 w-44 md:h-24 md:w-60" />
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="link-rows grid grid-cols-1 gap-x-10 md:grid-cols-2">
             {GUIDES.filter((guide) => guide.category === category).map((guide) => (
-              <Link key={guide.slug} href={`/guide/${guide.slug}`} className="flex flex-col gap-1 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary">
-                <strong className="text-base">{guide.title}</strong><span className="text-sm text-muted-foreground">{guide.description}</span>
+              <Link key={guide.slug} href={`/guide/${guide.slug}`} className="link-row">
+                <strong className="text-md">{guide.title}</strong><span className="text-sm text-muted-foreground">{guide.description}</span>
               </Link>
             ))}
           </div>
         </section>
       ))}
-      <Link href="/guide/glossary" className="flex flex-col gap-1 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary">
-        <strong className="text-base">투자 용어사전</strong><span className="text-sm text-muted-foreground">리포트와 도구에 나오는 용어 {GLOSSARY.length}개를 풀이합니다.</span>
+      <Link href="/guide/glossary" className="link-row border-b">
+        <strong className="text-md">투자 용어사전</strong><span className="text-sm text-muted-foreground">리포트와 도구에 나오는 용어 {GLOSSARY.length}개를 풀이합니다.</span>
       </Link>
     </AppShell>
   );
@@ -59,12 +59,12 @@ export function GuideIndexPage() {
 
 function Article({ guide }: { guide: Guide }) {
   return (
-    <article className="flex flex-col gap-6">
+    <article className="flex flex-col gap-10">
       {guide.sections.map((section, index) => (
         <section key={section.heading} id={sectionId(index)} className="flex flex-col gap-3">
           <h2 className="m-0 text-lg font-bold tracking-tight">{section.heading}</h2>
-          {section.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 40)} className="m-0 text-base leading-7 text-subtle-foreground">{paragraph}</p>)}
-          {section.bullets && <ul className="m-0 flex list-disc flex-col gap-2 pl-5 text-base leading-7 text-subtle-foreground">{section.bullets.map((bullet) => <li key={bullet.slice(0, 40)}>{bullet}</li>)}</ul>}
+          {section.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 40)} className="m-0 text-md leading-8 text-subtle-foreground">{paragraph}</p>)}
+          {section.bullets && <ul className="m-0 flex list-disc flex-col gap-2 pl-5 text-md leading-8 text-subtle-foreground">{section.bullets.map((bullet) => <li key={bullet.slice(0, 40)}>{bullet}</li>)}</ul>}
           {index === 1 && <AdSlot />}
         </section>
       ))}
@@ -78,8 +78,8 @@ function GuideSequence({ slug }: { slug: string }) {
   const previous = index > 0 ? GUIDES[index - 1] : undefined;
   const next = index >= 0 && index < GUIDES.length - 1 ? GUIDES[index + 1] : undefined;
   if (!previous && !next) return null;
-  const item = "flex flex-1 flex-col gap-1 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary";
-  return <nav aria-label="이전·다음 가이드" className="flex flex-col gap-3 sm:flex-row">
+  const item = "link-row flex-1";
+  return <nav aria-label="이전·다음 가이드" className="flex flex-col sm:flex-row sm:gap-8">
     {previous && <Link href={`/guide/${previous.slug}`} className={item}><span className="text-xs text-muted-foreground">← 이전 글</span><strong className="text-sm">{previous.title}</strong></Link>}
     {next && <Link href={`/guide/${next.slug}`} className={`${item} sm:text-right`}><span className="text-xs text-muted-foreground">다음 글 →</span><strong className="text-sm">{next.title}</strong></Link>}
   </nav>;

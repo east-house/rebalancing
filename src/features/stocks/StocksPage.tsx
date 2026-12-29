@@ -119,18 +119,18 @@ export default function StocksPage() {
         <Card id="sectors" className="scroll-mt-20"><CardHeader><CardTitle>섹터 상대강도 순위</CardTitle><CardDescription>{basis} · S&amp;P 500 11개 섹터 · ▲▼는 순위 변화(전일 대비, 5거래일 전 대비) · 1일은 그날 등락</CardDescription></CardHeader><GroupTable groups={groups.sectors} kind="sector" news={news.sectors} /></Card>
         <Card id="themes" className="scroll-mt-20"><CardHeader><CardTitle>테마 상대강도 순위</CardTitle><CardDescription>{basis} · 테마별 대표 종목 묶음 · ▲▼는 순위 변화(전일 대비, 5거래일 전 대비) · 1일은 기준 ETF 등락</CardDescription></CardHeader><GroupTable groups={groups.themes} kind="theme" news={news.themes} /></Card>
         <AdSlot />
-        <section id="news" aria-labelledby="news-title" className="flex scroll-mt-20 flex-col gap-4">
-          <h2 id="news-title" className="m-0 text-lg font-bold">뉴스</h2>
+        <section id="news" aria-labelledby="news-title" className="sheet flex scroll-mt-20 flex-col gap-8">
+          <h2 id="news-title" className="m-0 text-xl font-extrabold tracking-tight">뉴스</h2>
           {newsError && !digest && <Alert variant="warning">{newsError}</Alert>}
           {!digest && !newsError && <p role="status" className="m-0 text-sm text-muted-foreground">뉴스를 불러오는 중입니다.</p>}
           {digest && <NewsLegend digest={digest} />}
           {digest && <>
-            <section id="theme-news" aria-labelledby="theme-news-title" className="flex scroll-mt-20 flex-col gap-3">
-              <div className="flex flex-col gap-1"><h3 id="theme-news-title" className="m-0 text-base font-bold">테마별 뉴스</h3><p className="m-0 text-xs text-muted-foreground">{GROUP_HELP.theme}</p></div>
+            <section id="theme-news" aria-labelledby="theme-news-title" className="flex scroll-mt-20 flex-col gap-8">
+              <div className="flex flex-col gap-1"><h3 id="theme-news-title" className="m-0 text-lg font-bold">테마별 뉴스</h3><p className="m-0 text-xs text-muted-foreground">{GROUP_HELP.theme}</p></div>
               <NewsCards groups={groups.themes} kind="theme" news={news.themes} />
             </section>
-            <section id="sector-news" aria-labelledby="sector-news-title" className="flex scroll-mt-20 flex-col gap-3">
-              <div className="flex flex-col gap-1"><h3 id="sector-news-title" className="m-0 text-base font-bold">섹터별 뉴스</h3><p className="m-0 text-xs text-muted-foreground">{SECTOR_NEWS_HELP}</p></div>
+            <section id="sector-news" aria-labelledby="sector-news-title" className="flex scroll-mt-20 flex-col gap-8">
+              <div className="flex flex-col gap-1"><h3 id="sector-news-title" className="m-0 text-lg font-bold">섹터별 뉴스</h3><p className="m-0 text-xs text-muted-foreground">{SECTOR_NEWS_HELP}</p></div>
               <NewsCards groups={groups.sectors} kind="sector" news={news.sectors} />
             </section>
           </>}
