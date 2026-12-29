@@ -21,6 +21,11 @@ export function eventsFailed(report: MarketReportBundle): boolean {
   });
 }
 
+/** The confirmed calendar did not answer, so the list holds dates estimated from past SEC filings. */
+export function earningsEstimated(report: MarketReportBundle): boolean {
+  return record(record(report.quality).earnings).estimated === true;
+}
+
 export function earningsFailed(report: MarketReportBundle): boolean {
   return record(record(report.quality).earnings).ok === false;
 }

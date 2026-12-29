@@ -1,8 +1,7 @@
 import { isSitePath } from "../src/app/routes.ts";
-import { handleScheduled } from "./scheduledDispatch.js";
+import { LATEST_QUOTES_KEY, handleScheduled } from "./scheduledDispatch.js";
 
 const LATEST_QUOTES_PATH = "/api/market-data/latest";
-const LATEST_QUOTES_KEY = "market-data/latest/quotes/all.json.gz";
 const HISTORY_PATH_PREFIX = "/api/market-data/history/";
 const HISTORY_KEY_PREFIX = "market-data/history";
 const CACHE_FORMAT_VERSION = "decoded-json-v2";

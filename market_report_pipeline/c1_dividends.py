@@ -18,20 +18,26 @@ from .support import YAHOO_CHART_FALLBACK_URL, YAHOO_CHART_URL, yahoo_symbol
 #: Account days looked back for holdings whose dividends may still be uncredited.
 LOOKBACK_DAYS = 120
 TIMEOUT_SECONDS = 20
-#: {ticker: [{"exDate": "YYYY-MM-DD", "amount": dollars per share}]}
-Dividends = dict[str, list[dict]]
+#: {ticker: {"dividends": [{"exDate": "YYYY-MM-DD", "amount": dollars per share}], "closes": {session: traded close}}}
+Dividends = dict[str, dict]
 Loader = Callable[[Iterable[str], str, str], tuple[Dividends, dict[str, str]]]
 
 
-def parse_dividends(payload: dict) -> list[dict]:
+def _day(seconds: float) -> str:
+    return pd.Timestamp(seconds, unit="s", tz="UTC").strftime("%Y-%m-%d")
+
+
+def parse_dividends(payload: dict) -> dict:
+    """Dividends by ex-date, with the traded closes. The account compares its purchase price with the
+    traded one: shares bought at a price already lowered by a dividend must not be credited with it too."""
     result = payload["chart"]["result"][0]
     events = (result.get("events") or {}).get("dividends") or {}
-    rows = [{"exDate": pd.Timestamp(item["date"], unit="s", tz="UTC").strftime("%Y-%m-%d"), "amount": float(item["amount"])}
-            for item in events.values() if float(item.get("amount") or 0) > 0]
-    return sorted(rows, key=lambda row: row["exDate"])
+    prices = zip(result.get("timestamp") or [], ((result.get("indicators") or {}).get("quote") or [{}])[0].get("close") or [])
+    rows = [{"exDate": _day(item["date"]), "amount": float(item["amount"])} for item in events.values() if float(item.get("amount") or 0) > 0]
+    return {"dividends": sorted(rows, key=lambda row: row["exDate"]), "closes": {_day(stamp): float(close) for stamp, close in prices if close is not None}}
 
 
-def _fetch(ticker: str, first: str, last: str) -> list[dict]:
+def _fetch(ticker: str, first: str, last: str) -> dict:
     params = {"period1": int(pd.Timestamp(first, tz="UTC").timestamp()),
               "period2": int((pd.Timestamp(last, tz="UTC") + pd.Timedelta(days=1)).timestamp()),
               "interval": "1d", "events": "div,splits"}
@@ -53,7 +59,7 @@ def load_dividends(tickers: Iterable[str], first: str, last: str) -> tuple[Divid
         try:
             return ticker, _fetch(ticker, first, last), None
         except RuntimeError as error:
-            return ticker, [], str(error)
+            return ticker, {}, str(error)
 
     with ThreadPoolExecutor(max_workers=4) as executor:
         rows = list(executor.map(one, sorted(set(tickers))))
@@ -61,10 +67,12 @@ def load_dividends(tickers: Iterable[str], first: str, last: str) -> tuple[Divid
 
 
 def held_since(account: dict) -> tuple[set[str], str] | None:
-    """Tickers held or on order in the recent account days, and the first of those US sessions."""
-    days = (account.get("days") or [])[-LOOKBACK_DAYS:]
+    """Tickers held or on order in the recent account days, and the account's first US session (their
+    purchases may be older than the recent days)."""
+    every = account.get("days") or []
+    days = every[-LOOKBACK_DAYS:]
     if not days:
         return None
     tickers = {item["ticker"] for day in days for item in day.get("holdings") or []}
     tickers |= {item["ticker"] for item in (account.get("pending") or {}).get("names") or []}
-    return (tickers, days[0]["marketDate"]) if tickers else None
+    return (tickers, every[0]["marketDate"]) if tickers else None

@@ -2,6 +2,8 @@ name: Maintain rolling closing-price histories
 
 run-name: Rolling closing-price collection (${{ github.event_name }})
 
+# The Cloudflare Worker starts this at 07:30 KST, Tuesday-Saturday (worker/scheduledDispatch.js), and again
+# at 08:15 if it is missing. GitHub's own schedule is only the backup: it has started three to five hours late.
 on:
   schedule:
     # 22:30 UTC (07:30 KST next day): after the US close (16:00 ET) and before the

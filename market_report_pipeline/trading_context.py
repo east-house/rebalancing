@@ -86,6 +86,9 @@ def event_risks(
         if when[:10] == trade_date:
             risks.append({"kind": "경제지표", "time": when[11:16], "label": row.get("event"), "source": row.get("source")})
     for row in earnings:
+        # An estimated date is shown in the market report only; it is no reason to skip a trade.
+        if row.get("estimated") is True:
+            continue
         if str(row.get("report_date") or "")[:10] == trade_date:
             risks.append({"kind": "실적", "time": row.get("timing"), "label": row.get("name"), "symbol": row.get("symbol")})
     return risks
@@ -115,8 +118,11 @@ def quality_flags(quality: Mapping[str, Any]) -> list[dict[str, str]]:
     news = quality.get("news") or {}
     if news.get("failures"):
         flags.append(_flag("news_feed_failures", f"뉴스 피드 {len(news['failures'])}개 수집 실패"))
-    if (quality.get("earnings") or {}).get("ok") is False:
+    earnings = quality.get("earnings") or {}
+    if earnings.get("ok") is False:
         flags.append(_flag("earnings_missing", "실적 일정 수집 실패"))
+    elif earnings.get("estimated"):
+        flags.append(_flag("earnings_missing", "확정 일정을 받지 못해 매매일 실적을 확인하지 않음"))
     if (quality.get("rotation_history") or {}).get("failures"):
         flags.append(_flag("rotation_incomplete", "전일·5일 전 순위 비교 일부 실패"))
     return flags

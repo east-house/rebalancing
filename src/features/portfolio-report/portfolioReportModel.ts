@@ -18,13 +18,27 @@ export interface Order {
   selectionDetails?: SelectionDetail[];
 }
 export interface SelectionDetail { ticker: string; rank: number; score: number; baseScore: number; themeScore: number; sector: string; theme: string; reason: string; weight?: number; }
-/** A cash dividend credited to the account (before tax), on the first report at or after its ex-date. */
+/** US tax withheld from dividends paid to Korean residents; Korea adds none, its own rate being 14%. */
+export const DIVIDEND_TAX_RATE = 0.15;
+/** A cash dividend credited to the account, on the first report at or after its ex-date. */
 export interface DividendCredit {
   id: string; ticker: string; name: string; exDate: string; reportDate: string;
-  amount: number; shares: number; cash: number;
+  /** Dollars per share before tax. */
+  amount: number; shares: number;
+  /** Cash added to the account: after tax once `tax` is set, before tax until then. */
+  cash: number;
+  /** Tax withheld. Absent on credits made before tax was applied; the next report withholds it. */
+  tax?: number;
+  /** Report that withheld the tax, when it was not the one that credited the dividend. */
+  taxReportDate?: string;
 }
 /** Dividends per share by ticker, read by the publish pipeline (market_report_pipeline/c1_dividends.py). */
-export type DividendTable = Record<string, { exDate: string; amount: number }[]>;
+export interface TickerDividends {
+  dividends: { exDate: string; amount: number }[];
+  /** Traded closes by US session date. */
+  closes?: Record<string, number>;
+}
+export type DividendTable = Record<string, TickerDividends>;
 export interface AccountDay {
   reportDate: string; marketDate: string; equity: number; cash: number;
   realizedPnl: number; unrealizedPnl: number; totalPnl: number; returnRate: number;
@@ -209,23 +223,53 @@ function execute(account: PortfolioAccount, report: Report, order: Order, explan
   return trades;
 }
 
+/** A larger gap than this between a purchase price and the traded close is a share split, not dividends. */
+const LARGEST_DIVIDEND_GAP = 0.1;
 /**
- * Dividends already inside the account's own prices, so they are never credited: when the account was
- * first calculated, BIL and SPYM were bought at closes lowered by these later dividends.
+ * True when the shares were bought at a price already lowered by this dividend, as a provider does to past
+ * prices after paying one: crediting it as well would count it twice. The purchase price is short of the
+ * traded close by every such dividend since the purchase, so they are added up in ex-date order.
  */
-const PRICED_IN: Readonly<Record<string, readonly string[]>> = {
-  BIL: ["2026-09-01", "2026-10-01", "2026-11-02"], SPYM: ["2026-09-11"],
-};
+function pricedIn(account: PortfolioAccount, ticker: string, { dividends, closes }: TickerDividends, exDate: string): boolean {
+  const purchase = account.days.flatMap(day => day.trades).filter(trade => trade.ticker === ticker && trade.side === "BUY" && trade.executionDate < exDate).at(-1);
+  if (!purchase || !closes) return false;
+  const traded = closes[purchase.executionDate];
+  if (!traded) return true; // cannot tell yet: left for a later report, which asks again
+  const gap = traded - purchase.price;
+  if (gap >= traded * LARGEST_DIVIDEND_GAP) return false;
+  const since = dividends.filter(item => item.exDate > purchase.executionDate && item.exDate <= exDate);
+  const last = since.at(-1)?.amount ?? 0;
+  return since.reduce((sum, item) => sum + item.amount, 0) <= gap + last / 2;
+}
+const afterTax = (gross: number) => ({ cash: gross * (1 - DIVIDEND_TAX_RATE), tax: gross * DIVIDEND_TAX_RATE });
+/** Withholds the tax of dividends an earlier report credited before tax; returns the amount taken from the cash. */
+function withholdLateTax(account: PortfolioAccount, reportDate: string): number {
+  const late = account.dividends?.filter(item => item.tax === undefined) ?? [];
+  if (!late.length) return 0;
+  const tax = late.reduce((sum, item) => sum + item.cash * DIVIDEND_TAX_RATE, 0);
+  account.dividends = account.dividends!.map(item => item.tax === undefined ? { ...item, ...afterTax(item.cash), taxReportDate: reportDate } : item);
+  account.cash -= tax;
+  return tax;
+}
+/** The dividends as the given report recorded them: tax withheld by a later report is not shown on it. */
+export function dividendsAsOf(account: PortfolioAccount, reportDate: string): DividendCredit[] {
+  return (account.dividends ?? []).filter(item => item.reportDate <= reportDate).map(item => {
+    if (!item.taxReportDate || item.taxReportDate <= reportDate) return item;
+    const { tax = 0, taxReportDate: _, ...credit } = item;
+    return { ...credit, cash: item.cash + tax };
+  });
+}
 /** Credits every dividend whose ex-date the report's US session has reached, on the shares held at the close before it. */
 function creditDividends(account: PortfolioAccount, report: Report, table: DividendTable): DividendCredit[] {
   const known = new Set(account.dividends?.map(item => item.id));
   const credits: DividendCredit[] = [];
-  for (const [ticker, rows] of Object.entries(table)) for (const { exDate, amount } of rows) {
+  for (const [ticker, paid] of Object.entries(table)) for (const { exDate, amount } of paid.dividends) {
     const id = `${ticker}:${exDate}`;
-    if (known.has(id) || PRICED_IN[ticker]?.includes(exDate) || exDate > report.signal_market_date || !(amount > 0)) continue;
+    if (known.has(id) || exDate > report.signal_market_date || !(amount > 0)) continue;
     const holding = account.days.filter(day => day.marketDate < exDate).at(-1)?.holdings.find(item => item.ticker === ticker);
-    if (!holding) continue;
-    credits.push({ id, ticker, name: holding.name, exDate, reportDate: report.report_date_kst, amount, shares: holding.shares, cash: amount * holding.shares });
+    if (!holding || pricedIn(account, ticker, paid, exDate)) continue;
+    credits.push({ id, ticker, name: holding.name, exDate, reportDate: report.report_date_kst, amount, shares: holding.shares,
+      ...afterTax(amount * holding.shares) });
   }
   credits.sort((a, b) => a.exDate.localeCompare(b.exDate) || a.ticker.localeCompare(b.ticker));
   if (credits.length) {
@@ -254,6 +298,7 @@ export function advanceAccount(original: PortfolioAccount, reports: Report[], in
     let selectionDetails = previous?.selectionDetails;
     let selectionReportDate = previous?.selectionReportDate;
     // Before any fill: the shares held at the close before the ex-date receive the dividend.
+    const lateTax = withholdLateTax(account, day);
     const dividends = creditDividends(account, report, dividendTable);
     if (account.pending && report.signal_market_date >= account.pending.executionDate) {
       trades = execute(account, report, account.pending, explanation);
@@ -367,10 +412,11 @@ export function advanceAccount(original: PortfolioAccount, reports: Report[], in
     }
     if (account.pending) explanation.push(`미국 ${account.pending.executionDate} 종가가 확인되는 보고서까지 주문을 대기합니다. 대기 주문은 아직 체결된 거래가 아닙니다.`);
     if (!explanation.length) explanation.push("금일 거래 없음: 월간 종목 점검일이 아니고 대기 주문도 없어 기존 수량을 유지합니다. 일별 순위가 달라져도 매일 종목을 교체하지 않습니다.");
+    if (lateTax) explanation.push(`앞선 보고서에서 세전으로 더한 배당의 미국 원천징수 세금 ${DIVIDEND_TAX_RATE * 100}% $${lateTax.toFixed(2)}를 현금에서 뺐습니다.`);
     if (dividends.length) {
       const total = dividends.reduce((sum, item) => sum + item.cash, 0);
       const late = previous && dividends.some(item => item.exDate <= previous.marketDate);
-      explanation.push(`배당 $${total.toFixed(2)}를 현금에 더했습니다: ${dividends.map(item => `${item.ticker} ${item.shares}주 $${item.cash.toFixed(2)}`).join(", ")}.${late ? " 앞선 보고서에 넣지 못한 지난 배당을 포함합니다." : ""}`);
+      explanation.push(`세후 배당 $${total.toFixed(2)}를 현금에 더했습니다: ${dividends.map(item => `${item.ticker} ${item.shares}주 $${item.cash.toFixed(2)}`).join(", ")}.${late ? " 앞선 보고서에 넣지 못한 지난 배당을 포함합니다." : ""}`);
     }
     if (previous?.marketDate === report.signal_market_date) explanation.push("이전 보고서와 미국장 기준일이 같습니다. 새 미국 종가가 없어 같은 가격으로 평가합니다.");
     const realizedPnl = account.trades.reduce((sum, trade) => sum + trade.realizedPnl, 0);

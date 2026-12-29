@@ -21,7 +21,7 @@ import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { cn } from "../../lib/utils";
 import DividendCard from "./DividendCard";
 import PortfolioPublicationStatus from "./PortfolioPublicationStatus";
-import { LEGACY_KEY, accountKey, cashReserveOf, isCashEtf, isCore, type AccountDay } from "./portfolioReportModel";
+import { DIVIDEND_TAX_RATE, LEGACY_KEY, accountKey, cashReserveOf, dividendsAsOf, isCashEtf, isCore, type AccountDay } from "./portfolioReportModel";
 import { DEFAULT_CASH, H2B_MAX_STOCKS, STRATEGIES, holdsBil, type StrategyId } from "./portfolioStrategies";
 
 interface Props {
@@ -151,6 +151,9 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
   }, [refresh]);
 
   const day = account?.days.find(item => item.reportDate === viewDate) ?? account?.days.at(-1);
+  const dividends = account && day ? dividendsAsOf(account, day.reportDate) : [];
+  // Tax still to be taken by the next report, for dividends credited before tax was applied.
+  const untaxed = dividends.reduce((sum, item) => sum + (item.tax === undefined ? item.cash * DIVIDEND_TAX_RATE : 0), 0);
   const visibleDays = account?.days.filter(item => item.reportDate <= (day?.reportDate ?? "")) ?? [];
   const visibleTrades = account?.trades.filter(item => item.executionDate <= (day?.marketDate ?? "")) ?? [];
 
@@ -192,7 +195,7 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
             <div className={metric}><span className="text-xs text-muted-foreground">S&amp;P 500 ETF 보유 / 비중</span><strong className="text-lg tabular-nums">{money(allocation(day).ivvValue)}</strong><small className="text-xs text-muted-foreground">총자산의 {share(allocation(day).ivv)}</small></div>
             <div className={metric}><span className="text-xs text-muted-foreground">실현손익</span><strong className="text-lg tabular-nums">{signed(day.realizedPnl)}</strong><small className="text-xs text-muted-foreground">매도로 확정된 손익</small></div>
             <div className={metric}><span className="text-xs text-muted-foreground">평가손익</span><strong className="text-lg tabular-nums">{signed(day.unrealizedPnl)}</strong><small className="text-xs text-muted-foreground">보유 종목의 미확정 손익</small></div>
-            <div className={metric}><span className="text-xs text-muted-foreground">받은 배당(세전)</span><strong className="text-lg tabular-nums">{money(day.dividendTotal ?? 0)}</strong><small className="text-xs text-muted-foreground">현금에 더했고 총손익에 포함</small></div>
+            <div className={metric}><span className="text-xs text-muted-foreground">받은 배당({untaxed ? "세전" : "세후"})</span><strong className="text-lg tabular-nums">{money(day.dividendTotal ?? 0)}</strong><small className="text-xs text-muted-foreground">{untaxed ? `세금 ${money(untaxed)}는 다음 보고서에서 차감` : "세금 15%를 뺀 금액 · 총손익에 포함"}</small></div>
           </section>
           <AllocationCard day={day} strategy={strategy} reserve={cashReserveOf(account)} />
             <Card><EquityChart days={visibleDays} capital={account.initialCapital} /></Card>
@@ -203,7 +206,7 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
               <Tr className="bg-muted/60"><Td><strong>현금</strong></Td><Td>현금</Td><Td className="text-right">{share(day.cash / day.equity)}</Td><Td colSpan={5} className="stack-hide">—</Td><Td className="text-right">{money(day.cash)}</Td><Td colSpan={2} className="stack-hide">—</Td></Tr>
             </TBody></Table>}
           </Card>
-          <DividendCard credits={(account.dividends ?? []).filter(item => item.reportDate <= day.reportDate)} />
+          <DividendCard credits={dividends} />
           <Card><CardHeader><CardTitle>매수·매도 내역</CardTitle><CardDescription>매매는 가상 체결이며, 편도 거래비용 0.10%를 반영합니다. 날짜는 미국 체결 거래일입니다.</CardDescription></CardHeader>
             {!visibleTrades.length ? <p className="m-0 text-sm text-muted-foreground">체결 내역이 없습니다.</p> : <Table minWidth={920} stack><THead><Tr><Th>체결일</Th><Th>종목</Th><Th>매매</Th><Th className="text-right">수량</Th><Th className="text-right">체결가</Th><Th className="text-right">거래금액</Th><Th className="text-right">거래비용</Th><Th className="text-right">실현손익</Th><Th>변경 사유 / 판단 기준일</Th></Tr></THead><TBody>{[...visibleTrades].reverse().map(item => <Tr key={item.id}><Td>{item.executionDate}</Td><Td className="font-semibold">{item.ticker}</Td><Td className={item.side === "BUY" ? "text-buy" : "text-sell"}>{item.side === "BUY" ? "매수" : "매도"}</Td><Td className="text-right">{item.shares}주</Td><Td className="text-right">{money(item.price)}</Td><Td className="text-right">{money(item.shares * item.price)}</Td><Td className="text-right">{money(item.fee)}</Td><Td className={cn("text-right", item.side === "SELL" && tone(item.realizedPnl))}>{item.side === "SELL" ? signed(item.realizedPnl) : "—"}</Td><Td className="min-w-56 whitespace-normal">{item.reason}<small>미국 {item.signalDate} 종가</small></Td></Tr>)}</TBody></Table>}
           </Card>

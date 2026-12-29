@@ -21,9 +21,16 @@ class _Response:
 
 
 def test_parses_ex_dates_in_order_and_skips_empty_amounts():
-    rows = c1_dividends.parse_dividends(_payload(("2026-12-22", 0.319), ("2026-12-01", 0.297), ("2026-12-10", 0)))
-    assert rows == [{"exDate": "2026-12-01", "amount": 0.297}, {"exDate": "2026-12-22", "amount": 0.319}]
-    assert c1_dividends.parse_dividends({"chart": {"result": [{}]}}) == []
+    parsed = c1_dividends.parse_dividends(_payload(("2026-12-22", 0.319), ("2026-12-01", 0.297), ("2026-12-10", 0)))
+    assert parsed["dividends"] == [{"exDate": "2026-12-01", "amount": 0.297}, {"exDate": "2026-12-22", "amount": 0.319}]
+    assert c1_dividends.parse_dividends({"chart": {"result": [{}]}}) == {"dividends": [], "closes": {}}
+
+
+def test_passes_on_the_traded_closes():
+    payload = _payload(("2026-12-22", 0.319))
+    stamps = [int(pd.Timestamp(f"{day} 14:30", tz="UTC").timestamp()) for day in ("2026-12-18", "2026-12-21", "2026-12-22")]
+    payload["chart"]["result"][0].update(timestamp=stamps, indicators={"quote": [{"close": [91.4, None, 91.2]}]})
+    assert c1_dividends.parse_dividends(payload)["closes"] == {"2026-12-18": 91.4, "2026-12-22": 91.2}
 
 
 def test_one_failed_ticker_is_reported_and_the_rest_are_kept(monkeypatch):
@@ -34,7 +41,7 @@ def test_one_failed_ticker_is_reported_and_the_rest_are_kept(monkeypatch):
 
     monkeypatch.setattr(c1_dividends.requests, "get", get)
     dividends, failed = c1_dividends.load_dividends(["BIL", "OKTA"], "2026-12-01", "2026-12-24")
-    assert dividends == {"BIL": [{"exDate": "2026-12-22", "amount": 0.319}]}
+    assert dividends == {"BIL": {"dividends": [{"exDate": "2026-12-22", "amount": 0.319}], "closes": {}}}
     assert list(failed) == ["OKTA"]
 
 

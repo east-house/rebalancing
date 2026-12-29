@@ -2,10 +2,10 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { MarketReportBundle } from "../../api/marketReports";
-import { earningsFailed, eventsFailed } from "./collectionStatus";
-import { EmptyEarnings, EmptyEvents } from "./EmptySchedule";
+import { earningsEstimated, earningsFailed, eventsFailed } from "./collectionStatus";
+import { EmptyEarnings, EmptyEvents, EstimatedEarningsNote } from "./EmptySchedule";
 
-const report = (quality: Record<string, unknown>) => ({ quality, earnings: [] }) as unknown as MarketReportBundle;
+const report = (quality: Record<string, unknown>) => ({ quality, marketDate: "2026-12-28", earnings: [] }) as unknown as MarketReportBundle;
 
 describe("schedule collection status", () => {
   it("tells a failed collection from an empty schedule", () => {
@@ -24,5 +24,18 @@ describe("schedule collection status", () => {
     failed.unmount();
     const empty = render(<EmptyEvents report={report({})} />);
     expect(empty.queryByRole("link")).toBeNull();
+  });
+
+  it("says that dates are estimated only when they are", () => {
+    const estimated = report({ earnings: { ok: true, estimated: true } });
+    expect([earningsEstimated(estimated), earningsEstimated(report({ earnings: { ok: true } })), earningsEstimated(report({}))]).toEqual([true, false, false]);
+    const listed = { ...estimated, marketDate: "2027-01-08", earnings: [{ report_date: "2027-01-12", symbol: "JPM", estimated: true }] } as unknown as MarketReportBundle;
+    const note = render(<EstimatedEarningsNote report={listed} />);
+    expect(note.container.textContent).toContain("예상한 날짜");
+    note.unmount();
+    const none = render(<><EstimatedEarningsNote report={estimated} /><EmptyEarnings report={estimated} /></>);
+    expect(none.container.textContent).toMatch(/^확정 일정을 받지 못했습니다.*예상하면.*없습니다/);
+    none.unmount();
+    expect(render(<EstimatedEarningsNote report={report({ earnings: { ok: true } })} />).container.textContent).toBe("");
   });
 });

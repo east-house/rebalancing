@@ -5,7 +5,7 @@
  * (US Eastern clock for events, US calendar date for earnings); nothing is converted.
  */
 import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
-import { earningsFailed, eventsFailed } from "./collectionStatus";
+import { earningsEstimated, earningsFailed, eventsFailed } from "./collectionStatus";
 import { axisName } from "./macroAxes";
 import { minusSigns } from "./reportFormat";
 import { candidates, evidence, marketStructure, rotation, turnSignals } from "./outlookRules";
@@ -199,7 +199,7 @@ function upcoming(report: MarketReportBundle): string {
     .map((row) => `${str(row, "symbol")}(${str(row, "report_date").slice(5, 10).replace("-", "/")})`);
   return [
     events.length ? `지표 ${events.join(", ")}(미 동부시간)` : eventsFailed(report) ? "지표 일정을 가져오지 못함" : "예정된 주요 지표 없음",
-    earnings.length ? `실적 ${earnings.join(", ")}` : earningsFailed(report) ? "실적 일정을 가져오지 못함" : "",
+    earnings.length ? `실적${earningsEstimated(report) ? "(예상)" : ""} ${earnings.join(", ")}` : earningsFailed(report) ? "실적 일정을 가져오지 못함" : "",
   ].filter(Boolean).join(". ") + ".";
 }
 

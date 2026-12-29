@@ -24,7 +24,7 @@ import MarketTabs from "./MarketTabs";
 import NoNewSession from "./NoNewSession";
 import MarketStructureSection, { DASHBOARD_HEIGHT, DASHBOARD_WIDTH, dashboardSrc, showStaticDashboard } from "./MarketStructureSection";
 import { leadersByRank } from "./outlookRules";
-import { EmptyEarnings, EmptyEvents } from "./EmptySchedule";
+import { EmptyEarnings, EmptyEvents, EstimatedEarningsNote } from "./EmptySchedule";
 import PhoneFold from "./PhoneFold";
 import { PageSkeleton } from "../../components/ui/skeleton";
 import ReportOutlook from "./ReportOutlook";
@@ -272,7 +272,8 @@ export default function MarketReportPage({
                 <h3 className="report-section__subtitle" id="calendar">경제지표 발표</h3>
                 <StackTable className="report-table-wrap"><table><thead><tr><th>미 동부시간</th><th>발표</th><th>해석 기준</th></tr></thead><tbody>{scheduledEvents(report).map((row) => <tr key={`${text(row, "event_time")}-${text(row, "event")}`}><td>{eventClock(text(row, "event_time"))}{isTradeDay(report, text(row, "event_time")) ? <small> · 이번 거래일</small> : null}</td><td>{eventLabel(text(row, "event"))}<small> · {text(row, "event")}</small></td><td>{text(row, "interpretation")}</td></tr>)}{scheduledEvents(report).length === 0 ? <EmptyRow columns={3}><EmptyEvents report={report} /></EmptyRow> : null}</tbody></table></StackTable>
                 <h3 className="report-section__subtitle" id="earnings">주요 실적 발표</h3>
-                <StackTable className="report-table-wrap"><table><thead><tr><th>미국 날짜</th><th>회사(티커)</th><th>발표 시점</th><th>EPS 예상</th></tr></thead><tbody>{scheduledEarnings(report).map((row) => <tr key={`${text(row, "report_date")}-${text(row, "symbol")}`}><td>{koreanDate(text(row, "report_date"))}{isTradeDay(report, text(row, "report_date")) ? <small> · 이번 거래일</small> : null}</td><td>{text(row, "name")} ({text(row, "symbol")})</td><td>{text(row, "timing")}</td><td>{text(row, "eps_forecast")}</td></tr>)}{scheduledEarnings(report).length === 0 ? <EmptyRow columns={4}><EmptyEarnings report={report} /></EmptyRow> : null}</tbody></table></StackTable>
+                <EstimatedEarningsNote report={report} />
+                <StackTable className="report-table-wrap"><table><thead><tr><th>미국 날짜</th><th>회사(티커)</th><th>발표 시점</th><th>EPS 예상</th></tr></thead><tbody>{scheduledEarnings(report).map((row) => <tr key={`${text(row, "report_date")}-${text(row, "symbol")}`}><td>{koreanDate(text(row, "report_date"))}{row.estimated === true ? <small> · 예상</small> : null}{isTradeDay(report, text(row, "report_date")) ? <small> · 이번 거래일</small> : null}</td><td>{text(row, "name")} ({text(row, "symbol")})</td><td>{text(row, "timing")}</td><td>{text(row, "eps_forecast")}</td></tr>)}{scheduledEarnings(report).length === 0 ? <EmptyRow columns={4}><EmptyEarnings report={report} /></EmptyRow> : null}</tbody></table></StackTable>
               </section>
               </PhoneFold>
 

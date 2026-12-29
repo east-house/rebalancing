@@ -48,6 +48,13 @@ def test_event_risks_are_only_those_on_the_trade_date():
     ]
 
 
+def test_estimated_earnings_dates_never_become_a_trading_risk():
+    earnings = [{"report_date": "2026-12-04", "symbol": "AVGO", "name": "Broadcom", "timing": "시간 미정", "estimated": True}]
+    assert context.event_risks("2026-12-04", [], earnings) == []
+    flags = context.quality_flags({"earnings": {"ok": True, "estimated": True}})
+    assert [flag["code"] for flag in flags] == ["earnings_missing"]
+
+
 def test_quality_flags_name_each_weak_input():
     quality = {
         "prices": {"delisted_members_excluded": ["AES", "TECH"], "rounds": [{"unresolved_symbols": ["XYZ"]}]},

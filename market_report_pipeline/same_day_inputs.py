@@ -7,6 +7,8 @@
   never shifted, so a missing session stays visibly older than the market date.
 * Earnings: the next few US business days of scheduled reports for the symbols the report
   covers, from Nasdaq's public earnings calendar. Dates are the US calendar dates Nasdaq lists.
+  When Nasdaq does not answer, dates estimated from SEC filings take its place (earnings_estimates.py),
+  marked ``estimated``.
 
 Both collectors fail soft: on a provider error they return an empty frame plus an audit entry,
 and the report states that the input is missing instead of guessing.
@@ -17,11 +19,15 @@ from __future__ import annotations
 import logging
 import time
 from io import StringIO
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 import numpy as np
 import pandas as pd
 import requests
+
+from .earnings_estimates import estimate_earnings
+from .report_time import market_calendar
+from .support import MARKET_CACHE_ROOT
 
 LOGGER = logging.getLogger(__name__)
 
@@ -42,6 +48,8 @@ EARNINGS_LIMIT = 15
 #: Extra requests for the whole calendar, shared by its days, so an outage cannot stall the report.
 EARNINGS_RETRIES = 2
 EARNINGS_RETRY_WAIT = 3.0
+EARNINGS_COLUMNS = ["report_date", "symbol", "name", "timing", "market_cap", "eps_forecast", "estimated"]
+FILINGS_CACHE = MARKET_CACHE_ROOT / "sec_results_filings.json"
 EARNINGS_TIMING = {
     "time-pre-market": "장 시작 전",
     "time-after-hours": "장 마감 후",
@@ -137,7 +145,7 @@ def collect_earnings_calendar(
     *,
     business_days: int = EARNINGS_BUSINESS_DAYS,
     limit: int = EARNINGS_LIMIT,
-    timeout: float = 30.0,
+    timeout: float = 10.0,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Scheduled reports for covered symbols over the next business days, largest companies first."""
     covered = {str(symbol).upper() for symbol in symbols}
@@ -157,6 +165,8 @@ def collect_earnings_calendar(
                 retries -= 1
                 time.sleep(EARNINGS_RETRY_WAIT)
         if listed is None:
+            if day == days[0]:
+                break  # not answering at all: the other days would only wait for the same timeouts
             continue
         for item in listed:
             symbol = str(item.get("symbol") or "").upper()
@@ -170,9 +180,10 @@ def collect_earnings_calendar(
                     "timing": EARNINGS_TIMING.get(str(item.get("time") or ""), "시간 미정"),
                     "market_cap": _market_cap(item.get("marketCap")),
                     "eps_forecast": str(item.get("epsForecast") or ""),
+                    "estimated": False,
                 }
             )
-    frame = pd.DataFrame(rows, columns=["report_date", "symbol", "name", "timing", "market_cap", "eps_forecast"])
+    frame = pd.DataFrame(rows, columns=EARNINGS_COLUMNS)
     if not frame.empty:
         frame = frame.sort_values(["market_cap"], ascending=False).head(limit).sort_values(["report_date", "market_cap"], ascending=[True, False])
     audit = {
@@ -180,8 +191,30 @@ def collect_earnings_calendar(
         "days": [f"{day:%Y-%m-%d}" for day in days],
         "rows": len(frame),
         "failures": failures,
-        "ok": len(failures) < len(days),
+        "ok": not failures or failures[0][:10] != f"{days[0]:%Y-%m-%d}",
     }
     if failures:
         LOGGER.warning("Earnings calendar incomplete: %s", failures)
     return frame.reset_index(drop=True), audit
+
+
+def estimated_earnings_calendar(
+    market_date: pd.Timestamp,
+    companies: pd.DataFrame,
+    sizes: Mapping[str, float],
+    *,
+    business_days: int = EARNINGS_BUSINESS_DAYS,
+    limit: int = EARNINGS_LIMIT,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """The same table with estimated dates. ``companies`` has ticker, name and SEC number (cik);
+    ``sizes`` ranks them (dollar volume), since the filings carry no market value."""
+    today = pd.Timestamp(market_date).normalize()
+    sessions = market_calendar(today.year)
+    days = [day for day in pd.bdate_range(today + pd.Timedelta(days=1), periods=business_days) if sessions.is_session(day)]
+    names = dict(zip(companies["ticker"].astype(str), companies["name"].astype(str)))
+    rows, audit = estimate_earnings(dict(zip(companies["ticker"].astype(str), companies["cik"].astype(str))), today, days, FILINGS_CACHE)
+    largest = sorted(rows, key=lambda row: -sizes.get(row["symbol"], 0.0))[:limit]
+    ordered = sorted(largest, key=lambda row: (row["report_date"], -sizes.get(row["symbol"], 0.0)))
+    frame = pd.DataFrame([{**row, "name": names.get(row["symbol"], row["symbol"]), "timing": "시간 미정", "market_cap": np.nan,
+                           "eps_forecast": "", "estimated": True} for row in ordered], columns=EARNINGS_COLUMNS)
+    return frame, {**audit, "days": [f"{day:%Y-%m-%d}" for day in days], "rows": len(frame)}

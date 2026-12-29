@@ -162,5 +162,23 @@ def test_earnings_calendar_retries_a_timeout_within_a_shared_budget(monkeypatch:
     calls.clear()
     monkeypatch.setattr(same_day_inputs.requests, "get", down)
     _, audit = same_day_inputs.collect_earnings_calendar(pd.Timestamp("2026-11-27"), ["MRVL"])
-    assert audit["ok"] is False and len(audit["failures"]) == 5
-    assert len(calls) == 5 + same_day_inputs.EARNINGS_RETRIES
+    # Not answering for the first day: the rest is not asked, and the estimates take over.
+    assert audit["ok"] is False and len(audit["failures"]) == 1
+    assert len(calls) == 1 + same_day_inputs.EARNINGS_RETRIES
+
+
+def test_estimated_calendar_lists_the_largest_companies_on_sessions_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, object] = {}
+
+    def fake(ciks: dict, today: pd.Timestamp, days: list, cache: object) -> tuple[list, dict]:
+        seen.update(ciks=ciks, days=[f"{day:%Y-%m-%d}" for day in days])
+        return [{"report_date": pd.Timestamp("2027-01-05"), "symbol": "SMALL"}, {"report_date": pd.Timestamp("2027-01-05"), "symbol": "BIG"},
+                {"report_date": pd.Timestamp("2027-01-04"), "symbol": "MID"}], {"ok": True, "estimated": True}
+
+    monkeypatch.setattr(same_day_inputs, "estimate_earnings", fake)
+    companies = pd.DataFrame({"ticker": ["SMALL", "MID", "BIG"], "name": ["Small Co", "Mid Co", "Big Co"], "cik": ["1", "2", "3"]})
+    frame, audit = same_day_inputs.estimated_earnings_calendar(pd.Timestamp("2026-12-30"), companies, {"BIG": 9.0, "MID": 5.0}, limit=2)
+
+    assert seen["days"] == ["2026-12-31", "2027-01-04", "2027-01-05", "2027-01-06"]  # not New Year's Day
+    assert frame[["symbol", "name"]].values.tolist() == [["MID", "Mid Co"], ["BIG", "Big Co"]]
+    assert frame["estimated"].all() and audit["ok"] is True and audit["rows"] == 2

@@ -31,7 +31,13 @@ LOGGER = logging.getLogger(__name__)
 
 
 class PriceDataNotReady(RuntimeError):
-    """The response lacks a complete quote for the fixed expected session."""
+    """The response lacks a complete quote for the fixed expected session.
+
+    ``completed_latest`` is the newest complete session it does have (NaT when none)."""
+
+    def __init__(self, message: str, completed_latest: pd.Timestamp = pd.NaT) -> None:
+        super().__init__(message)
+        self.completed_latest = completed_latest
 
 
 def _retry_delay_seconds(error: Exception, attempt: int) -> float:
@@ -200,7 +206,8 @@ def _download_yahoo_frame(
                     raise PriceDataNotReady(
                         f"Price data not ready: expected={expected.date()}, "
                         f"response_latest={frame['date'].max()}, completed_latest={complete['date'].max()}, "
-                        f"missing_ohlc={missing}, attempt={attempt}/{max_retries}"
+                        f"missing_ohlc={missing}, attempt={attempt}/{max_retries}",
+                        completed_latest=complete["date"].max(),
                     )
             frame["ticker"] = str(symbol).upper()
             frame["provider_symbol"] = mapped

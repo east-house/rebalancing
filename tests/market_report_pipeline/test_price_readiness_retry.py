@@ -233,3 +233,22 @@ def test_production_freshness_threshold_keeps_benchmark_required(
     assert audit["fresh_symbols"] == 553 - missing_count
     assert audit["benchmark_is_fresh"] is (not missing_benchmark)
     assert {item["ticker"] for item in audit["failures"]} == missing
+
+
+def test_a_delisted_symbol_is_asked_once_a_day_and_left_out(tmp_path, monkeypatch):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    sessions = pd.to_datetime(["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04", "2026-09-08"])
+    pd.DataFrame({"date": sessions, "ticker": "IVV", "provider_symbol": "IVV", "open": 100.0, "high": 101.0, "low": 99.0,
+                  "close": 100.0, "volume": 1000.0}).to_parquet(cache / "IVV.parquet", index=False)
+    calls, sleeps = install_responses(monkeypatch, [response("2026-09-02")])
+    monkeypatch.setattr(market, "STOCK_CACHE", cache)
+    settings = market.MarketRunSettings(pd.Timestamp("2026-09-09"), pd.Timestamp("2026-09-01"), tmp_path / "output", tmp_path / "config")
+    config = {"data": {"request_workers": 1, "request_timeout_seconds": 20, "max_retries": 4, "minimum_fresh_ratio": 0.5,
+                       "cache_overlap_days": 10, "freshness_retry_delay_seconds": 0.5}, "indices": {"S&P 500": "IVV"}}
+    # Also without any cached history (GONE): the provider's own answer decides.
+    prices, audit = market.collect_context_prices(["GONE", "IVV"], settings, config)
+
+    assert len(calls) == 1 and sleeps == []
+    assert audit["stopped_trading"] == {"GONE": "2026-09-02"} and audit["failures"] == []
+    assert set(prices["ticker"]) == {"IVV"} and audit["requested"] == 1

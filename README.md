@@ -51,8 +51,8 @@ GitHub Actions가 기존 R2 버킷에 날짜별 JSON·HTML·시장 구조 PNG와
 외부 `stock_strategy` 폴더 없이 동작합니다(과거 v3 내보내기 명령은 제거했습니다).
 포트폴리오 보고서는 사용자 요청에 따라 2026-12-29 보고서부터 한국 평일 07:00 생성으로
 바꿨습니다(2026-09-14~12-28 보고서는 19:00). Cloudflare Worker가 07:00에
-`daily-portfolio-report.yml` 시작을 요청하고, GitHub 예약(07:30·09:00·19:00)이
-미완료 날짜를 재확인합니다. C1 계좌는 보유 종목의 배당(세전)을 배당락일이 지난 첫 보고서에
+`daily-portfolio-report.yml` 시작을 요청하고, 08:15에 빠진 발행이 있으면 다시 시작시킵니다. GitHub 예약(07:30·09:00·19:00)은
+예비로 미완료 날짜를 재확인합니다. C1 계좌는 보유 종목의 배당(미국 원천징수 15%를 뺀 세후)을 배당락일이 지난 첫 보고서에
 현금으로 더합니다(`c1_dividends.py`). `npm run portfolio-report:i1`은 같은
 `market_report_pipeline.portfolio_evening` 경로를 사용하며 R2 자격증명이 필요합니다.
 시장 보고서의 기존 아침 스케줄은 유지됩니다. 보고일·미국장 기준일·체결일 규칙은
@@ -66,10 +66,12 @@ GitHub Actions가 기존 R2 버킷에 날짜별 JSON·HTML·시장 구조 PNG와
 최신 종가가 있어도 중간 거래일 가격이 없으면 보완·검증합니다. 이전 원본과 manifest를
 보존하고 포트폴리오 날짜별 보고서·목록·최신본을 하나의 조건부 게시로 교체합니다.
 UI 코드 배포는 기존 Git/Cloudflare 연결을 그대로 사용하고, 매일의 데이터 갱신은
-사이트 전체 재빌드 없이 날짜별 리포트 묶음만 갱신합니다.
+날짜별 리포트 묶음만 갱신합니다. 새 시장 리포트가 발행되면 워크플로가 Cloudflare Deploy Hook
+(GitHub Secret `CLOUDFLARE_DEPLOY_HOOK`)을 호출해 종목·섹터·테마 정적 페이지를 다시 빌드합니다.
 
 일일 리포트 워크플로는 `.github/workflows/daily-market-report.yml`이며 한국시간
-월~금요일 07:30, 09:30, 11:30에 누락 보고일을 확인하도록 예약되어 있습니다. 예약 시각은
+월~금요일 07:30에 Cloudflare Worker가 시작을 요청하고, 08:15에 발행되지 않았으면 다시 요청합니다.
+GitHub 예약(07:30, 09:30, 11:30)은 예비입니다. 예약 시각은
 실제 실행 시각을 보장하지 않습니다. 이미 처리한 보고일은 건너뜁니다. 지연 실행도 고정된 한국 보고일과 XNYS 거래일을 사용합니다.
 수동 검증은 Actions의 `workflow_dispatch` 또는 다음 명령으로
 실행할 수 있습니다.
@@ -129,6 +131,9 @@ R2 환경변수가 설정된 운영 환경에서는 `npm run report:publish-r2`�
 - 시크릿 창 종료, 사이트 데이터 삭제, 브라우저 제거 시 정보가 사라질 수 있습니다.
 
 ## 활성 종가 수집
+
+한국시간 화~토요일 07:30에 Cloudflare Worker가 `collect-close-prices.yml` 시작을 요청하고, 08:15에 새 종가가 없으면
+다시 요청합니다. GitHub 예약은 예비입니다.
 
 전체 검색 목록은 `public/data/instruments.json`에 그대로 유지합니다. 실제 종가를
 수집할 대상은 `config/active-close-prices.json`에서 관리합니다. 현재 설정은
@@ -238,7 +243,7 @@ npm run deploy
 
 종목(`/stocks/{티커}`), 섹터(`/sectors/*`), 테마(`/themes/*`) 페이지는 리포트 표를 같은 틀로 모은 자동 생성 페이지라 검색엔진에 노출하지 않습니다. 방문자는 그대로 열 수 있고 내부 링크도 유지되지만, `noindex,follow`가 붙고 `sitemap.xml`에서 빠집니다(애드센스 "가치가 별로 없는 콘텐츠" 대응). 기준은 [src/app/routes.ts](./src/app/routes.ts)의 `GENERATED_PAGE_NOINDEX`입니다.
 일반 `npm run build`는 데이터를 못 읽으면 경고 후 정적 페이지만 만들고, `npm run deploy`는 `--require-data`로 실패시킵니다.
-새 리포트의 정적 페이지와 종목 기록은 다음 배포 때 생기므로, 검색 노출을 최신으로 유지하려면 주기적으로 다시 배포해야 합니다.
+새 리포트의 정적 페이지와 종목 기록은 다음 배포 때 생기며, 시장 리포트가 발행될 때마다 Deploy Hook이 다시 배포합니다.
 
 `npm run deploy`는 위 빌드 후 `wrangler deploy`를 실행합니다. 빌드와 Wrangler 설정만 확인하고 업로드하지 않으려면 `npm run deploy:check`를 사용합니다.
 

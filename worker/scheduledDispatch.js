@@ -7,8 +7,10 @@
 // shared concurrency group and the reconcile step keep a second start from publishing twice.
 // A start time is requested, not guaranteed.
 
-// 22:30 UTC Sunday–Thursday = 07:30 KST Monday–Friday (Korea has no daylight saving time).
-export const DAILY_REPORT_CRON = "30 22 * * SUN-THU";
+// 22:30 UTC Sunday–Friday = 07:30 KST Monday–Saturday (Korea has no daylight saving time). One cron,
+// since the free plan allows five: the market report runs Monday–Friday KST, and the closing-price
+// collection after each US session, Tuesday–Saturday KST (user request of 2026-12-29).
+export const DAILY_REPORT_CRON = "30 22 * * SUN-FRI";
 
 // 22:00 UTC Sunday–Thursday = 07:00 KST Monday–Friday: the I1/C1 portfolio report (user request of
 // 2026-12-29, before that 19:00 KST). The US close is at 05:00 or 06:00 KST, so it is always past.
@@ -22,14 +24,18 @@ const SWING_HOURS = { first: 9, last: 16 };
 
 // Swing daily review (.github/workflows/swing-review.yml): the workflow's own schedule (18:15 New
 // York) is its backup, since GitHub started it 13 hours late or not at all. Fires at :15 of 22–23
-// UTC on weekdays and dispatches only when it is 18:15 in New York (23:15 UTC in standard time,
+// UTC and dispatches only on weekdays when it is 18:15 in New York (23:15 UTC in standard time,
 // 22:15 UTC in daylight time). The workflow posts at most one issue per session.
-export const SWING_REVIEW_CRON = "15 22-23 * * MON-FRI";
+// The 23:15 UTC firing (08:15 KST) also checks the morning's publications: see restartMissing.
+export const SWING_REVIEW_CRON = "15 22-23 * * SUN-FRI";
+export const CHECK_UTC_HOUR = 23;
 const SWING_REVIEW_HOUR = 18;
 
 const REPOSITORY = "east-house/rebalancing";
 const WORKFLOW_FILE = "daily-market-report.yml";
 const PORTFOLIO_WORKFLOW_FILE = "daily-portfolio-report.yml";
+const CLOSE_PRICES_WORKFLOW_FILE = "collect-close-prices.yml";
+export const LATEST_QUOTES_KEY = "market-data/latest/quotes/all.json.gz";
 const SWING_WORKFLOW_FILE = "swing-trading.yml";
 const SWING_REVIEW_WORKFLOW_FILE = "swing-review.yml";
 const REF = "main";
@@ -71,6 +77,53 @@ export function swingReviewDue(instant) {
   return weekday >= 1 && weekday <= 5 && hour === SWING_REVIEW_HOUR;
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+/** Job statuses that need no further run (market_report_pipeline/daily_reports.py). */
+const FINISHED = new Set(["published", "no-new-session"]);
+
+/** What an instant's Korean morning covers: its date, whether reports are due, and whether a US session just closed. */
+export function koreanMorning(instant) {
+  const korea = new Date(instant.getTime() + 9 * HOUR_MS);
+  const weekday = korea.getUTCDay();
+  return { date: korea.toISOString().slice(0, 10), reports: weekday >= 1 && weekday <= 5, closePrices: weekday >= 2 && weekday <= 6 };
+}
+
+/** Workflows whose result for this morning is not in R2 yet. */
+export async function missingThisMorning(bucket, instant) {
+  const morning = koreanMorning(instant);
+  const published = async (product) => {
+    const pointer = await bucket.get(`report-publications/${product}/current.json`);
+    const manifest = pointer ? JSON.parse(await new Response(pointer.body).text()) : null;
+    return FINISHED.has(manifest?.jobs?.[morning.date]?.status);
+  };
+  const collected = async () => {
+    const quotes = await bucket.head(LATEST_QUOTES_KEY);
+    return Boolean(quotes) && instant.getTime() - new Date(quotes.uploaded).getTime() < HOUR_MS;
+  };
+  const missing = [];
+  if (morning.reports && !await published("portfolio")) missing.push(PORTFOLIO_WORKFLOW_FILE);
+  if (morning.reports && !await published("morning")) missing.push(WORKFLOW_FILE);
+  if (morning.closePrices && !await collected()) missing.push(CLOSE_PRICES_WORKFLOW_FILE);
+  return missing;
+}
+
+/**
+ * Start again whatever the morning has not published. Safe when a run is still going: each workflow
+ * has one concurrency group, and a run with nothing left to publish does nothing.
+ */
+export async function restartMissing(env, instant, fetchImpl = fetch) {
+  const missing = await missingThisMorning(env.MARKET_DATA, instant);
+  await startAll(missing, env, fetchImpl);
+  return missing;
+}
+
+/** Start every workflow even when one is refused, then fail so Cloudflare records the cron run as failed. */
+async function startAll(files, env, fetchImpl) {
+  const results = await Promise.allSettled(files.map((file) => dispatchWorkflow(file, env, fetchImpl)));
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
+}
+
 async function dispatchWorkflow(file, env, fetchImpl) {
   const token = env.GITHUB_DISPATCH_TOKEN;
   if (!token) throw new Error("GITHUB_DISPATCH_TOKEN is not configured.");
@@ -93,20 +146,23 @@ async function dispatchWorkflow(file, env, fetchImpl) {
 
 /**
  * Cron entry point: the portfolio and daily-report crons start their reports; the swing cron starts
- * the swing account during New York market hours.
+ * the swing account during New York market hours, and the review cron also checks the morning.
  * @param {{ cron: string, scheduledTime?: number }} controller
- * @param {{ GITHUB_DISPATCH_TOKEN?: string }} env
+ * @param {{ GITHUB_DISPATCH_TOKEN?: string, MARKET_DATA?: any }} env
  * @param {{ waitUntil(promise: Promise<unknown>): void }} context
  * @param {typeof fetch} [fetchImpl]
  */
 export function handleScheduled(controller, env, context, fetchImpl = fetch) {
+  const instant = new Date(controller.scheduledTime ?? Date.now());
   if (controller.cron === PORTFOLIO_REPORT_CRON) {
     context.waitUntil(dispatchWorkflow(PORTFOLIO_WORKFLOW_FILE, env, fetchImpl));
   } else if (controller.cron === DAILY_REPORT_CRON) {
-    context.waitUntil(dispatchDailyReport(env, fetchImpl));
-  } else if (controller.cron === SWING_CRON && swingDue(new Date(controller.scheduledTime ?? Date.now()))) {
+    const { reports, closePrices } = koreanMorning(instant);
+    context.waitUntil(startAll([...(reports ? [WORKFLOW_FILE] : []), ...(closePrices ? [CLOSE_PRICES_WORKFLOW_FILE] : [])], env, fetchImpl));
+  } else if (controller.cron === SWING_CRON && swingDue(instant)) {
     context.waitUntil(dispatchSwing(env, fetchImpl));
-  } else if (controller.cron === SWING_REVIEW_CRON && swingReviewDue(new Date(controller.scheduledTime ?? Date.now()))) {
-    context.waitUntil(dispatchWorkflow(SWING_REVIEW_WORKFLOW_FILE, env, fetchImpl));
+  } else if (controller.cron === SWING_REVIEW_CRON) {
+    if (swingReviewDue(instant)) context.waitUntil(dispatchWorkflow(SWING_REVIEW_WORKFLOW_FILE, env, fetchImpl));
+    if (instant.getUTCHours() === CHECK_UTC_HOUR) context.waitUntil(restartMissing(env, instant, fetchImpl));
   }
 }

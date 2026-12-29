@@ -2,7 +2,7 @@
 
 Yahoo can leave a symbol's latest session without OHLC long after the close. (TECH and AES, first
 blamed on Yahoo for 2026-12-02, had in fact stopped trading after their acquisitions closed; no
-source has that session, so they are excluded by ``universe_exclusions`` instead.) After Yahoo's own
+source has that session, so ``universe_exclusions`` drops them instead.) After Yahoo's own
 retries are exhausted, each symbol still missing the expected session is filled from Meritz
 (read-only quote calls; only when MERITZ_APP_KEY and MERITZ_APP_SECRET are set), only when:
 

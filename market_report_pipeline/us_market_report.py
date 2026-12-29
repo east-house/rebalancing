@@ -37,6 +37,7 @@ from .support import (
     FRED_GRAPH_URL,
     PROJECT_ROOT,
     STOCK_CACHE,
+    PriceDataNotReady,
     _download_yahoo_frame,
     _read_fred_response,
     fetch_sp500_snapshot,
@@ -51,7 +52,7 @@ from .us_market_html_report import (
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
 from .market_phase import BENCHMARK as PHASE_BENCHMARK, SAFE_ASSETS as PHASE_SAFE_ASSETS, build_market_phase, etf_names
 from .price_fallback import fill_from_meritz
-from .universe_exclusions import exclude_delisted_members, exclude_delisted_theme_members
+from .universe_exclusions import stopped_symbols, without_members, without_theme_members
 from .trade_levels import build_trade_candles, build_trade_levels
 from .theme_moves import (
     annotate_theme_moves,
@@ -77,7 +78,12 @@ from .report_wording import (
     market_check_line,
     risk_check_line,
 )
-from .same_day_inputs import collect_earnings_calendar, collect_treasury_yields, overlay_treasury_yields
+from .same_day_inputs import (
+    collect_earnings_calendar,
+    collect_treasury_yields,
+    estimated_earnings_calendar,
+    overlay_treasury_yields,
+)
 from .market_state import (
     CLASSIFICATION_VERSION,
     NO_LEADER,
@@ -305,6 +311,8 @@ def collect_context_prices(
     STOCK_CACHE.mkdir(parents=True, exist_ok=True)
     # Sessions filled from Nasdaq after a split left Yahoo rows empty (see split_gap.py).
     split_gap_fills: dict[str, list[str]] = {}
+    # Newest session of the symbols the provider answered for without the expected one.
+    provider_latest: dict[str, pd.Timestamp] = {}
 
     def one(symbol: str, attempt: int) -> tuple[str, pd.DataFrame, bool, str | None]:
         if time.monotonic() >= deadline:
@@ -344,6 +352,7 @@ def collect_context_prices(
             )
             if frame.attrs.get("split_gap_filled"):
                 split_gap_fills[symbol] = list(frame.attrs["split_gap_filled"])
+            provider_latest.pop(symbol, None)
             return _completed_price_rows(frame)
 
         rebased = False
@@ -354,6 +363,8 @@ def collect_context_prices(
                 update = download(settings.history_start)
                 rebased = True
         except Exception as error:  # noqa: BLE001
+            if isinstance(error.__cause__, PriceDataNotReady) and pd.notna(error.__cause__.completed_latest):
+                provider_latest[symbol] = error.__cause__.completed_latest
             if cached.empty:
                 raise
             return (
@@ -386,6 +397,16 @@ def collect_context_prices(
     pending = sorted(set(symbols))
     rounds: list[dict[str, Any]] = []
     passes: dict[str, int] = {}
+    benchmark_symbol = str(config.get("indices", {}).get("S&P 500", "")).upper()
+    outage_limit = len(pending) - required_fresh_symbols
+    stopped: dict[str, pd.Timestamp] = {}
+
+    def stopped_now() -> dict[str, pd.Timestamp]:
+        reference = frames_by_symbol.get(benchmark_symbol)
+        if reference is None or reference["date"].max() < expected_latest:
+            return {}
+        return stopped_symbols(provider_latest, reference["date"], outage_limit)
+
     with ThreadPoolExecutor(max_workers=int(data_cfg["request_workers"])) as executor:
         for attempt in range(1, max_attempts + 1):
             if attempt > 1:
@@ -410,7 +431,9 @@ def collect_context_prices(
                         errors.pop(symbol, None)
                 except Exception as error:  # noqa: BLE001
                     errors[symbol] = {"ticker": symbol, "error": str(error), "used_cached_data": "false"}
-            pending = sorted(errors)
+            # A series the provider answered for, but without the last sessions, will not fill by retrying.
+            stopped = stopped_now()
+            pending = sorted(set(errors) - set(stopped))
             rounds.append({"attempt": attempt, "checked_symbols": len(checked), "unresolved_symbols": pending})
             write_json({"expected_latest": expected_latest, "rounds": rounds}, settings.output_dir / "price_collection_progress.json")
             if not pending or time.monotonic() >= deadline:
@@ -427,7 +450,12 @@ def collect_context_prices(
             errors.pop(symbol, None)
         elif reason:
             meritz_misses[symbol] = reason
-    frames = [frames_by_symbol[symbol] for symbol in sorted(frames_by_symbol)]
+    if stopped:
+        LOGGER.warning("No longer trading: %s", ", ".join(f"{symbol} (last {day:%Y-%m-%d})" for symbol, day in stopped.items()))
+        for symbol in stopped:
+            errors.pop(symbol, None)
+        required_fresh_symbols = required_fresh_symbol_count(data_cfg, len(set(symbols)) - len(stopped))
+    frames = [frames_by_symbol[symbol] for symbol in sorted(frames_by_symbol) if symbol not in stopped]
     failures = [errors[symbol] for symbol in sorted(errors)]
     cache_hits = len(cached_symbols)
     stale_cache_fallbacks = sum(item["used_cached_data"] == "true" for item in failures)
@@ -442,13 +470,14 @@ def collect_context_prices(
                    "split_gap_fills": dict(sorted(split_gap_fills.items())),
                    "meritz_fills": dict(sorted(meritz_fills.items())),
                    "meritz_misses": dict(sorted(meritz_misses.items())),
+                   "stopped_trading": {symbol: f"{day:%Y-%m-%d}" for symbol, day in stopped.items()},
                    "collection_time_budget_seconds": time_budget,
                    "time_budget_exhausted": time.monotonic() >= deadline}
     if not frames:
         audit = {
             **retry_audit,
             "expected_latest": expected_latest,
-            "requested": len(set(symbols)),
+            "requested": len(set(symbols)) - len(stopped),
             "successful": 0,
             "fresh_symbols": 0,
             "required_fresh_symbols": required_fresh_symbols,
@@ -465,7 +494,6 @@ def collect_context_prices(
         str(ticker) for ticker, latest in latest_by_ticker.items() if latest < expected_latest
     )
     fresh_symbols = int(latest_by_ticker.ge(expected_latest).sum())
-    benchmark_symbol = str(config.get("indices", {}).get("S&P 500", "")).upper()
     benchmark_is_fresh = (
         not benchmark_symbol
         or (
@@ -476,7 +504,7 @@ def collect_context_prices(
     audit = {
         **retry_audit,
         "expected_latest": expected_latest,
-        "requested": len(set(symbols)),
+        "requested": len(set(symbols)) - len(stopped),
         "successful": int(result["ticker"].nunique()),
         "fresh_symbols": fresh_symbols,
         "required_fresh_symbols": required_fresh_symbols,
@@ -935,6 +963,8 @@ def build_theme_leadership(
                 member = instrument_snapshot(prices, ticker, name)
             except (ValueError, IndexError):
                 continue
+            if pd.Timestamp(member["date"]) != pd.Timestamp(proxy_row["date"]):
+                continue  # no price for this session: an older one must not be ranked, or named leader
             if (
                 member["close"] < float(config["filters"]["min_price"])
                 or member["average_dollar_volume_20"]
@@ -1979,12 +2009,6 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
 
     LOGGER.info("1/10 Loading current S&P 500 membership")
     universe = fetch_sp500_snapshot(settings.as_of, refresh=settings.refresh)
-    universe, delisted_excluded = exclude_delisted_members(
-        universe, config.get("delisted_symbols"), _expected_market_date(settings.as_of))
-    config, delisted_themes = exclude_delisted_theme_members(config, _expected_market_date(settings.as_of))
-    delisted_excluded = sorted({*delisted_excluded, *delisted_themes})
-    if delisted_excluded:
-        LOGGER.warning("Excluded members that no longer trade: %s", ", ".join(delisted_excluded))
     symbols: set[str] = set(universe["ticker"].astype(str))
     for key in ("indices", "risk_assets", "sector_proxies"):
         symbols.update(str(value) for value in config[key].values())
@@ -1997,8 +2021,10 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
 
     LOGGER.info("2/10 Collecting post-close market prices for %d symbols", len(symbols))
     prices, price_audit = collect_context_prices(sorted(symbols), settings, config)
-    price_audit = {**price_audit, "delisted_members_excluded": delisted_excluded}
-    benchmark_symbol =str(config["indices"]["S&P 500"])
+    universe, stopped_members = without_members(universe, price_audit["stopped_trading"])
+    config, stopped_themes = without_theme_members(config, price_audit["stopped_trading"])
+    price_audit = {**price_audit, "delisted_members_excluded": sorted({*stopped_members, *stopped_themes})}
+    benchmark_symbol = str(config["indices"]["S&P 500"])
     benchmark_rows = prices.loc[
         prices["ticker"].eq(benchmark_symbol) & prices["close"].notna()
     ]
@@ -2060,6 +2086,11 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     bea, bea_audit = collect_bea_calendar(settings, config)
     today_events, upcoming_events = build_economic_events([bls, bea], macro, market_date)
     earnings, earnings_audit = collect_earnings_calendar(market_date, symbols)
+    if not earnings_audit["ok"]:
+        volumes = dict(zip(stocks["ticker"].astype(str), stocks["average_dollar_volume_20"].astype(float)))
+        confirmed_audit = earnings_audit
+        earnings, estimated_audit = estimated_earnings_calendar(market_date, universe, volumes)
+        earnings_audit = {**estimated_audit, "confirmed": confirmed_audit}
 
     LOGGER.info("8/10 Collecting sourced market news")
     moves = notable_theme_moves(themes, benchmark["return_1d"])

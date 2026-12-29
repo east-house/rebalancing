@@ -11,51 +11,35 @@ def members(*tickers):
     return pd.DataFrame({"ticker": list(tickers), "sector": ["Utilities"] * len(tickers)})
 
 
-# AES (take-private) and TECH (Merck KGaA) stopped trading before the open of the 2026-12-02 session.
-DELISTED = {"AES": "2026-12-02", "TECH": "2026-12-02"}
+SESSIONS = pd.to_datetime(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21"])
 
 
-def test_excludes_members_from_the_first_session_without_trading():
-    kept, excluded = exclusions.exclude_delisted_members(
-        members("A", "AES", "TECH"), DELISTED, pd.Timestamp("2026-12-02"))
-
-    assert list(kept["ticker"]) == ["A"]
-    assert excluded == ["AES", "TECH"]
+def stopped(latest, sessions=SESSIONS, limit=5):
+    return exclusions.stopped_symbols({key: pd.Timestamp(day) for key, day in latest.items()}, sessions, limit)
 
 
-def test_keeps_members_for_sessions_they_still_traded():
-    kept, excluded = exclusions.exclude_delisted_members(
-        members("A", "AES", "TECH"), DELISTED, pd.Timestamp("2026-12-01"))
-
-    assert list(kept["ticker"]) == ["A", "AES", "TECH"]
-    assert excluded == []
+def test_a_symbol_without_the_last_three_sessions_no_longer_trades():
+    assert stopped({"IRDM": "2026-12-16"}) == {"IRDM": pd.Timestamp("2026-12-16")}
 
 
-def test_symbols_not_in_the_membership_are_ignored():
-    kept, excluded = exclusions.exclude_delisted_members(members("A"), DELISTED, pd.Timestamp("2026-12-03"))
-
-    assert list(kept["ticker"]) == ["A"]
-    assert excluded == []
+def test_one_or_two_missing_sessions_are_late_data():
+    assert stopped({"LATE": "2026-12-17", "LATER": "2026-12-18"}) == {}
 
 
-def test_does_not_mutate_the_membership_frame():
-    universe = members("A", "AES")
-    exclusions.exclude_delisted_members(universe, DELISTED, pd.Timestamp("2026-12-03"))
-
-    assert list(universe["ticker"]) == ["A", "AES"]
+def test_reports_for_sessions_it_still_traded_keep_the_symbol():
+    assert stopped({"IRDM": "2026-12-16"}, SESSIONS[:3]) == {}
 
 
-@pytest.mark.parametrize("bad", [{"AES": "not-a-date"}, {"AES": None}, ["AES"]])
-def test_rejects_malformed_exclusions(bad):
-    with pytest.raises(ValueError):
-        exclusions.exclude_delisted_members(members("AES"), bad, pd.Timestamp("2026-12-03"))
+def test_many_symbols_missing_at_once_are_an_outage_not_delistings():
+    assert stopped({f"S{i}": "2026-12-01" for i in range(6)}) == {}
+    assert stopped({"IRDM": "2026-12-16"}, SESSIONS[-2:]) == {}
 
 
-def test_missing_config_excludes_nothing():
-    kept, excluded = exclusions.exclude_delisted_members(members("AES"), None, pd.Timestamp("2026-12-03"))
-
-    assert list(kept["ticker"]) == ["AES"]
-    assert excluded == []
+def test_drops_stopped_members_without_mutating_the_membership():
+    universe = members("A", "AES", "TECH")
+    kept, excluded = exclusions.without_members(universe, {"AES", "ZZZ"})
+    assert list(kept["ticker"]) == ["A", "TECH"] and excluded == ["AES"]
+    assert list(universe["ticker"]) == ["A", "AES", "TECH"]
 
 
 @pytest.mark.parametrize(
@@ -81,12 +65,8 @@ def test_rejects_invalid_fresh_ratio(ratio):
         market.required_fresh_symbol_count({"minimum_fresh_ratio": ratio}, 550)
 
 
-def test_theme_members_leave_from_the_first_session_without_trading():
-    config = {"delisted_symbols": {"IRDM": "2026-12-17"}, "themes": {"우주·위성": {"proxy": "UFO", "members": ["RKLB", "IRDM"]}}}
-
-    before, none = exclusions.exclude_delisted_theme_members(config, pd.Timestamp("2026-12-16"))
-    after, excluded = exclusions.exclude_delisted_theme_members(config, pd.Timestamp("2026-12-17"))
-
-    assert before["themes"]["우주·위성"]["members"] == ["RKLB", "IRDM"] and none == []
-    assert after["themes"]["우주·위성"]["members"] == ["RKLB"] and excluded == ["IRDM"]
+def test_drops_stopped_theme_members_without_mutating_the_config():
+    config = {"themes": {"우주·위성": {"proxy": "UFO", "members": ["RKLB", "IRDM"]}}}
+    after, excluded = exclusions.without_theme_members(config, {"IRDM"})
+    assert after["themes"]["우주·위성"] == {"proxy": "UFO", "members": ["RKLB"]} and excluded == ["IRDM"]
     assert config["themes"]["우주·위성"]["members"] == ["RKLB", "IRDM"]

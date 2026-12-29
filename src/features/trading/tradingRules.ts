@@ -91,6 +91,7 @@ export function eventRisks(report: MarketReportBundle): EventRisk[] {
     .filter((row) => str(row, "event_time").slice(0, 10) === day)
     .map((row) => ({ kind: "경제지표", time: str(row, "event_time").slice(11, 16) || null, label: str(row, "event") || null, source: str(row, "source") }));
   const earnings: EventRisk[] = (report.earnings ?? [])
+    .filter((row) => row.estimated !== true) // shown in the market report only
     .filter((row) => str(row, "report_date").slice(0, 10) === day)
     .map((row) => ({ kind: "실적", time: str(row, "timing") || null, label: str(row, "name") || null, symbol: str(row, "symbol") }));
   return [...releases, ...earnings];
