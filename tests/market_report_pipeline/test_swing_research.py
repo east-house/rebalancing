@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from market_report_pipeline import swing_account as swing, swing_research as research
 
 DAY = "2026-12-07"  # a Monday XNYS session; the open is 14:30 UTC (EST)
@@ -12,6 +14,13 @@ UNIVERSE = [{"ticker": "AAA", "setup": "돌파", "priority": True, "level": {"at
 PLAN = {"displayDate": DAY, "marketDate": "2026-12-04", "tradeDate": DAY,
         "candidates": [ITEM, {**ITEM, "ticker": "CCC", "stop": 200.0}],
         "research": {"market": {"state": "상승 추세", "risk": "보통"}, "universe": UNIVERSE}}
+
+
+@pytest.fixture(autouse=True)
+def no_yahoo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """^VIX is read with ``fetch_bars``; a test must not depend on Yahoo answering."""
+
+    monkeypatch.setattr(swing, "fetch_bars", lambda *args, **kwargs: [[1, 2, 2, 2, 2, None]])
 
 
 def at(minutes: float) -> datetime:
