@@ -17,7 +17,7 @@ const signal = { added: ["C"], holdings: [
   { ticker: "A", name: "A Inc", sector: "Tech", weight: 0.2, rank: 1 },
 ] } as unknown as I1Signal;
 
-describe("포트폴리오 ② 매매 대상", () => {
+describe("포트폴리오 ③ 매매 대상", () => {
   it("shows the shares and share held for each target, and names a target the account could not buy", () => {
     const rows = accountTargets(day(), signal);
     expect(rows.map((row) => [row.ticker, row.weight, row.status])).toEqual([

@@ -75,7 +75,7 @@ export function warningText(warning: PhaseWarning): string {
 
 const multiple = (value: number) => `×${Number(value.toFixed(2))}`;
 
-/** ① 현재 환경: the phase the account trades on, the size it buys at and how it sells. */
+/** ② 현재 환경: the phase the account trades on, the size it buys at and how it sells. */
 export default function EnvironmentCard({ report, plan, boost }: { report: MarketReportBundle; plan: SwingPlan; boost: number }) {
   const phase = report.marketPhase;
   const size = (plan.sizeMultiplier ?? 1) * boost;
@@ -83,7 +83,7 @@ export default function EnvironmentCard({ report, plan, boost }: { report: Marke
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Gauge className="size-4 text-primary" />① 현재 환경</CardTitle>
+        <CardTitle className="flex items-center gap-2"><Gauge className="size-4 text-primary" />② 현재 환경</CardTitle>
         <CardDescription>미국장 {koreanDate(report.marketDate)} 종가까지로 정한 국면을 매매일 {koreanDate(report.tradeDate ?? "")}에 적용합니다.</CardDescription>
       </CardHeader>
       {!phase

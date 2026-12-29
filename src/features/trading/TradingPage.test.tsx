@@ -39,12 +39,13 @@ vi.mock("../../api/swingAccount", () => ({
 
 const NOW = new Date("2026-12-04T00:00:00Z");
 
-describe("매매 리포트 화면 (환경 → 매매 대상 → 모의계좌 결과)", () => {
-  it("shows the three parts in order and none of the old mixed cards", async () => {
+describe("매매 리포트 화면 (모의계좌 결과 → 환경 → 매매 대상 → 기록)", () => {
+  it("shows the account result first, the long records last and none of the old mixed cards", async () => {
     render(<TradingPage now={NOW} />);
-    expect(await screen.findByRole("heading", { name: "① 현재 환경" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "② 현재 환경" })).toBeTruthy();
+    await screen.findByRole("heading", { name: "전체 체결 내역" });
     const titles = screen.getAllByRole("heading").map((item) => item.textContent ?? "");
-    const order = ["① 현재 환경", "② 매매 대상", "③ 모의계좌 결과"].map((name) => titles.findIndex((text) => text.includes(name)));
+    const order = ["① 모의계좌 결과", "기간별 시장 판정", "② 현재 환경", "③ 매매 대상", "④ 따라 하기와 거래 기록", "전체 체결 내역"].map((name) => titles.findIndex((text) => text.includes(name)));
     expect(order.every((value, index) => value >= 0 && (index === 0 || value > order[index - 1]))).toBe(true);
     for (const old of ["오늘의 매매 환경", "매매일 이벤트 위험", "전일 대비 달라진 것", "스윙 후보 (종목 · ETF)", "I1 신호"]) {
       expect(screen.queryByRole("heading", { name: old })).toBeNull();
@@ -52,6 +53,12 @@ describe("매매 리포트 화면 (환경 → 매매 대상 → 모의계좌 결
     expect(screen.getByText(/이 리포트에는 4국면 판정이 없습니다/)).toBeTruthy();
     expect(screen.getByText(/데이터 확인 사항: 거래가 끝난 종목 제외: AES, TECH/)).toBeTruthy();
     expect(await screen.findByRole("region", { name: "계좌 요약" })).toBeTruthy();
+    expect(screen.queryByText(/계좌는 최신 기록입니다/)).toBeNull();
+  });
+
+  it("says on a dated page that the account at the top is the latest one", async () => {
+    render(<TradingPage now={NOW} date="2026-12-04" />);
+    expect(await screen.findByText(/계좌는 최신 기록입니다/)).toBeTruthy();
   });
 
   it("lists exactly what the account buys, with its plan before the session, and opens a chart", async () => {

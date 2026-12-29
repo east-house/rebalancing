@@ -218,10 +218,8 @@ function SessionCard({ account, initialDay }: { account: SwingAccount; initialDa
   );
 }
 
-type SectionProps = SwingAccountState & { report: MarketReportBundle | null; initialDay?: string | null };
-
-/** ③ 모의계좌 결과: what the swing mock account holds and did, and the follow calculator. */
-export default function SwingAccountSection({ account, error, report, initialDay }: SectionProps) {
+/** ① 모의계좌 결과: the account's value, its comparison with SPY and what it holds now. */
+export function SwingAccountResult({ account, error }: SwingAccountState) {
   if (error) return <Alert role="alert" variant="destructive">{error}</Alert>;
   if (account === undefined) return <p role="status" className="m-0 text-sm text-muted-foreground">계좌를 불러오는 중…</p>;
   if (account === null) {
@@ -239,6 +237,16 @@ export default function SwingAccountSection({ account, error, report, initialDay
         <CardDescription>시작 {account.startDate} · 손절·익절 가격은 매수한 날의 매매 리포트 기준</CardDescription></CardHeader>
         <HoldingsPie account={account} />
         <Positions positions={account.positions} /></Card>
+    </>
+  );
+}
+
+type RecordsProps = { account: SwingAccount; report: MarketReportBundle | null; initialDay?: string | null };
+
+/** ④ 따라 하기와 거래 기록: the follow calculator, each session's chart, every fill and the full rules. */
+export function SwingAccountRecords({ account, report, initialDay }: RecordsProps) {
+  return (
+    <>
       <FollowCard account={account} report={report} />
       <SessionCard key={initialDay ?? ""} account={account} initialDay={initialDay} />
       <Card className="flex flex-col gap-3"><CardHeader className="mb-0"><CardTitle>전체 체결 내역</CardTitle></CardHeader>

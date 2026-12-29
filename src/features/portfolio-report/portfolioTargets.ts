@@ -1,5 +1,5 @@
 /**
- * ② 매매 대상 of the portfolio report: what the chosen long-term method holds as its target, and
+ * ③ 매매 대상 of the portfolio report: what the chosen long-term method holds as its target, and
  * for each name what the account holds now or will do at the pending order. Dates are shown as the
  * account and the I1 report store them; nothing here decides a date.
  */

@@ -22,13 +22,13 @@ function nextTrade(info: StrategyInfo, day: AccountDay | null): string {
   return `대기 주문 없음 · 보유를 유지합니다. 매월 첫 한국 평일 보고서에서 종목과 비중을 다시 봅니다.${mid}`;
 }
 
-/** ① 현재 환경: the latest I1 report the methods read, the method's own rule and the next trade. */
+/** ② 현재 환경: the latest I1 report the methods read, the method's own rule and the next trade. */
 export default function PortfolioEnvironmentCard({ info, signal, signalError, day, reserveText }: Props) {
   const behind = signal && day && day.reportDate < signal.reportDate;
   return (
     <Card className="flex flex-col gap-3">
       <CardHeader className="mb-0">
-        <CardTitle>① 현재 환경</CardTitle>
+        <CardTitle>② 현재 환경</CardTitle>
         <CardDescription>
           {signal
             ? `${koreanDate(signal.reportDate)} I1 보고서 · 미국장 ${koreanDate(signal.signalDate)} 종가 기준`

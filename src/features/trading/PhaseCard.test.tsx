@@ -21,7 +21,7 @@ function renderBoth(marketPhase: MarketPhase, boost = 1) {
   render(<><EnvironmentCard report={report} plan={plan} boost={boost} /><TargetsCard report={report} plan={plan} account={undefined} /></>);
 }
 
-describe("① 현재 환경 · ② 매매 대상", () => {
+describe("② 현재 환경 · ③ 매매 대상", () => {
   it("shows the phase, its age, the size the account buys at and the trend ETFs sold by trailing exit", () => {
     renderBoth(phase(), 1.5);
     expect(screen.getByText("5거래일째")).toBeTruthy();

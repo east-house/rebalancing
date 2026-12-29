@@ -6,7 +6,7 @@ import type { MarketPhase } from "../../api/marketReports";
 import { tradingReport } from "../trading/tradingFixture";
 import { priorityCandidates, sizeGuide, swingCandidates } from "../trading/tradingRules";
 import IntradayChart from "./IntradayChart";
-import SwingAccountSection, { useSwingAccount } from "./SwingAccountSection";
+import { SwingAccountRecords, SwingAccountResult, useSwingAccount } from "./SwingAccountSection";
 import { swingPlan } from "./swingPlan";
 
 const OPEN = Date.parse("2026-12-07T14:30:00Z") / 1000;
@@ -28,10 +28,10 @@ const session: SwingSession = {
 };
 
 const latest = vi.hoisted(() => ({ report: null as import("../../api/marketReports").MarketReportBundle | null }));
-/** The trading page loads the account and passes it with the page's report. */
+/** The trading page loads the account once and shows its result first and its records last. */
 function SwingAccountPage() {
   const swing = useSwingAccount();
-  return <SwingAccountSection {...swing} report={latest.report} />;
+  return <><SwingAccountResult {...swing} />{swing.account && <SwingAccountRecords account={swing.account} report={latest.report} />}</>;
 }
 
 vi.mock("../../api/swingAccount", () => ({

@@ -75,12 +75,21 @@ it("keeps browser-made accounts, the old C1 one included, for download and leave
   expect(localStorage.getItem(LEGACY_KEY)).toContain("1.234");
 });
 
-it("shows the environment, the targets, then the account", async () => {
+it("keeps the long lists of dividends and trades below the targets", async () => {
+  vi.mocked(loadC1Account).mockResolvedValue(await shared());
+  render(<PortfolioReportPage {...navigation} />);
+  await screen.findByRole("heading", { name: "매수·매도 내역" });
+  const titles = screen.getAllByRole("heading").map(item => item.textContent ?? "");
+  const order = ["① 모의계좌 결과", "보유 종목과 수익", "② 현재 환경", "③ 매매 대상", "④ 배당과 거래 내역", "매수·매도 내역"].map(name => titles.indexOf(name));
+  expect(order.every((value, index) => value >= 0 && (index === 0 || value > order[index - 1]))).toBe(true);
+});
+
+it("shows the account, the environment, then the targets", async () => {
   vi.mocked(loadC1Account).mockRejectedValue(new Error("404"));
   render(<PortfolioReportPage {...navigation} />);
   expect((await screen.findAllByText(/2026\.09\.02 I1 보고서/)).length).toBeGreaterThan(0);
   const titles = screen.getAllByRole("heading").map(item => item.textContent ?? "");
-  const order = ["① 현재 환경", "② 매매 대상", "③ 모의계좌 결과"].map(name => titles.indexOf(name));
+  const order = ["① 모의계좌 결과", "② 현재 환경", "③ 매매 대상"].map(name => titles.indexOf(name));
   expect(order.every((value, index) => value >= 0 && (index === 0 || value > order[index - 1]))).toBe(true);
   // Without the account: the I1 picks, the core at 20% and the stock weights set by half Kelly at the start.
   expect(within(targetsTable()).getAllByText("계좌 시작 전")).toHaveLength(5);

@@ -76,7 +76,7 @@ function TargetRow({ item, status, trail, open, onToggle }: { item: SwingPlanIte
   );
 }
 
-/** ② 매매 대상: exactly the list the swing account buys from this report (swingPlan), with what the account did. */
+/** ③ 매매 대상: exactly the list the swing account buys from this report (swingPlan), with what the account did. */
 export default function TargetsCard({ report, plan, account }: { report: MarketReportBundle; plan: SwingPlan; account: SwingAccount | null | undefined }) {
   const [open, setOpen] = useState<string | null>(null);
   const status = useAccountStatus(plan, report, account);
@@ -84,7 +84,7 @@ export default function TargetsCard({ report, plan, account }: { report: MarketR
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Crosshair className="size-4 text-primary" />② 매매 대상</CardTitle>
+        <CardTitle className="flex items-center gap-2"><Crosshair className="size-4 text-primary" />③ 매매 대상</CardTitle>
         <CardDescription>매매일 {koreanDate(report.tradeDate ?? "")} 장 시작에 계좌가 사는 목록입니다. 기준가는 미국장 {koreanDate(report.marketDate)} 종가이고, 티커를 누르면 차트가 열립니다.</CardDescription>
       </CardHeader>
       <p className="m-0 mb-3 text-sm"><strong>고른 기준</strong> · {sourceText(report)}</p>
