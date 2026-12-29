@@ -110,7 +110,7 @@ export default function StocksPage() {
 
   return (
     <AppShell current="themes" footerNote="섹터·테마 순위와 뉴스" sidebar={<StocksSidebar />}>
-      <PageHeader eyebrow="테마 및 섹터" title="테마 및 섹터 흐름"
+      <PageHeader scene="summits" title="테마 및 섹터 흐름"
         description={<>매일 시장 리포트에서 매긴 섹터·테마 순위와 순위 변화, 대장주, 섹터·테마별 뉴스와 그날의 가격 반응을 한곳에 모았습니다. 금리·물가·고용처럼 시장 전체에 걸친 뉴스는 <Link href="/market#issue-news">시장 리포트</Link>에서 봅니다. 특정 종목의 매수·매도를 권유하지 않습니다.</>} />
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
       {!snapshot && !error && <PageSkeleton label="순위 자료를 불러오는 중입니다." blocks={["h-14", "h-[60rem] md:h-[36rem]", "h-[60rem] md:h-[36rem]"]} />}

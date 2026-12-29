@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StackTable } from "../../components/ui/table";
 import { useReportRefresh } from "../../api/useReportRefresh";
+import SceneArt from "../../components/SceneArt";
 import ReportPublicationStatus from "../../components/ReportPublicationStatus";
 import { CalendarDays, Database, X } from "lucide-react";
 
@@ -218,17 +219,18 @@ export default function MarketReportPage({
           {!pending && !error && !report ? <div className="report-state-card">오늘 표시할 시장 리포트가 아직 없습니다.</div> : null}
           {report ? (
             <>
-              <section className="report-hero">
-                <div>
+              <section className="scene-header report-hero">
+                <div className="flex min-w-0 flex-col justify-center gap-2 px-5 pt-5 md:py-6 md:pr-0 md:pl-7">
                   <span className="report-eyebrow">{koreanDate(report.displayDate)} · 한국 보고일 · 미국장 {koreanDate(report.marketDate)}</span>
+                  <h1>미국 증시 시황</h1>
                   {report.reconstructed && <p role="status">과거 데이터로 재작성한 리포트</p>}
                   {index && <NoNewSession report={report} reports={index.reports} className="report-holiday-note" />}
-                  <h1>미국 증시 시황</h1>
+                  <div className="report-hero__status">
+                    <ReportPublicationStatus product="market-reports" />
+                    <InfoTip label="게시 일정">리포트는 한국 평일 오전 7시 30분에 당일 날짜로 생성하도록 예약되어 있고, 그때 게시되지 못하면 같은 날 오전 9시 30분과 11시 30분 예약 실행에서 다시 시도합니다. 예약 시각은 실행을 보장하지 않으며 실제 게시는 늦어질 수 있습니다. 월요일과 미국 휴장일 다음 평일에는 가장 최근 미국 거래일 자료를 사용합니다.</InfoTip>
+                  </div>
                 </div>
-                <div className="report-hero__status">
-                  <ReportPublicationStatus product="market-reports" />
-                  <InfoTip label="게시 일정">리포트는 한국 평일 오전 7시 30분에 당일 날짜로 생성하도록 예약되어 있고, 그때 게시되지 못하면 같은 날 오전 9시 30분과 11시 30분 예약 실행에서 다시 시도합니다. 예약 시각은 실행을 보장하지 않으며 실제 게시는 늦어질 수 있습니다. 월요일과 미국 휴장일 다음 평일에는 가장 최근 미국 거래일 자료를 사용합니다.</InfoTip>
-                </div>
+                <div className="scene-header__art"><SceneArt name="lookout" /></div>
               </section>
 
               <ReportOutlook report={report} />

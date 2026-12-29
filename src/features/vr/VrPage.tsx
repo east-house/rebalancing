@@ -707,7 +707,7 @@ export default function VrPage(props: Props) {
   }
 
   return <AppShell current="tools" {...props} mainClassName="vr-page" sidebar={<ToolsSidebar />}>
-      <PageHeader title="라오어 VR 적립식" actions={<><span className="self-center text-xs text-muted-foreground">기록은 이 브라우저에만 저장</span>
+      <PageHeader scene="channel" title="라오어 VR 적립식" actions={<><span className="self-center text-xs text-muted-foreground">기록은 이 브라우저에만 저장</span>
         {account && <Button variant="outline" onClick={reset}><RotateCcw /> 지우고 새로 시작</Button>}</>} />
       {storageNote && <Alert variant="primary" role="status">{storageNote}</Alert>}
       {account ? <AccountView account={account} onChange={update} onReset={reset} /> : <SetupPanel onCreate={update} />}

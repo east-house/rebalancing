@@ -4,6 +4,7 @@ import { LineChart } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Link } from "../app/navigation";
 import type { Section } from "../app/routes";
+import SceneArt, { type SceneName } from "./SceneArt";
 import SiteNav, { BottomTabs } from "./SiteNav";
 import SiteFooter from "./SiteFooter";
 
@@ -54,15 +55,30 @@ export default function AppShell({ current, children, wide = false, footerNote, 
   );
 }
 
+interface PageHeaderProps {
+  eyebrow?: ReactNode;
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+  /** Drawn scene of the page's subject beside the words. */
+  scene?: SceneName;
+}
+
 /** Eyebrow, title, description and actions at the top of a page. */
-export function PageHeader({ eyebrow, title, description, actions, className }: { eyebrow?: ReactNode; title: ReactNode; description?: ReactNode; actions?: ReactNode; className?: string }) {
+export function PageHeader({ eyebrow, title, description, actions, className, scene }: PageHeaderProps) {
+  const words = (
+    <div className={cn("flex min-w-0 flex-col gap-1", scene && "justify-center gap-2 px-5 pt-5 md:py-6 md:pr-0 md:pl-7")}>
+      {eyebrow && <span className="text-xs font-semibold text-primary-hover">{eyebrow}</span>}
+      <h1 className={"m-0 text-xl font-bold tracking-tight md:text-2xl"}>{title}</h1>
+      {description && <p className={cn("m-0 max-w-3xl text-sm", scene ? "text-subtle-foreground" : "text-muted-foreground")}>{description}</p>}
+      {scene && actions && <div className="mt-1 flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+  if (scene) return <div className={cn("scene-header", className)}>{words}<div className="scene-header__art"><SceneArt name={scene} /></div></div>;
   return (
     <div className={cn("flex flex-wrap items-end justify-between gap-3", className)}>
-      <div className="flex min-w-0 flex-col gap-1">
-        {eyebrow && <span className="text-xs font-semibold text-primary">{eyebrow}</span>}
-        <h1 className="m-0 text-xl font-bold tracking-tight md:text-2xl">{title}</h1>
-        {description && <p className="m-0 max-w-3xl text-sm text-muted-foreground">{description}</p>}
-      </div>
+      {words}
       {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
     </div>
   );

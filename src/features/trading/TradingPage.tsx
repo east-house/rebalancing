@@ -47,7 +47,7 @@ export default function TradingPage({ now, date }: { now?: Date; date?: string }
   }));
   return (
     <AppShell current="trading" footerNote="4국면 규칙으로 고르고 모의계좌로 확인하는 스윙 매매 · 매수·매도 추천이 아닙니다" sidebar={<MarketSidebar archive={archive} />}>
-      <PageHeader eyebrow={report ? `${koreanDate(report.displayDate)} · 미국장 ${koreanDate(report.marketDate)} 종가 기준` : "매매 리포트"} title="매매 리포트"
+      <PageHeader scene="trail" eyebrow={report ? `${koreanDate(report.displayDate)} · 미국장 ${koreanDate(report.marketDate)} 종가 기준` : "매매 리포트"} title="매매 리포트"
         description="스윙 4국면 규칙으로 ① 지금 시장 환경을 정하고, ② 그 규칙이 고른 매매 대상과 ③ 같은 규칙으로 운용하는 모의계좌의 실제 결과를 차례로 보여 줍니다. 모의계좌는 $10,000으로 2026년 12월 7일(미국장)부터 운용하며 실제 주문은 하지 않습니다." />
       {loading && !report && <PageSkeleton label="매매 리포트를 불러오는 중입니다." blocks={["h-[28rem] md:h-52", "h-96 md:h-72", "h-96", "h-72"]} />}
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}

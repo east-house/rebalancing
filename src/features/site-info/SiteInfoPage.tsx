@@ -1,6 +1,7 @@
 import { ExternalLink, Mail, ShieldCheck } from "lucide-react";
 
 import AppShell from "../../components/AppShell";
+import SceneArt from "../../components/SceneArt";
 import "./siteInfoPage.css";
 
 export type SiteInfoKind = "about" | "privacy" | "terms" | "contact";
@@ -207,6 +208,7 @@ export default function SiteInfoPage({ kind }: SiteInfoPageProps) {
           <span>{meta.eyebrow}</span>
           <h1>{meta.title}</h1>
           <p>{meta.description}</p>
+          {kind === "about" && <SceneArt name="summits" className="site-info-scene tile-art" />}
         </header>
         <article className="site-info-article">
           {kind === "about" ? <AboutContent /> : null}

@@ -20,7 +20,7 @@ export function WeeklyIndexPage() {
   return (
     <AppShell current="market" footerNote="미국 시장 주간 정리" sidebar={<WeeklySidebar />}>
       <MarketTabs current="weekly" />
-      <PageHeader eyebrow="시장 리포트" title="주간 정리" description="한 주의 데일리 리포트를 묶어 지수·시장 폭·위험 수준과 섹터·테마 순위가 어떻게 바뀌었는지 정리합니다. 주는 미국장 거래일(월~금) 기준입니다." />
+      <PageHeader scene="lookout" title="주간 정리" description="한 주의 데일리 리포트를 묶어 지수·시장 폭·위험 수준과 섹터·테마 순위가 어떻게 바뀌었는지 정리합니다. 주는 미국장 거래일(월~금) 기준입니다." />
       <div className="flex flex-col gap-3">
         {WEEKLY_RECAPS.map((recap) => (
           <Link key={recap.week} href={`/market/weekly/${recap.week}`} className="flex flex-col gap-1 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary">
@@ -82,7 +82,7 @@ export function WeeklyPage({ week }: { week: string }) {
     <AppShell current="market" footerNote="미국 시장 주간 정리" sidebar={<WeeklySidebar />}>
       <MarketTabs current="weekly" />
       {recap ? <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-        <PageHeader eyebrow={<Link href="/market/weekly" className="no-underline">주간 정리 · {recap.period}</Link>} title={recap.title} description={recap.description} />
+        <PageHeader scene="lookout" eyebrow={<Link href="/market/weekly" className="no-underline">주간 정리 · {recap.period}</Link>} title={recap.title} description={recap.description} />
         <p className="m-0 text-xs text-muted-foreground">작성 {recap.updated} · {NOTE}</p>
         <Numbers recap={recap} />
         <Article recap={recap} />

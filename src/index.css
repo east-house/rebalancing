@@ -66,7 +66,7 @@
   --tooltip-background: #111827;
   --shadow-card: 0 1px 2px rgb(16 24 40 / 5%);
 
-  font-family: Pretendard, "Pretendard Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Pretendard Variable", Pretendard, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--tm-text);
   background: var(--tm-bg);
   font-synthesis: none;
@@ -127,6 +127,7 @@
 
 @layer base {
   *, ::before, ::after { border-color: var(--tm-border); }
+  h1, h2, h3 { font-weight: 700; }
   html { min-width: 320px; min-height: 100%; scroll-behavior: smooth; }
   body {
     min-width: 320px;
@@ -272,3 +273,69 @@
   body { font-size: 15px; }
   .text-sm, .text-base { font-size: 15px; line-height: 1.6; }
 }
+
+/*
+ * Scenes: the drawn landscape of the page headers (SceneArt) and the home page (MarketTerrain).
+ * Five greens from the brand colour, one warm counter colour for flags and the sun. The warm colour is
+ * neither the red of rises nor the blue of falls, so a picture never reads as a price move.
+ */
+:root {
+  --scene-sky: #d8e9ea;
+  --scene-sky-low: #f3f8f7;
+  --scene-snow: #fbfdfd;
+  --scene-haze: #dbe8e8;
+  --scene-far: #b7d0d1;
+  --scene-mid: #86b0b0;
+  --scene-near: #3f8484;
+  --scene-pine: #2b7171;
+  --scene-deep: #1f6263;
+  --scene-dark: #124748;
+  --scene-ink: #0c2f33;
+  --scene-water: #a9cdd2;
+  --scene-sun: #f4bd63;
+  --scene-flag: #e07a35;
+  --scene-cloud: #ffffff;
+}
+.sky-partly { --scene-sky: #cfe3e8; --scene-sky-low: #fbf1e4; }
+.sky-cloudy { --scene-sky: #d3dde1; --scene-sky-low: #f0f4f4; --scene-cloud: #f3f7f8; }
+.sky-rain { --scene-sky: #b9c7ce; --scene-sky-low: #e3eaec; --scene-cloud: #e4ebee; --scene-far: #a3b9be; }
+
+.tile-art { background: linear-gradient(180deg, var(--scene-sky), var(--scene-sky-low)); }
+.scene-header { position: relative; border-radius: 14px; background: linear-gradient(180deg, var(--scene-sky), var(--scene-sky-low)); }
+.scene-header__art { height: 120px; overflow: hidden; border-radius: 0 0 14px 14px; }
+.scene-header__art .scene-art { width: 246px; height: 100%; margin-left: auto; -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%); mask-image: linear-gradient(90deg, transparent, #000 22%); }
+
+.terrain { position: relative; overflow: hidden; border-radius: 16px; background: linear-gradient(180deg, var(--scene-sky), var(--scene-sky-low) 78%); }
+.terrain-words { position: relative; z-index: 1; padding: 20px 20px 0; }
+.terrain-sky { position: absolute; top: 44px; right: -36px; width: 260px; height: auto; }
+.terrain-figure { position: relative; height: 230px; margin: 28px 0 0; }
+.terrain-far, .terrain-land { position: absolute; inset: 0; width: 100%; height: 100%; }
+.terrain-far { top: -24px; }
+.terrain-land { animation: terrain-rise 700ms cubic-bezier(.2, .8, .2, 1) both; transform-origin: bottom; }
+@keyframes terrain-rise { from { transform: scaleY(.6); opacity: 0; } }
+.terrain-mark { position: absolute; font-size: 12px; line-height: 1.35; color: var(--scene-ink); white-space: nowrap; }
+.terrain-mark small { display: block; font-size: 12px; }
+.terrain-mark b, .terrain-water b { font-variant-numeric: tabular-nums; }
+.terrain-peak { display: flex; align-items: flex-start; gap: 4px; transform: translate(-2px, -34px); }
+.terrain-peak svg { width: 22px; height: 34px; flex: none; }
+.terrain-peak > span { transform: translateY(-14px); }
+.terrain-peak.is-left { flex-direction: row-reverse; transform: translate(calc(-100% + 20px), -34px); text-align: right; }
+.terrain-now i { position: absolute; right: 2px; width: 14px; height: 14px; border: 3px solid var(--scene-snow); border-radius: 50%; background: var(--scene-flag); transform: translateY(-50%); }
+.terrain-now.is-below > span { top: 14px; bottom: auto; }
+.terrain-now > span { position: absolute; right: 8px; bottom: 14px; padding: 4px 8px; border-radius: 6px; background: var(--scene-snow); text-align: right; }
+.terrain-risk-high { color: #8f1a12; }
+.terrain-water { position: absolute; left: 20px; padding-top: 6px; font-size: 12px; font-weight: 600; color: var(--scene-ink); }
+.terrain-caption { position: absolute; right: 20px; bottom: 8px; left: 20px; font-size: 12px; line-height: 1.4; color: var(--scene-ink); }
+
+@media (min-width: 768px) {
+  .scene-header { display: grid; min-height: 176px; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); }
+  .scene-header__art { height: 100%; min-height: 176px; border-radius: 0 14px 14px 0; }
+  .scene-header__art .scene-art { width: 100%; }
+  .terrain-words { max-width: 700px; padding: 32px 32px 0; }
+  .terrain-sky { top: 0; right: 24px; width: 520px; }
+  .terrain-figure { height: 300px; margin-top: 28px; }
+  .terrain-far { top: -60px; }
+  .terrain-mark, .terrain-water, .terrain-mark small { font-size: 13px; }
+  .terrain-water, .terrain-caption { left: 32px; }
+}
+@media (min-width: 1100px) { .scene-header { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); } }

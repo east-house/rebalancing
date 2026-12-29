@@ -21,7 +21,7 @@ export default function CalendarPage({ now }: { now?: Date }) {
   ] : [];
   return (
     <AppShell current="market" footerNote="미국 공식 경제 발표 일정">
-      <PageHeader eyebrow="시장 · 경제 일정" title="미국 경제 발표 일정"
+      <PageHeader scene="calendar" eyebrow="시장 · 경제 일정" title="미국 경제 발표 일정"
         description={<>최신 시장 리포트가 수집한 미국 공식 경제 발표 일정입니다. 발표 전후에는 변동성이 커질 수 있으며, 매매일 일정에 따른 대응은 <Link href="/trading">매매 리포트</Link>에서 봅니다.</>} />
       {loading && !report && <PageSkeleton label="일정을 불러오는 중입니다." blocks={["h-60"]} />}
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}

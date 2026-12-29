@@ -1,10 +1,11 @@
-import { ArrowRight, BookOpen, CalendarDays, Calculator, Newspaper, Scale, WalletCards } from "lucide-react";
+import { ArrowRight, CalendarDays, Newspaper } from "lucide-react";
 
 import type { MarketReportRow } from "../../api/marketReports";
 import { Link } from "../../app/navigation";
 import { slugify } from "../../app/routes";
 import AdSlot from "../../components/AdSlot";
 import AppShell, { PageHeader } from "../../components/AppShell";
+import SceneArt, { type SceneName } from "../../components/SceneArt";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Alert, Badge } from "../../components/ui/feedback";
 import { FEATURED_GUIDES } from "../../content/featuredGuides";
@@ -13,6 +14,8 @@ import { cn } from "../../lib/utils";
 import { eventTimeText, rowNumber, rowText } from "../market-report/rowValues";
 import { scheduledEvents } from "../market-report/summaryRules";
 import { EmptyEvents } from "../market-report/EmptySchedule";
+import MarketTerrain from "../scene/MarketTerrain";
+import { weatherOf } from "../scene/terrain";
 import MarketVerdicts from "../verdicts/MarketVerdicts";
 import { useLongTermState } from "../verdicts/useLongTermState";
 import { PageSkeleton } from "../../components/ui/skeleton";
@@ -20,14 +23,22 @@ import { useLatestMarketReport } from "../market-report/useLatestMarketReport";
 import { reportChanges, type RankMove, type ReportChanges } from "./reportChanges";
 import { standardTicker } from "../../lib/ticker";
 
-const TOOLS = [
-  { href: "/vr", label: "VR 적립식 계산기", text: "2주 사이클 V·밴드와 예약 주문표", icon: Scale },
-  { href: "/portfolio-report", label: "매매법 모의투자", text: "C1 장기 모의계좌", icon: WalletCards },
-  { href: "/tools/dca", label: "적립식 수익 계산기", text: "매월 투자 시 연도별 평가금", icon: Calculator },
-  { href: "/tools/fx-return", label: "환율 반영 수익률", text: "주가 수익과 환차익 나눠 보기", icon: Calculator },
+const TOOLS: Array<{ href: string; label: string; text: string; scene: SceneName }> = [
+  { href: "/vr", label: "VR 적립식 계산기", text: "2주 사이클 V·밴드와 예약 주문표", scene: "channel" },
+  { href: "/portfolio-report", label: "매매법 모의투자", text: "C1 장기 모의계좌", scene: "terraces" },
+  { href: "/tools/dca", label: "적립식 수익 계산기", text: "매월 투자 시 연도별 평가금", scene: "steps" },
+  { href: "/tools/fx-return", label: "환율 반영 수익률", text: "주가 수익과 환차익 나눠 보기", scene: "bridge" },
 ];
 
 const KIND_LABEL: Record<RankMove["kind"], string> = { sector: "섹터", theme: "테마" };
+
+/** Where the close lies between the 52-week low and high. */
+function RangeBar({ position }: { position: number | null }) {
+  if (position === null || position < 0 || position > 1) return null;
+  return <span className="relative mt-1.5 mb-1 block h-1.5 rounded-full bg-gradient-to-r from-[var(--scene-haze)] to-[var(--scene-mid)]" role="img" aria-label={`52주 범위의 ${Math.round(position * 100)}% 위치`}>
+    <i className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary-hover" style={{ left: `${position * 100}%` }} />
+  </span>;
+}
 
 function MoveList({ title, items, tone }: { title: string; items: RankMove[]; tone: "up" | "down" }) {
   if (!items.length) return null;
@@ -86,46 +97,48 @@ export default function HomePage({ now }: { now?: Date }) {
 
   return (
     <AppShell current="home" footerNote="미국 주식 시장 정보와 투자 계산 도구">
-      <PageHeader
-        eyebrow={report ? `${report.displayDate} 리포트 · 미국장 ${report.marketDate} 종가 기준` : "오늘의 미국 시장"}
-        title="오늘의 미국 시장"
-        description="최근 미국장에서 무엇이 달라졌는지, 어느 섹터·테마가 강한지 먼저 보고 세부 리포트로 들어가세요."
-        actions={<Link href="/market" className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground no-underline hover:bg-primary-hover">전체 리포트 <ArrowRight className="size-4" /></Link>}
-      />
-      {loading && !report && <PageSkeleton label="최신 시장 리포트를 불러오는 중입니다." blocks={["h-80 lg:h-64", "h-96 lg:h-52", "h-80 lg:h-52", "h-72"]} />}
+      {!(report && state) && <PageHeader scene="lookout" title="오늘의 미국 시장"
+        description="최근 미국장에서 무엇이 달라졌는지, 어느 섹터·테마가 강한지 먼저 보고 세부 리포트로 들어가세요." />}
+      {loading && !report && <PageSkeleton label="최신 시장 리포트를 불러오는 중입니다." blocks={["h-[36rem]", "h-96 lg:h-52", "h-80 lg:h-52", "h-72"]} />}
       {error && <Alert variant="destructive" role="alert">{error}</Alert>}
 
       {report && state && <>
-        <section aria-labelledby="home-conclusion" className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="flex flex-col gap-4 rounded-xl border border-primary bg-primary p-5 text-primary-foreground md:p-6">
-            <h2 id="home-conclusion" className="m-0 text-xs font-semibold opacity-80">시황 요약</h2>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <strong className="text-2xl leading-tight font-bold md:text-3xl">{rowText(state, "state")}</strong>
-              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", risk === "높음" ? "bg-white text-destructive" : "bg-white/20")}>위험 {risk}</span>
-            </div>
-            <p className="m-0 text-sm leading-6 opacity-90">{rowText(state, "interpretation", "")}</p>
-            <dl className="m-0 grid grid-cols-2 gap-3 border-t border-white/25 pt-3 text-sm sm:grid-cols-4">
-              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">S&amp;P 500 52주 고점 대비</dt><dd className="m-0 font-bold tabular-nums">{signedPct(rowNumber(state, "sp500_drawdown_52w"))}</dd></div>
-              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">S&amp;P 500 전일 대비</dt><dd className="m-0 font-bold tabular-nums">{signedPct(rowNumber(state, "sp500_return_1d"))}</dd></div>
-              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">VIX</dt><dd className="m-0 font-bold tabular-nums">{fixed(rowNumber(state, "vix"), 1)}</dd></div>
-              <div className="flex flex-col gap-0.5"><dt className="text-xs opacity-80">50일선 위 종목 비율</dt><dd className="m-0 font-bold tabular-nums">{plainPct(rowNumber(state, "breadth_above_ma50"))}</dd></div>
-            </dl>
-          </div>
-          <ChangesCard changes={changes} />
+        <section aria-labelledby="home-conclusion" className="flex flex-col gap-3">
+          <MarketTerrain marketDate={report.marketDate} weather={weatherOf(rowText(state, "state"), risk)}>
+            <h1 className="m-0 text-md font-bold">오늘의 미국 시장 <span className="block text-sm font-normal sm:inline">미국장 {report.marketDate} 종가 · {report.displayDate} 리포트</span></h1>
+            <h2 id="home-conclusion" className="sr-only">시황 요약</h2>
+            <p className="mt-4 mb-0 flex flex-wrap items-baseline gap-x-3">
+              <strong className="text-2xl leading-tight font-extrabold tracking-tight md:text-[52px]">{rowText(state, "state")}</strong>
+              <span className={cn("text-md font-bold", risk === "높음" && "terrain-risk-high")}>위험 {risk}</span>
+            </p>
+            <p className="mt-2 mb-0 max-w-[60ch] text-base leading-6 text-foreground">{rowText(state, "interpretation", "")}</p>
+            <Link href="/market" className="mt-4 inline-flex h-11 items-center rounded-md bg-primary px-5 text-base font-semibold text-primary-foreground no-underline hover:bg-primary-hover">전체 리포트 보기</Link>
+          </MarketTerrain>
+          <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-card px-5 py-4 lg:grid-cols-4">
+            {([["S&P 500 전일 대비", signedPct(rowNumber(state, "sp500_return_1d")), toneClass(rowNumber(state, "sp500_return_1d"))],
+              ["S&P 500 52주 고점 대비", signedPct(rowNumber(state, "sp500_drawdown_52w")), ""],
+              ["VIX", fixed(rowNumber(state, "vix"), 1), ""],
+              ["50일선 위 종목 비율", plainPct(rowNumber(state, "breadth_above_ma50")), ""]] as const).map(([label, value, tone]) => <div key={label} className="flex flex-col">
+              <dt className="text-xs text-muted-foreground">{label}</dt><dd className={cn("m-0 text-lg font-bold whitespace-nowrap tabular-nums", tone)}>{value}</dd></div>)}
+          </dl>
         </section>
 
-        <MarketVerdicts report={report} longTerm={longTerm.value} loading={longTerm.loading} />
+        <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <MarketVerdicts report={report} longTerm={longTerm.value} loading={longTerm.loading} />
+          <ChangesCard changes={changes} />
+        </div>
 
         <Card>
-          <CardHeader><CardTitle>주요 지수</CardTitle><CardDescription>미국장 {report.marketDate} 종가 · 1일·20일 수익률과 추세 국면</CardDescription></CardHeader>
+          <CardHeader><CardTitle>주요 지수</CardTitle><CardDescription>미국장 {report.marketDate} 종가 · 1일·20일 수익률과 추세 국면. 막대의 점은 52주 최저(왼쪽)와 최고(오른쪽) 사이 위치입니다.</CardDescription></CardHeader>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
             {report.indices.map((row) => {
               const ticker = standardTicker(rowText(row, "ticker", ""));
               return <Link key={ticker} href={`/stocks/${encodeURIComponent(ticker)}`} className="flex min-w-0 flex-col gap-1 rounded-md bg-muted px-3 py-2 text-foreground no-underline hover:bg-primary-soft">
                 <span className="text-xs text-muted-foreground">{rowText(row, "name")}</span>
-                <strong className="text-base tabular-nums">{fixed(rowNumber(row, "close"))}</strong>
+                <strong className="text-base whitespace-nowrap tabular-nums">{fixed(rowNumber(row, "close"))}</strong>
                 <span className="text-xs tabular-nums"><b className={toneClass(rowNumber(row, "return_1d"))}>{signedPct(rowNumber(row, "return_1d"))}</b> · <span className={toneClass(rowNumber(row, "return_20d"))}>{signedPct(rowNumber(row, "return_20d"))}</span></span>
                 <span className="text-xs text-muted-foreground">{rowText(row, "chart_phase")}</span>
+                <RangeBar position={rowNumber(row, "range_52w_position")} />
               </Link>;
             })}
           </div>
@@ -134,14 +147,15 @@ export default function HomePage({ now }: { now?: Date }) {
         <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-2">
           {([["sector", "섹터 상대강도", report.sectors, "sector_display", "sector_score"], ["theme", "테마 상대강도", report.themes, "theme", "theme_score"]] as const).map(([kind, title, rows, nameKey, scoreKey]) => (
             <Card key={kind}>
-              <CardHeader><CardTitle>{title} 상위 3</CardTitle><CardDescription>상대강도(RS) 점수: S&amp;P 500 대비 수익률과 50일선 위 종목 비율 기준</CardDescription></CardHeader>
-              <ol className="m-0 flex list-none flex-col gap-2 p-0">
+              <CardHeader><CardTitle>{title} 상위 3</CardTitle><CardDescription>상대강도(RS) 점수: S&amp;P 500 대비 수익률과 50일선 위 종목 비율 기준, 100점 만점</CardDescription></CardHeader>
+              <ol className="m-0 flex list-none flex-col gap-4 p-0">
                 {rows.slice(0, 3).map((row, i) => {
                   const name = rowText(row, nameKey);
-                  return <li key={name}><Link href={`/${kind === "sector" ? "sectors" : "themes"}/${encodeURIComponent(slugify(name))}`} className="flex items-center gap-3 rounded-md border px-3 py-2 text-foreground no-underline hover:border-primary">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary">{i + 1}</span>
-                    <span className="flex min-w-0 flex-1 flex-col"><strong className="text-sm">{name}</strong><small className="text-xs text-muted-foreground">대장주 {rowText(row, "leader")} · {rowText(row, "leadership_quality")}</small></span>
-                    <strong className="text-sm tabular-nums">{fixed(rowNumber(row, scoreKey), 1)}</strong>
+                  const score = rowNumber(row, scoreKey);
+                  return <li key={name}><Link href={`/${kind === "sector" ? "sectors" : "themes"}/${encodeURIComponent(slugify(name))}`} className="group flex flex-col gap-1.5 text-foreground no-underline">
+                    <span className="flex items-baseline justify-between gap-3"><strong className="text-base group-hover:text-primary">{i + 1}. {name}</strong><strong className="shrink-0 text-md whitespace-nowrap tabular-nums">{fixed(score, 1)}</strong></span>
+                    <span aria-hidden className="block h-2.5 rounded-full bg-muted"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, score ?? 0))}%`, background: ["var(--scene-deep)", "var(--scene-near)", "var(--scene-mid)"][i] }} /></span>
+                    <small className="text-xs text-muted-foreground">대장주 {rowText(row, "leader")} · {rowText(row, "leadership_quality")}</small>
                   </Link></li>;
                 })}
               </ol>
@@ -185,20 +199,23 @@ export default function HomePage({ now }: { now?: Date }) {
 
 
       <section aria-labelledby="home-tools" className="flex flex-col gap-3">
-        <h2 id="home-tools" className="m-0 text-md font-bold">투자 도구</h2>
+        <h2 id="home-tools" className="m-0 text-lg font-bold">투자 도구</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {TOOLS.map(({ href, label, text, icon: Icon }) => <Link key={href} href={href} className="flex items-start gap-3 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary">
-            <Icon className="mt-0.5 size-5 shrink-0 text-primary" /><span className="flex flex-col gap-0.5"><strong className="text-sm">{label}</strong><small className="text-xs text-muted-foreground">{text}</small></span>
+          {TOOLS.map(({ href, label, text, scene }) => <Link key={href} href={href} className="flex flex-col overflow-hidden rounded-lg border bg-card text-foreground no-underline hover:border-primary">
+            <SceneArt name={scene} className="tile-art aspect-[5/2] w-full" /><span className="flex flex-col gap-0.5 px-4 py-3"><strong className="text-base">{label}</strong><small className="text-xs text-muted-foreground">{text}</small></span>
           </Link>)}
         </div>
       </section>
 
       <section aria-labelledby="home-guides" className="flex flex-col gap-3">
-        <h2 id="home-guides" className="m-0 flex items-center gap-2 text-md font-bold"><BookOpen className="size-4 text-primary" />투자 가이드</h2>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {FEATURED_GUIDES.map((guide) => <Link key={guide.slug} href={`/guide/${guide.slug}`} className="flex flex-col gap-1 rounded-lg border bg-card p-4 text-foreground no-underline hover:border-primary">
-            <span className="text-xs font-semibold text-primary">{guide.category}</span><strong className="text-sm">{guide.title}</strong><small className="text-xs text-muted-foreground">{guide.description}</small>
-          </Link>)}
+        <h2 id="home-guides" className="m-0 text-lg font-bold">투자 가이드</h2>
+        <div className="grid grid-cols-1 overflow-hidden rounded-lg border bg-card md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <SceneArt name="map" className="tile-art h-36 w-full md:h-full" />
+          <ul className="m-0 flex list-none flex-col divide-y p-0 px-5">
+            {FEATURED_GUIDES.map((guide) => <li key={guide.slug}><Link href={`/guide/${guide.slug}`} className="flex flex-col gap-1 py-4 text-foreground no-underline hover:text-primary">
+              <strong className="text-base">{guide.title}</strong><small className="text-xs text-muted-foreground">{guide.description}</small>
+            </Link></li>)}
+          </ul>
         </div>
       </section>
     </AppShell>

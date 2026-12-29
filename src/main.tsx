@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import RootApp, { preloadRoute } from "./RootApp";
 import { startAnalytics } from "./app/analytics";
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./index.css";
 
 startAnalytics();

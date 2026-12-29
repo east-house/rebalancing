@@ -169,7 +169,7 @@ export default function PortfolioReportPage({ date, ...props }: Props) {
   }));
   const sidebar = <SectionSidebar label="포트폴리오 리포트" groups={[{ items: [{ href: "/portfolio-report", label: "최신 계좌", active: !viewDate }] }, { title: "일별 자산 기록", items: records }]} />;
   return <AppShell current="portfolio" {...props} sidebar={sidebar} footerNote="정수 주식으로 추적하는 C1 가상계좌">
-      <PageHeader eyebrow={`장기 매매 · ${info.title}`} title="포트폴리오 리포트"
+      <PageHeader scene="terraces" eyebrow={`장기 매매 · ${info.title}`} title="포트폴리오 리포트"
         description="장기 매매법 C1 하나로 운용합니다. ① 지금 읽는 환경, ② 규칙이 정한 매매 대상, ③ 같은 규칙으로 운용하는 가상계좌가 실제로 어떻게 됐는지를 차례로 봅니다. 실제 증권사 주문은 하지 않습니다."
         actions={account && <Button variant="outline" onClick={() => download(account, "c1-account-backup.json")}><Download /> 계좌 기록 다운로드</Button>} />
       {!ready && <PageSkeleton label="C1 계좌를 불러오고 있습니다." blocks={["h-[28rem] md:h-52", "h-96 md:h-72", "h-96", "h-72"]} />}

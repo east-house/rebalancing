@@ -11,7 +11,7 @@ import { Table, TBody, THead, Td, Th, Tr } from "../../components/ui/table";
 import { signedPct, toneClass, won } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import { dcaSchedule, dividendSchedule, fxReturn } from "./calculators";
-import { ToolsSidebar } from "./ToolsPage";
+import { toolScene, ToolsSidebar } from "./ToolsPage";
 
 const n = (value: string) => { const parsed = Number(value); return Number.isFinite(parsed) ? parsed : 0; };
 
@@ -114,7 +114,7 @@ export default function CalculatorPage({ kind }: { kind: CalculatorKind }) {
   const Body = BODY[kind];
   return (
     <AppShell current="tools" footerNote={meta.name} sidebar={<ToolsSidebar />}>
-      <PageHeader eyebrow={<Link href="/tools" className="no-underline">투자 도구</Link>} title={meta.name} description={meta.description} />
+      <PageHeader scene={toolScene(`/tools/${kind}`)} eyebrow={<Link href="/tools" className="no-underline">투자 도구</Link>} title={meta.name} description={meta.description} />
       <Body />
       <PageNotes kind={kind} />
       <AdSlot />
