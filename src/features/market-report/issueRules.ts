@@ -1,7 +1,7 @@
 /**
  * 오늘의 이슈: the report's main news topics as picture cards. The pictures are fixed per topic
  * (public/issues); every word and number on them comes from the report shown, so nothing on a
- * card is drawn into the image. Sentences come from the report's checked briefs (issue_writer.py). No dates are converted: they are only compared or re-punctuated.
+ * card is drawn into the image. Sentences come from the report's checked briefs (issue_checks.py). No dates are converted: they are only compared or re-punctuated.
  */
 import type { IssueBrief, MarketReportBundle, MarketReportRow } from "../../api/marketReports";
 import { cleanHeadline, topicLabel, TOPIC_THEME } from "../news/newsDigest";

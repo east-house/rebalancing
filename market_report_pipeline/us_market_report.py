@@ -2112,6 +2112,7 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
         as_of=settings.as_of,
         market_date=market_date,
         lookback_days=int(config["news"]["lookback_days"]),
+        drafts_issue=int(config["news"]["issue_drafts_issue"]),
         reconstructed="publication_cutoff" in news_audit,
     )
     transmissions = build_transmission_signals(macro, risks, sectors, indices, market_state, market_date)

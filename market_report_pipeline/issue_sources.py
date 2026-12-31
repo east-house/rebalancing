@@ -1,6 +1,6 @@
 """Sourced sentences for the "오늘의 이슈" cards: what happened, where and why.
 
-News headlines alone do not say why something happened, so the writer (issue_writer.py) also reads
+News headlines alone do not say why something happened, so the drafts (issue_drafts.py) rest on
 sources whose text may be reused on a site with advertising:
 
 - Wikipedia's current events pages and the lead of the event articles they link to (CC BY-SA 4.0:

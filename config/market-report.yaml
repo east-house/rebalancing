@@ -267,6 +267,8 @@ news:
     - "stock market war attack geopolitical tensions when:1d"
     - "stock market tariffs export curbs trade when:1d"
   max_items: 12
+  # GitHub issue that receives the morning's Korean issue drafts (issue_drafts.py).
+  issue_drafts_issue: 19
   lookback_days: 3
   interpretation: "규칙 기반 1차 해석; 원문과 시장 반응을 사용자가 확인"
 
