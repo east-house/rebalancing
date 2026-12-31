@@ -1,5 +1,6 @@
 import type { PortfolioCashQuote, PortfolioCoreQuote, PortfolioReportPayload as Report, PortfolioStrategyInputs as Inputs } from "../../api/portfolioReport";
-import { DEFAULT_CASH, H2B_MAX_STOCKS, MAX_CASH, MissingStrategyInputs, STRATEGIES, h2bMidReached, holdsBil, i2Weights, usesKelly, type StrategyId } from "./portfolioStrategies";
+import { DEFAULT_CASH, H2B_MAX_STOCKS, MAX_CASH, MissingStrategyInputs, STRATEGIES, h2bMidReached, holdsBil, i2Weights, splitsReviews, takesProfit, usesKelly, type StrategyId } from "./portfolioStrategies";
+import { halfWeights, profitOrder, profitTargets, reachedProfit } from "./profitTaking";
 
 export interface Holding {
   ticker: string; name: string; shares: number; cost: number;
@@ -15,6 +16,10 @@ export interface Order {
   /** weight is the target share of equity; absent (I1) means equal weight. */
   names: { ticker: string; name: string; weight?: number }[]; feeRate: number; reason: string;
   driftThreshold?: number;
+  /** Stocks sold down to half because their gain was reached; adjusted whatever the drift. */
+  halve?: string[];
+  /** Between reviews: only the `halve` stocks are sold and only BIL is bought. */
+  profitOnly?: true;
   selectionDetails?: SelectionDetail[];
 }
 export interface SelectionDetail { ticker: string; rank: number; score: number; baseScore: number; themeScore: number; sector: string; theme: string; reason: string; weight?: number; }
@@ -65,14 +70,16 @@ export interface PortfolioAccount {
    * I2/C1: replaces the design's planned cash (absent = 40%, the original design); C1 holds it in BIL.
    */
   cashReserve?: number;
-  /** H2b: the month-end (a) and mid-month (b) C1 tranches; each keeps its own I1 selection path. */
+  /** H2b, and C1 since C1_SPLIT_FROM: the month-end (a) and mid-month (b) tranches; each keeps its own I1 selection path. */
   tranches?: { a?: Tranche; b?: Tranche };
   /** Every dividend credited so far, oldest first. */
   dividends?: DividendCredit[];
-  /** H2b: month (YYYY-MM) whose mid-month tranche review is done. */
+  /** Month (YYYY-MM) whose mid-month tranche review is done. */
   reviewedHalf?: string;
+  /** C1 since C1_SPLIT_FROM: target stocks held at half weight because their profit was taken. */
+  halved?: string[];
 }
-/** One H2b tranche: its I1 selection (signal tickers, IVV) and C1 weights before BIL. */
+/** One tranche: its I1 selection (signal tickers, IVV) and C1 weights before BIL. */
 export interface Tranche { reportDate: string; signalDate: string; names: { ticker: string; name: string }[]; weights: Record<string, number>; }
 export const ACCOUNT_KEY = "stock_strategy.us_portfolio.integer.v3";
 export const LEGACY_KEY = "stock_strategy.us_portfolio.device.v1";
@@ -168,11 +175,11 @@ export function selectNames(report: Report, existing: string[]): { ticker: strin
 function execute(account: PortfolioAccount, report: Report, order: Order, explanation: string[]): Trade[] {
   if (order.executionDate !== report.signal_market_date) throw new Error(`${order.executionDate} 체결 종가 자료가 빠져 있습니다.`);
   const equity = account.cash + account.holdings.reduce((sum, item) => sum + item.shares * price(report, item.ticker), 0);
-  const targets = new Map(order.names.map(item => [item.ticker,
+  const targets = order.profitOnly ? profitTargets(account, order, ticker => price(report, ticker)) : new Map(order.names.map(item => [item.ticker,
     Math.floor(equity * targetWeight(order, item.ticker) / price(report, item.ticker))]));
   if (order.reason.startsWith("월간") || order.reason.startsWith("월중")) {
     for (const holding of account.holdings) {
-      if (!targets.has(holding.ticker)) continue;
+      if (!targets.has(holding.ticker) || order.halve?.includes(holding.ticker)) continue;
       const gap = Math.abs(holding.shares * price(report, holding.ticker) / equity - targetWeight(order, holding.ticker));
       if (gap < (order.driftThreshold ?? 0.03)) {
         targets.set(holding.ticker, holding.shares);
@@ -199,7 +206,8 @@ function execute(account: PortfolioAccount, report: Report, order: Order, explan
     account.cash += proceeds; holding.cost -= removedCost; holding.shares -= shares;
   }
   account.holdings = account.holdings.filter(item => item.shares > 0);
-  for (const item of [...order.names].sort((a, b) => executionOrder.indexOf(a.ticker) - executionOrder.indexOf(b.ticker))) {
+  const buyable = order.profitOnly ? order.names.filter(item => isCashEtf(item.ticker)) : order.names;
+  for (const item of [...buyable].sort((a, b) => executionOrder.indexOf(a.ticker) - executionOrder.indexOf(b.ticker))) {
     let holding = account.holdings.find(position => position.ticker === item.ticker);
     const close = price(report, item.ticker);
     const shares = Math.min(Math.max(0, targets.get(item.ticker)! - (holding?.shares ?? 0)),
@@ -313,11 +321,15 @@ export function advanceAccount(original: PortfolioAccount, reports: Report[], in
     const initial = account.days.length === 0, month = day.slice(0, 7);
     const reserve = cashReserveOf(account);
     const monthDue = initial || month !== account.reviewedMonth;
-    // H2b only: the mid-month tranche is reviewed on the report whose US session is the last one on
+    const split = splitsReviews(strategy, day);
+    // A gain seen while an order still waits is acted on by the next report.
+    let reached = takesProfit(strategy, day) && !account.pending ? reachedProfit(holdings, account.halved) : [];
+    if (reached.length) account.halved = [...(account.halved ?? []), ...reached].sort();
+    // Two tranches only: the mid-month tranche is reviewed on the report whose US session is the last one on
     // or before the 15th (keyed by the US month); a report blocked by a pending order catches up next.
     const signalMonth = report.signal_market_date.slice(0, 7);
     const midReached = h2bMidReached(report.signal_market_date, report.proposed_execution_date);
-    const halfDue = strategy === "h2b" && !initial && midReached && account.reviewedHalf !== signalMonth;
+    const halfDue = split && !initial && midReached && account.reviewedHalf !== signalMonth;
     if (!account.pending && (monthDue || halfDue)) {
       let names: Order["names"];
       const notes: Record<string, string> = {};
@@ -340,12 +352,12 @@ export function advanceAccount(original: PortfolioAccount, reports: Report[], in
             : `I1 선정 종목 · 하프 켈리 ${((sized.weights[item.ticker] ?? 0) * 100).toFixed(1)}%${Math.abs(scale - 1) < 1e-9 ? "" : ` × ${scale.toFixed(2)} = ${(item.weight * 100).toFixed(1)}%`} (현금 비중 ${Math.round(reserve * 100)}% → 개별 종목 한도 ${Math.round(ceiling * 100)}%)${sized.fallback ? ` · 관측 ${sized.observations}일 부족 등으로 균등 배분` : ` · 최근 ${sized.observations}거래일 수익률`}`;
           return sizedNames;
         };
-        if (strategy !== "h2b") {
+        if (!split) {
           names = kelly(initial ? report.selection.map(({ ticker, name }) => ({ ticker, name })) : selectNames(report, asSignal(account.targetNames)), notes);
         } else {
-          // H2b: refresh the tranche that is due (both on the start day), each from its own I1 path.
-          const tranches = { ...(account.tranches ?? {}) };
-          const due: ("a" | "b")[] = initial || (monthDue && halfDue) ? ["a", "b"] : monthDue ? ["a"] : ["b"];
+          // Refresh the tranche that is due (both on the first day of the two-date rule), each from its own I1 path.
+          const tranches = { ...(account.tranches ?? {}) }, switching = !initial && !account.tranches;
+          const due: ("a" | "b")[] = initial || switching || (monthDue && halfDue) ? ["a", "b"] : monthDue ? ["a"] : ["b"];
           for (const key of due) {
             const previousNames = tranches[key]?.names.map(item => item.ticker) ?? asSignal(account.targetNames);
             const base = initial ? report.selection.map(({ ticker, name }) => ({ ticker, name })) : selectNames(report, previousNames);
@@ -364,12 +376,19 @@ export function advanceAccount(original: PortfolioAccount, reports: Report[], in
           names = [SIGNAL_CORE, ...kept].map(ticker => ({ ticker, name: ticker === SIGNAL_CORE ? report.quotes.IVV?.name ?? "IVV" : nameOf(ticker), weight: combined[ticker] ?? 0 }));
           for (const item of names) notes[item.ticker] = item.ticker === SIGNAL_CORE ? "시장 코어 20% 고정 (두 묶음 공통)"
             : `월말 묶음(${a.reportDate}) ${pctOf(a.weights[item.ticker] ?? 0)} · 월중 묶음(${b.reportDate}) ${pctOf(b.weights[item.ticker] ?? 0)} → 각 50% 합산 ${pctOf(item.weight ?? 0)} (하프 켈리, 현금 비중 ${Math.round(reserve * 100)}%)`;
-          extra.push(`${initial ? "최초 투자: 두 묶음 모두 시작 보고서로 계산했습니다." : due.length === 2 ? "밀린 월중 점검과 월간 점검이 겹쳐 두 묶음을 모두 다시 계산했습니다." : monthDue ?`월말 묶음을 다시 계산했습니다(월중 묶음은 ${b.reportDate} 그대로).` : `월중 묶음을 다시 계산했습니다(월말 묶음은 ${a.reportDate} 그대로).`} 두 묶음을 50%씩 합산합니다.`);
+          extra.push(`${initial ? "최초 투자: 두 묶음 모두 시작 보고서로 계산했습니다." : switching ? "월 2회 점검을 시작하며 두 묶음을 모두 이 보고서로 계산했습니다." : due.length === 2 ? "밀린 월중 점검과 월간 점검이 겹쳐 두 묶음을 모두 다시 계산했습니다." : monthDue ?`월말 묶음을 다시 계산했습니다(월중 묶음은 ${b.reportDate} 그대로).` : `월중 묶음을 다시 계산했습니다(월말 묶음은 ${a.reportDate} 그대로).`} 두 묶음을 50%씩 합산합니다.`);
           if (cut.length) extra.push(`개별 종목 ${H2B_MAX_STOCKS}개 상한: ${cut.map(ticker => `${ticker} ${pctOf(combined[ticker])}`).join(", ")}는 제외하고 그 몫은 BIL로 보유합니다.`);
         }
       }
       if (notes[SIGNAL_CORE] !== undefined) notes[CORE_ETF] = notes[SIGNAL_CORE];
       names = names.map(item => toCore(item, report)).filter(item => item.ticker !== CASH_ETF);
+      if (account.halved) {
+        // Profit already taken: half weight while the stock stays in the target; forgotten once it leaves.
+        account.halved = account.halved.filter(ticker => names.some(item => item.ticker === ticker));
+        reached = reached.filter(ticker => account.halved!.includes(ticker)); // one that leaves is sold whole
+        names = halfWeights(names, account.halved);
+        for (const ticker of account.halved) notes[ticker] = `${notes[ticker] ?? ""} · 산 값보다 10% 이상 올라 절반만 보유`;
+      }
       if (holdsBil(strategy)) {
         // C1: the cash share left by the I2 sizing (chosen cash + unused Kelly budget) is held in BIL.
         const invested = names.reduce((sum, item) => sum + (item.weight ?? 0), 0), bill = Math.max(0, 1 - invested);
@@ -398,20 +417,24 @@ export function advanceAccount(original: PortfolioAccount, reports: Report[], in
       });
       selectionReportDate = day;
       const i1 = strategy === "i1", review = monthDue ? "월간 점검" : "월중 점검";
-      const tranche = strategy !== "h2b" ? "" : monthDue ? " 월말 묶음 갱신" : " 월중 묶음 갱신";
+      const tranche = !split ? "" : monthDue ? " 월말 묶음 갱신" : " 월중 묶음 갱신";
       account.pending = { reportDate: day, signalDate: report.signal_market_date,
         executionDate: report.proposed_execution_date, names, feeRate: report.policy.transaction_cost_each_side ?? 0.001,
-        driftThreshold: report.policy.drift_threshold, selectionDetails,
+        driftThreshold: report.policy.drift_threshold, ...(reached.length ? { halve: reached } : {}), selectionDetails,
         reason: initial ? (i1 ? "시작일 i1 최초 매수" : `시작일 ${label} 최초 매수`)
           : changed ? (i1 ? "월간 점검: 유지순위·섹터·상관 제한에 따른 종목 교체" : `${review}: ${label}${tranche} 규칙에 따른 종목 교체`)
           : (i1 ? "월간 점검: 동일 종목의 비중 확인" : `${review}: ${label}${tranche} 동일 종목의 목표비중 확인`) };
       explanation.push(initial ? (i1 ? "최초 투자: i1 선정 종목으로 정수 매수 주문을 준비했습니다." : `최초 투자: ${label} 목표 비중으로 정수 매수 주문을 준비했습니다.`) : changed ? `${review}에서 목표 종목이 변경되어 교체 주문을 준비했습니다.` : `${review} 결과 목표 종목은 같습니다. 체결 종가에서 종목별 목표비중 차이를 확인하며, 기준 미만인 기존 종목은 거래하지 않습니다.`);
       explanation.push(...extra);
       if (monthDue) account.reviewedMonth = month;
-      if (halfDue || (initial && strategy === "h2b" && midReached)) account.reviewedHalf = signalMonth;
+      if (halfDue || (initial && split && midReached)) account.reviewedHalf = signalMonth;
+    } else if (reached.length) {
+      account.pending = profitOrder(account, report, reached, selectionDetails);
+      selectionDetails = account.pending.selectionDetails;
     }
+    if (reached.length) explanation.push(`${reached.join(", ")}: 산 값보다 10% 이상 올라 ${account.pending?.profitOnly ? "보유 수량의 절반을 팔고 그 돈은 BIL로 옮깁니다(1주뿐이면 전부 매도)." : "이번 점검의 목표 비중을 절반으로 낮추고 그 몫은 BIL로 둡니다."}`);
     if (account.pending) explanation.push(`미국 ${account.pending.executionDate} 종가가 확인되는 보고서까지 주문을 대기합니다. 대기 주문은 아직 체결된 거래가 아닙니다.`);
-    if (!explanation.length) explanation.push("금일 거래 없음: 월간 종목 점검일이 아니고 대기 주문도 없어 기존 수량을 유지합니다. 일별 순위가 달라져도 매일 종목을 교체하지 않습니다.");
+    if (!explanation.length) explanation.push(takesProfit(strategy, day) ? "금일 거래 없음: 월말·월중 점검일이 아니고 새로 10% 이상 오른 종목과 대기 주문도 없어 기존 수량을 유지합니다. 일별 순위가 달라져도 매일 종목을 교체하지 않습니다." : "금일 거래 없음: 월간 종목 점검일이 아니고 대기 주문도 없어 기존 수량을 유지합니다. 일별 순위가 달라져도 매일 종목을 교체하지 않습니다.");
     if (lateTax) explanation.push(`앞선 보고서에서 세전으로 더한 배당의 미국 원천징수 세금 ${DIVIDEND_TAX_RATE * 100}% $${lateTax.toFixed(2)}를 현금에서 뺐습니다.`);
     if (dividends.length) {
       const total = dividends.reduce((sum, item) => sum + item.cash, 0);

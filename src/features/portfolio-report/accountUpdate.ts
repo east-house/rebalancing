@@ -5,7 +5,7 @@
  */
 import { loadPortfolioCashQuote, loadPortfolioCoreQuote, loadPortfolioReport, loadPortfolioStrategyInputs, type PortfolioReportIndex, type PortfolioReportPayload, type PortfolioStrategyInputs } from "../../api/portfolioReport";
 import { CASH_ETF, CORE_ETF, advanceAccount, strategyOf, withCashQuote, withCoreQuote, type DividendTable, type PortfolioAccount } from "./portfolioReportModel";
-import { MissingStrategyInputs, h2bMidReached, holdsBil } from "./portfolioStrategies";
+import { MissingStrategyInputs, h2bMidReached, holdsBil, splitsReviews } from "./portfolioStrategies";
 
 /** Shares published report files between accounts updated together, so each file is downloaded once. */
 export interface ReportLoadCache {
@@ -55,11 +55,11 @@ export async function updateAccount(account: PortfolioAccount, index: PortfolioR
   }
   if (strategyOf(account) === "i1") return advanceAccount(account, reports, {}, dividends);
   // I2/C1 decide only on the start day and monthly review days; preload the first reports of each month.
-  // H2b also reviews its mid-month tranche on the report whose US session is the last one on or before the 15th.
+  // H2b (and C1 since C1_SPLIT_FROM) also reviews its mid-month tranche on the report whose US session is the last one on or before the 15th.
   const inputs: Record<string, PortfolioStrategyInputs> = {};
   const mid = (i: number) => h2bMidReached(reports[i].signal_market_date, reports[i].proposed_execution_date);
   const usMonth = (i: number) => reports[i].signal_market_date.slice(0, 7);
-  const firstMid = (i: number) => strategyOf(account) === "h2b" && mid(i) && (i === 0 || !mid(i - 1) || usMonth(i) !== usMonth(i - 1));
+  const firstMid = (i: number) => splitsReviews(strategyOf(account), dates[i]) && mid(i) && (i === 0 || !mid(i - 1) || usMonth(i) !== usMonth(i - 1));
   await loadInputs(dates.filter((day, i) => i === 0 || day.slice(0, 7) !== dates[i - 1].slice(0, 7) || (i > 1 && day.slice(0, 7) !== dates[i - 2].slice(0, 7))
     || firstMid(i) || (i > 0 && firstMid(i - 1))), index.releaseId, inputs, cache);
   for (let attempt = 0; attempt < 24; attempt++) {

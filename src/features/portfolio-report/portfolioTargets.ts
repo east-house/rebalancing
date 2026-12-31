@@ -32,14 +32,17 @@ const share = (value: number) => `${(value * 100).toFixed(1)}%`;
 /** The fixed S&P 500 ETF share of I2·C1·H2b. */
 const CORE_SHARE = 0.2;
 
+const NOT_HELD = "미보유 · 배정 금액으로 1주를 살 수 없어 현금으로 둠";
 function accountStatus(day: AccountDay, ticker: string): string {
   const held = day.holdings.find((item) => item.ticker === ticker);
   const heldText = held ? `보유 ${held.shares}주 · 비중 ${share(held.value / (day.equity || 1))}` : "";
   if (day.pending) {
     const at = `미국 ${day.pending.executionDate} 종가`;
+    if (held && day.pending.halve?.includes(ticker)) return `${heldText} · ${at}에 ${day.pending.profitOnly ? "절반 매도" : "절반으로 낮춘 목표 비중으로 조정"} 예정`;
+    if (day.pending.profitOnly && !isCashEtf(ticker)) return held ? heldText : NOT_HELD;
     return held ? `${heldText} · ${at}에 목표와 3%p 이상 차이 나면 조정` : `${at}에 매수 예정`;
   }
-  return held ? heldText : "미보유 · 배정 금액으로 1주를 살 수 없어 현금으로 둠";
+  return held ? heldText : NOT_HELD;
 }
 
 /** The account's own target: the pending order when there is one, otherwise the last applied target. */

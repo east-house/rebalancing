@@ -3,7 +3,7 @@ import { Alert } from "../../components/ui/feedback";
 import { koreanDate, pct } from "../market-report/reportFormat";
 import type { I1Signal } from "./i1Signal";
 import type { AccountDay } from "./portfolioReportModel";
-import { H2B_MID_DAY, type StrategyInfo } from "./portfolioStrategies";
+import { H2B_MID_DAY, splitsReviews, takesProfit, type StrategyInfo } from "./portfolioStrategies";
 
 type Props = {
   info: StrategyInfo;
@@ -18,7 +18,7 @@ type Props = {
 function nextTrade(info: StrategyInfo, day: AccountDay | null): string {
   if (!day) return "계좌를 시작하면 시작 보고서의 목표대로 다음 미국 거래일 종가에 삽니다.";
   if (day.pending) return `${day.pending.reason} · 미국 ${day.pending.signalDate} 종가로 판단, 미국 ${day.pending.executionDate} 종가에 체결`;
-  const mid = info.id === "h2b" ? ` 월중 묶음은 미국장 ${H2B_MID_DAY}일 이전 마지막 거래일 종가를 기준으로 하는 보고서에서 다시 봅니다.` : "";
+  const mid = splitsReviews(info.id, day.reportDate) ? ` 월중 묶음은 미국장 ${H2B_MID_DAY}일 이전 마지막 거래일 종가를 기준으로 하는 보고서에서 다시 봅니다.${takesProfit(info.id, day.reportDate) ? " 그 사이에도 산 값보다 10% 오른 종목은 절반을 팝니다." : ""}` : "";
   return `대기 주문 없음 · 보유를 유지합니다. 매월 첫 한국 평일 보고서에서 종목과 비중을 다시 봅니다.${mid}`;
 }
 

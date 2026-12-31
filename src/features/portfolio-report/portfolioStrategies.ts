@@ -9,7 +9,7 @@ export const STRATEGIES: StrategyInfo[] = [
   { id: "i2", label: "I2", title: "I2 · I1 종목 + 하프 켈리 비중",
     summary: "I1과 같은 종목에 S&P 500 ETF(SPYM) 20% 고정, 개별 종목은 하프 켈리 비율로 합계 한도(80% − 현금 비중) 안에서 배분. 기본 현금 비중 40%(개별 종목 한도 40%)." },
   { id: "c1", label: "C1", title: "C1 · I2 + 남는 현금은 단기국채(BIL)",
-    summary: "I2와 같은 종목·하프 켈리 비중에 S&P 500 ETF(SPYM) 20%. I2가 현금으로 두는 몫(기본 40%)을 1~3개월 미국 국채 ETF(BIL)로 보유합니다." },
+    summary: "I2와 같은 종목·하프 켈리 비중에 S&P 500 ETF(SPYM) 20%, 남는 몫(기본 40%)은 1~3개월 미국 국채 ETF(BIL)입니다. 2027년 1월 1일 보고서부터 월말·월중 두 번에 나눠 점검하고, 산 값보다 10% 오른 종목은 절반을 팝니다." },
   { id: "h2b", label: "H2b", title: "H2b · C1 월말·월중 2개 묶음",
     summary: "C1을 두 묶음으로 나눠, 월말 신호 묶음과 월중(15일 이전 마지막 미국 거래일) 신호 묶음을 각각 50%씩 반영합니다. 개별 종목은 합산 비중 상위 4개까지, 남는 몫은 단기국채 ETF(BIL)." },
 ];
@@ -28,7 +28,7 @@ export const holdsBil = (strategy: StrategyId) => strategy === "c1" || strategy 
 /** H2b: at most this many individual stocks across the two tranches (largest combined weights). */
 export const H2B_MAX_STOCKS = 4;
 /**
- * H2b only: the mid-month tranche uses the last US session on or before this day of the US
+ * H2b, and C1 from C1_SPLIT_FROM: the mid-month tranche uses the last US session on or before this day of the US
  * month (research SPEC_C1PLUS) and executes at the next session's close. The monthly rule of
  * every other strategy is unchanged (it still follows the Korean report date).
  */
@@ -40,6 +40,17 @@ export const H2B_MID_DAY = 15;
  */
 export const h2bMidReached = (signalDate: string, executionDate: string) =>
   executionDate > `${signalDate.slice(0, 7)}-${String(H2B_MID_DAY).padStart(2, "0")}`;
+
+/**
+ * The user's decision of 2026-12-31: from this Korean report date the C1 account is reviewed in the
+ * two H2b tranches (month-end and mid-month) and takes half the profit at PROFIT_TAKE_RETURN.
+ * Days before it keep the monthly rule they were published with.
+ */
+export const C1_SPLIT_FROM = "2027-01-01";
+/** Gain on the average cost (purchase fee included) at which half of a stock is sold. */
+export const PROFIT_TAKE_RETURN = 0.1;
+export const splitsReviews = (strategy: StrategyId, reportDate: string) => strategy === "h2b" || (strategy === "c1" && reportDate >= C1_SPLIT_FROM);
+export const takesProfit = (strategy: StrategyId, reportDate: string) => strategy === "c1" && reportDate >= C1_SPLIT_FROM;
 
 export class MissingStrategyInputs extends Error {
   constructor(public day: string) { super(`${day}: I2·C1·H2b 계산 자료가 아직 게시되지 않았습니다.`); }
