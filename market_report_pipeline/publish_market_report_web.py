@@ -128,6 +128,10 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
     phase_path = source / "market_phase.json"
     market_phase = _read_json(phase_path) if phase_path.exists() else None
 
+    # Written issue briefs (added 2026-12-31): optional as well; empty when none passed the checks.
+    briefs_path = source / "issue_briefs.json"
+    issue_briefs = _read_json(briefs_path).get("issues", []) if briefs_path.exists() else []
+
     market_date = pd.Timestamp(state["market_date"]).normalize()
     display_date = report_display_date(manifest)
     indices = [row for row in overview if row.get("category") == "주가지수"]
@@ -165,6 +169,7 @@ def build_web_bundle(source: Path) -> dict[str, Any]:
             "news": news,
             "macroAxes": macro_axes,
             "newsClusters": news_clusters,
+            "issueBriefs": issue_briefs,
             "transmissions": transmissions,
             "earnings": earnings,
             "tradeLevels": trade_levels,

@@ -1,25 +1,28 @@
 /**
  * 오늘의 이슈: the report's main news topics as picture cards. The pictures are fixed per topic
  * (public/issues); every word and number on them comes from the report shown, so nothing on a
- * card is drawn into the image. No dates are converted: they are only compared or re-punctuated.
+ * card is drawn into the image. Sentences come from the report's checked briefs (issue_writer.py). No dates are converted: they are only compared or re-punctuated.
  */
-import type { MarketReportBundle, MarketReportRow } from "../../api/marketReports";
+import type { IssueBrief, MarketReportBundle, MarketReportRow } from "../../api/marketReports";
 import { cleanHeadline, topicLabel, TOPIC_THEME } from "../news/newsDigest";
 import { koreanDate, number, pct, signedChange, text } from "./reportFormat";
 import { rateIsSameSession } from "./summaryRules";
 
 export type IssueTone = "up" | "down" | "flat";
 export interface IssueFigure { value: string; label: string; tone: IssueTone }
-export interface IssueArticle { title: string; source: string; url: string }
+export interface IssueArticle { title: string; source: string; url: string; license?: string }
 export interface IssueCard {
   topic: string;
   label: string;
   image: string;
-  word: string;
+  /** Says what happened: the brief's headline, or the event and the move of the report's figure. */
+  title: string;
   figure: IssueFigure | null;
-  /** The first two are the line under the picture; the opened card lists all. */
   rows: Array<[label: string, value: string]>;
-  headline: string;
+  /** What happened, why and what follows, as far as the sources say it. */
+  facts: Array<[label: string, sentence: string]>;
+  /** True when the sentences are put into Korean from the listed sources. */
+  written: boolean;
   interpretation: string;
   articles: IssueArticle[];
 }
@@ -29,6 +32,8 @@ const PICTURES_PER_TOPIC = 2;
 /** Events come first: they are what moved the day even when fewer articles cover them. */
 const GENERAL_TOPIC = "시장 일반";
 const EVENT_TOPICS = new Set(["전쟁·분쟁", "관세·무역"]);
+/** The pipeline's label for the large news agencies (news_source_tier). */
+const MAJOR_SOURCE = "주요 금융매체";
 
 const PICTURES: Record<string, string> = {
   "전쟁·분쟁": "conflict", "관세·무역": "trade", "시장 일반": "general", "물가·금리": "inflation", "연준·금리": "fed",
@@ -55,14 +60,14 @@ const ACTIONS: Array<[RegExp, string]> = [
 const FIGURATIVE = /\b(?:price|bidding|chip|streaming) wars?\b|\bwar chests?\b|\b(?:heart|cyber)[ -]?attacks?\b/gi;
 
 /**
- * "쿠바 공격 뉴스" when a headline names exactly one place and an event, otherwise "": with two
+ * "쿠바 공격" when a headline names exactly one place and an event, otherwise "": with two
  * places the words alone cannot tell which one the event belongs to.
  */
 export function eventWord(headline: string): string {
   const literal = headline.replace(FIGURATIVE, " ");
   const places = PLACES.filter(([pattern]) => pattern.test(literal));
   const action = ACTIONS.find(([pattern]) => pattern.test(literal));
-  return places.length === 1 && action ? `${places[0][1]} ${action[1]} 뉴스` : "";
+  return places.length === 1 && action ? `${places[0][1]} ${action[1]}` : "";
 }
 
 const toneOf = (value: number | null): IssueTone => (value === null || value === 0 ? "flat" : value > 0 ? "up" : "down");
@@ -71,7 +76,7 @@ const macro = (report: MarketReportBundle, series: string) => report.macro.find(
 const byChange = (change: number | null, up: string, flat: string, down: string) => (change === null ? "" : change > 0 ? up : change < 0 ? down : flat);
 const priceFigure = (value: number | null, label: string): IssueFigure | null => (value === null ? null : { value: pct(value), label, tone: toneOf(value) });
 
-interface Reading { word: string; figure: IssueFigure | null; rows: Array<[string, number | string | null]> }
+interface Reading { title: string; figure: IssueFigure | null; rows: Array<[string, number | string | null]> }
 
 const day = (report: MarketReportBundle, list: "indices" | "risks", ticker: string) => number(byTicker(report[list], ticker), "return_1d");
 const indexRows = (report: MarketReportBundle): Reading["rows"] => [["S&P 500 1일", day(report, "indices", "^GSPC")], ["나스닥100 1일", day(report, "indices", "^NDX")]];
@@ -81,15 +86,17 @@ function againstMarket(value: number | null, market: number | null): string {
   if (value === null || market === null) return "";
   // Compared as printed, so "+0.7% against +0.7%" never reads as stronger.
   const gap = Number((value * 100).toFixed(1)) - Number((market * 100).toFixed(1));
-  return byChange(gap, "시장보다 강함", "시장과 비슷", "시장보다 약함");
+  return byChange(gap, "시장보다 강한 흐름", "시장과 비슷한 흐름", "시장보다 약한 흐름");
 }
+
+const named = (name: string, reading: string) => (reading ? `${name}, ${reading}` : "");
 
 function themeReading(report: MarketReportBundle, theme: string): Reading {
   const row = report.themes.find((item) => text(item, "theme", "") === theme);
   const value = number(row, "return_1d");
   const [spx, ndx] = indexRows(report);
   return {
-    word: againstMarket(value, day(report, "indices", "^GSPC")),
+    title: named(theme, againstMarket(value, day(report, "indices", "^GSPC"))),
     figure: priceFigure(value, `${theme} 테마 1일`),
     rows: [spx, ["20일 시장 대비", number(row, "relative_20d")], ndx, ["대장주", text(row, "leader", "") || null]],
   };
@@ -102,7 +109,7 @@ function rateReading(report: MarketReportBundle): Reading {
   const sameDay = rateIsSameSession(report);
   const two = number(macro(report, "DGS2"), "value");
   return {
-    word: sameDay ? byChange(change, "금리 상승", "금리 제자리", "금리 하락") : "",
+    title: `미국 10년물 금리${sameDay ? byChange(change, " 상승", " 제자리", " 하락") : ""}`,
     figure: value === null ? null : {
       value: `${value.toFixed(2)}%`,
       label: sameDay ? "미국 10년물 금리" : `미국 10년물 금리 (${koreanDate(text(ten, "observation_date", ""))})`,
@@ -119,7 +126,7 @@ function monthlyReading(report: MarketReportBundle, series: string, name: string
   const change = number(row, "change");
   const month = Number(text(row, "observation_date", "").slice(5, 7));
   return {
-    word: byChange(change, ...words),
+    title: byChange(change, ...words) || name,
     figure: value === null ? null : { value: `${value.toFixed(1)}%`, label: month ? `${name} (${month}월분)` : name, tone: toneOf(change) },
     rows: [["직전 대비", change === null ? null : signedChange(change, "%p")], ...indexRows(report)],
   };
@@ -131,7 +138,7 @@ function oilReading(report: MarketReportBundle): Reading {
   const close = number(row, "close");
   const energy = report.sectors.find((item) => text(item, "sector", "") === "Energy");
   return {
-    word: byChange(value, "유가 상승", "유가 제자리", "유가 하락"),
+    title: byChange(value, "국제유가 상승", "국제유가 제자리", "국제유가 하락"),
     figure: priceFigure(value, "WTI 원유 1일"),
     rows: [["WTI", close === null ? null : `${close.toFixed(2)}달러`], ["에너지 업종 1일", number(energy, "return_1d")], ...indexRows(report)],
   };
@@ -139,14 +146,16 @@ function oilReading(report: MarketReportBundle): Reading {
 
 function financeReading(report: MarketReportBundle): Reading {
   const value = number(report.sectors.find((item) => text(item, "sector", "") === "Financials"), "return_1d");
-  return { word: againstMarket(value, day(report, "indices", "^GSPC")), figure: priceFigure(value, "금융 업종 1일"), rows: indexRows(report) };
+  return { title: named("금융주", againstMarket(value, day(report, "indices", "^GSPC"))), figure: priceFigure(value, "금융 업종 1일"), rows: indexRows(report) };
 }
 
-function marketReading(report: MarketReportBundle, headline: string, event: boolean): Reading {
+function marketReading(report: MarketReportBundle, topic: string, headline: string): Reading {
   const [spx, ndx] = indexRows(report);
   const value = spx[1] as number | null;
+  const event = eventWord(headline) || (EVENT_TOPICS.has(topic) ? `${topic} 보도` : "");
+  const move = byChange(value, "S&P 500 상승", "S&P 500 제자리", "S&P 500 하락");
   return {
-    word: eventWord(headline) || (event ? "" : byChange(value, "지수 상승", "지수 제자리", "지수 하락")),
+    title: event && move ? `${event} 속 ${move}` : event || move,
     figure: priceFigure(value, "S&P 500 1일"),
     rows: [...shelterRows(report), ndx],
   };
@@ -156,11 +165,11 @@ function reading(report: MarketReportBundle, topic: string, headline: string): R
   if (TOPIC_THEME[topic]) return themeReading(report, TOPIC_THEME[topic]);
   switch (topic) {
     case "연준·금리": return rateReading(report);
-    case "물가·금리": return monthlyReading(report, "CPIAUCSL", "소비자물가 전년 대비", ["물가 오름폭 확대", "물가 제자리", "물가 오름폭 축소"]);
+    case "물가·금리": return monthlyReading(report, "CPIAUCSL", "소비자물가 전년 대비", ["소비자물가 오름폭 확대", "소비자물가 오름폭 제자리", "소비자물가 오름폭 축소"]);
     case "고용": return monthlyReading(report, "UNRATE", "실업률", ["실업률 상승", "실업률 제자리", "실업률 하락"]);
     case "원유": return oilReading(report);
     case "금융·보험": return financeReading(report);
-    default: return marketReading(report, headline, EVENT_TOPICS.has(topic));
+    default: return marketReading(report, topic, headline);
   }
 }
 
@@ -175,12 +184,15 @@ function articles(report: MarketReportBundle, cluster: MarketReportRow): IssueAr
 const topicOf = (cluster: MarketReportRow) => text(cluster, "topic", GENERAL_TOPIC);
 const headlineOf = (cluster: MarketReportRow) => cleanHeadline(text(cluster, "headline", ""), text(cluster, "sources", ""));
 
-/** General market news led by a named event ("Cuba attack") is event news too: older reports filed it there. */
+/**
+ * General market news led by a named event ("Cuba attack") is event news too: older reports filed
+ * it there. An event topic without a named event or a major source is not put first.
+ */
 function eventTopic(cluster: MarketReportRow): string | null {
   const topic = topicOf(cluster);
-  if (EVENT_TOPICS.has(topic)) return topic;
-  const word = topic === GENERAL_TOPIC ? eventWord(headlineOf(cluster)) : "";
-  if (!word) return null;
+  const word = eventWord(headlineOf(cluster));
+  if (EVENT_TOPICS.has(topic)) return word || text(cluster, "source_tier", "") === MAJOR_SOURCE ? topic : null;
+  if (topic !== GENERAL_TOPIC || !word) return null;
   return /관세|제재|무역/.test(word) ? "관세·무역" : "전쟁·분쟁";
 }
 
@@ -190,20 +202,36 @@ function picture(topic: string, displayDate: string): string {
   return `/issues/${PICTURES[topic] ?? PICTURES[GENERAL_TOPIC]}-${variant}.webp`;
 }
 
-function card(report: MarketReportBundle, cluster: MarketReportRow): IssueCard {
+const printed = (rows: Reading["rows"]) =>
+  rows.flatMap(([label, value]): Array<[string, string]> => (value === null ? [] : [[label, typeof value === "number" ? pct(value) : value]]));
+const said = (facts: Array<[string, string]>) => facts.filter(([, sentence]) => sentence);
+
+/** A card from the news list alone: the title is read from the report's figures. */
+function clusterCard(report: MarketReportBundle, cluster: MarketReportRow): IssueCard {
   const topic = topicOf(cluster);
   const headline = headlineOf(cluster);
-  const { word, figure, rows } = reading(report, topic, headline);
+  const { title, figure, rows } = reading(report, topic, headline);
   return {
-    topic,
-    label: topicLabel(topic),
+    topic, figure, title: title || topicLabel(topic), label: topicLabel(topic), written: false,
     image: picture(eventTopic(cluster) ?? topic, report.displayDate),
-    word: word || `${topicLabel(topic)} 뉴스`,
-    figure,
-    rows: rows.flatMap(([label, value]): Array<[string, string]> => (value === null ? [] : [[label, typeof value === "number" ? pct(value) : value]])),
-    headline,
+    rows: printed(rows), facts: said([["기사", headline]]),
     interpretation: text(cluster, "interpretation", ""),
     articles: articles(report, cluster),
+  };
+}
+
+/** A card whose sentences say who did what and why, with the sources they were put into Korean from. */
+function briefCard(report: MarketReportBundle, brief: IssueBrief): IssueCard {
+  const { figure, rows } = reading(report, brief.topic, "");
+  const sources = brief.sources.map((source) => ({ title: source.title, source: source.publisher, url: safeUrl(source.url), license: source.license }));
+  const listed = new Set(sources.map((source) => source.url));
+  const own = report.news.some((row) => topicOf(row) === brief.topic) ? articles(report, { topic: brief.topic }) : [];
+  return {
+    topic: brief.topic, figure, title: brief.headline, label: topicLabel(brief.topic), written: true,
+    image: picture(brief.topic, report.displayDate),
+    rows: printed(rows), facts: said([["무슨 일", brief.what], ["왜", brief.why], ["다음", brief.next]]),
+    interpretation: "",
+    articles: [...sources, ...own.filter((article) => !listed.has(article.url))],
   };
 }
 
@@ -218,7 +246,11 @@ function topicClusters(report: MarketReportBundle): MarketReportRow[] {
   return [...first.values()];
 }
 
+/** The written briefs first, then the topics they do not cover; one card per event topic. */
 export function issueCards(report: MarketReportBundle, limit = ISSUE_CARD_LIMIT): IssueCard[] {
-  const clusters = topicClusters(report);
-  return [...clusters.filter(eventTopic), ...clusters.filter((row) => !eventTopic(row))].slice(0, limit).map((row) => card(report, row));
+  const briefs = report.issueBriefs ?? [];
+  const covered = new Set(briefs.map((brief) => brief.topic));
+  const clusters = topicClusters(report).filter((row) => !covered.has(topicOf(row)) && !covered.has(eventTopic(row) ?? ""));
+  const ordered = [...clusters.filter(eventTopic), ...clusters.filter((row) => !eventTopic(row))];
+  return [...briefs.map((brief) => briefCard(report, brief)), ...ordered.map((row) => clusterCard(report, row))].slice(0, limit);
 }

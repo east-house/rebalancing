@@ -268,7 +268,6 @@ news:
     - "stock market tariffs export curbs trade when:1d"
   max_items: 12
   lookback_days: 3
-  llm_enabled: false
   interpretation: "규칙 기반 1차 해석; 원문과 시장 반응을 사용자가 확인"
 
 schedule:

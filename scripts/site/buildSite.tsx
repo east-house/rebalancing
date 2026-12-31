@@ -109,6 +109,12 @@ function newsItemHtml(row: MarketReportRow): string {
   return `<li><b>${esc(rowText(row, "topic", "뉴스"))}</b> ${esc(reading)} (출처: ${esc(source)}, <a href="${esc(rowText(row, "url", "#"))}" rel="nofollow noopener noreferrer">${esc(rowText(row, "headline", rowText(row, "title")))}</a>)</li>`;
 }
 
+function issueBriefsHtml(report: MarketReportBundle): string {
+  if (!report.issueBriefs?.length) return "";
+  const items = report.issueBriefs.map((brief) => `<li><b>${esc(brief.headline)}</b> ${esc([brief.what, brief.why, brief.next].filter(Boolean).join(" "))} (근거: ${brief.sources.map((source) => `<a href="${esc(source.url)}" rel="nofollow noopener noreferrer">${esc(source.title)}</a>, ${esc([source.publisher, source.license].filter(Boolean).join(" "))}`).join("; ")})</li>`);
+  return `<h2>오늘의 이슈</h2><ul>${items.join("")}</ul>`;
+}
+
 function reportHtml(report: MarketReportBundle, previous: MarketReportBundle | undefined, items: MarketReportIndexItem[]): string {
   const state = report.summary.state;
   const groupRows = (rows: MarketReportRow[], kind: "sector" | "theme") => rows.slice(0, 11).map((row) => {
@@ -120,6 +126,7 @@ function reportHtml(report: MarketReportBundle, previous: MarketReportBundle | u
     <h1>${esc(report.displayDate)} 미국 시장 리포트: ${esc(rowText(state, "state"))}</h1>
     <p>시장 상태 ${esc(rowText(state, "state"))}, 위험 수준 ${esc(rowText(state, "risk_level"))}, VIX ${esc(fixed(rowNumber(state, "vix"), 1))}. ${esc(rowText(state, "interpretation", ""))}</p>
     ${commentaryHtml(report, previous, items)}
+    ${issueBriefsHtml(report)}
     <h2>주요 지수</h2>${table(["지수", "종가", "1일", "20일", "차트 단계"], [...report.indices, ...report.risks].map((row) => [link(`/stocks/${encodeURIComponent(standardTicker(rowText(row, "ticker")))}`, rowText(row, "name")), esc(fixed(rowNumber(row, "close"))), esc(signedPct(rowNumber(row, "return_1d"))), esc(signedPct(rowNumber(row, "return_20d"))), esc(rowText(row, "chart_phase"))]))}
     <h2>섹터 순위</h2>${table(["순위", "섹터", "점수", "20일", "대장주", "흐름"], groupRows(report.sectors, "sector"))}
     <h2>테마 순위</h2>${table(["순위", "테마", "점수", "20일", "대장주", "흐름"], groupRows(report.themes, "theme"))}

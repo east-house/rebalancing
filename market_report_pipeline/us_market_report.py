@@ -50,6 +50,7 @@ from .us_market_html_report import (
     render_market_html,
 )
 from .io_utils import atomic_write_csv, atomic_write_parquet, write_json
+from .issue_briefs import build_issue_briefs
 from .market_phase import BENCHMARK as PHASE_BENCHMARK, SAFE_ASSETS as PHASE_SAFE_ASSETS, build_market_phase, etf_names
 from .price_fallback import fill_from_meritz
 from .universe_exclusions import stopped_symbols, without_members, without_theme_members
@@ -2106,6 +2107,13 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     )
     macro_axes = build_macro_axes(macro, risks, market_state)
     news_clusters = build_news_clusters(news, themes, indices)
+    issue_briefs, issue_audit = build_issue_briefs(
+        news,
+        as_of=settings.as_of,
+        market_date=market_date,
+        lookback_days=int(config["news"]["lookback_days"]),
+        reconstructed="publication_cutoff" in news_audit,
+    )
     transmissions = build_transmission_signals(macro, risks, sectors, indices, market_state, market_date)
 
     validation = {
@@ -2144,6 +2152,7 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
         "earnings": earnings_audit,
         "calendars": {"bls": bls_audit, "bea": bea_audit},
         "news": news_audit,
+        "issue_briefs": issue_audit,
         "rotation_history": rotation_audit,
         "ma50_breadth": breadth_audit,
         "stock_snapshot_rows": len(stocks),
@@ -2155,7 +2164,7 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
             "post-close daily data, not real-time streaming",
             "current-constituent breadth is unsuitable for unbiased historical backtests",
             "theme baskets require periodic business-exposure review",
-            "news interpretation is rules-based because no authenticated LLM provider is configured",
+            "news topics and price reactions are rules-based",
             "economic consensus estimates are not connected",
         ],
     }
@@ -2180,6 +2189,7 @@ def run_market_report(settings: MarketRunSettings) -> dict[str, Any]:
     atomic_write_csv(macro_axes, settings.output_dir / "macro_axes.csv")
     atomic_write_csv(news_clusters, settings.output_dir / "news_clusters.csv")
     atomic_write_csv(transmissions, settings.output_dir / "transmission_signals.csv")
+    write_json({"issues": issue_briefs}, settings.output_dir / "issue_briefs.json")
     write_json(market_state, settings.output_dir / "market_state.json")
     if market_phase is not None:
         write_json(market_phase, settings.output_dir / "market_phase.json")

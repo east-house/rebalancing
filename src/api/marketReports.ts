@@ -53,6 +53,8 @@ export interface MarketReportBundle {
   news: MarketReportRow[];
   macroAxes?: MarketReportRow[];
   newsClusters?: MarketReportRow[];
+  /** Korean issue sentences checked against their sources (issue_briefs.py, reports from 2026-12-31 on). */
+  issueBriefs?: IssueBrief[];
   /** A reconstructed report's news after its scheduled publication, removed later (trim_reconstructed_news). */
   newsRevision?: { cutoff: string; removed: MarketReportRow[] };
   /** Scheduled earnings of covered companies over the next US business days (reports from 2026-11 on). */
@@ -67,6 +69,18 @@ export interface MarketReportBundle {
   tradeCandles?: Record<string, CandleBar[]>;
   /** The swing account's four phases and the day's phase plan (market_phase.py, reports from 2026-12-23 on). */
   marketPhase?: MarketPhase | null;
+}
+
+export interface IssueBriefSource { title: string; publisher: string; url: string; license?: string }
+
+export interface IssueBrief {
+  topic: string;
+  headline: string;
+  what: string;
+  /** Empty when no source states a reason or the sentence did not pass the check. */
+  why: string;
+  next: string;
+  sources: IssueBriefSource[];
 }
 
 export type PhaseName = "추세 상승" | "보합" | "하락·완만" | "하락·공포";
